@@ -59,6 +59,9 @@ for file in \
     dashboard_sidebar.py \
     reaction_roles.py \
     dashboard_reaction_roles.py \
+    event_log.py \
+    dashboard_event_log.py \
+    dashboard_password_reset.py \
     dashboard_site_editor.py \
     config.py \
     database_migrations.py \
@@ -120,6 +123,9 @@ fi
     "$APP_DIR/dashboard_sidebar.py" \
     "$APP_DIR/reaction_roles.py" \
     "$APP_DIR/dashboard_reaction_roles.py" \
+    "$APP_DIR/event_log.py" \
+    "$APP_DIR/dashboard_event_log.py" \
+    "$APP_DIR/dashboard_password_reset.py" \
     "$APP_DIR/dashboard_site_editor.py" \
     "$APP_DIR/config.py" \
     "$APP_DIR/database_migrations.py" \

@@ -1,0 +1,401 @@
+import asyncio
+import csv
+import io
+import os
+import sqlite3
+import tempfile
+import unittest
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest import mock
+
+import discord
+
+import event_log
+
+
+def memory_database():
+    connection = sqlite3.connect(":memory:")
+    connection.row_factory = sqlite3.Row
+    event_log.ensure_event_log_schema(connection)
+
+    @contextmanager
+    def database():
+        yield connection
+        connection.commit()
+
+    return connection, database
+
+
+class FakeAuditEntry:
+    def __init__(self, user, target_id, reason="", age_seconds=1):
+        self.user = user
+        self.target = SimpleNamespace(id=target_id)
+        self.reason = reason
+        self.created_at = datetime.now(timezone.utc) - timedelta(seconds=age_seconds)
+
+
+class FakeGuild:
+    def __init__(self, guild_id=111, entries=None, view_audit_log=True):
+        self.id = guild_id
+        self.entries = entries or {}
+        self.me = SimpleNamespace(guild_permissions=SimpleNamespace(view_audit_log=view_audit_log))
+        self.channels = {}
+        self.sent = []
+
+    def audit_logs(self, limit=6, action=None):
+        entries = list(self.entries.get(action, []))
+
+        async def generator():
+            for entry in entries:
+                yield entry
+
+        return generator()
+
+    def get_channel(self, channel_id):
+        return self.channels.get(channel_id)
+
+    def get_channel_or_thread(self, channel_id):
+        return self.channels.get(channel_id)
+
+
+def user(user_id, name, bot=False):
+    return SimpleNamespace(id=user_id, name=name, discriminator="0", global_name=None, bot=bot)
+
+
+def make_logger(guild, config=None):
+    connection, database = memory_database()
+    fake_bot = SimpleNamespace(
+        intents=SimpleNamespace(members=True),
+        get_guild=lambda guild_id: guild if guild_id == guild.id else None,
+    )
+    guild_config = config if config is not None else {}
+    logger = event_log.EventLogger(fake_bot, {
+        "database": database,
+        "get_guild_config": lambda guild_id, create=False: guild_config,
+    })
+    return logger, connection
+
+
+def rows(connection):
+    return [dict(row) for row in connection.execute("SELECT * FROM discord_event_log ORDER BY id")]
+
+
+class EventLogStorageTests(unittest.TestCase):
+    def test_record_and_prune_keep_recent_events(self):
+        connection, _ = memory_database()
+        now = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        event_log.record_event(connection, 1, "member_join", created_at=(now - timedelta(days=40)).isoformat())
+        event_log.record_event(connection, 1, "member_leave", created_at=(now - timedelta(days=5)).isoformat())
+
+        self.assertEqual(event_log.prune_event_log(connection, 0, now=now), 0)
+        self.assertEqual(event_log.prune_event_log(connection, 30, now=now), 1)
+        remaining = [row["event_type"] for row in rows(connection)]
+        self.assertEqual(remaining, ["member_leave"])
+
+    def test_long_text_is_clipped(self):
+        connection, _ = memory_database()
+        row = event_log.record_event(connection, 1, "message_delete", before_text="x" * 9000)
+        self.assertEqual(len(row["before_text"]), event_log.MAX_TEXT_LENGTH)
+
+    def test_filters_scope_search_group_and_dates(self):
+        connection, _ = memory_database()
+        event_log.record_event(connection, 111, "message_edit", before_text="hello world", after_text="hello there",
+                               created_at="2026-11-30T10:00:00+00:00")
+        event_log.record_event(connection, 111, "member_ban", target_name="spammer", actor_name="mod",
+                               created_at="2026-12-01T23:30:00+00:00")
+        event_log.record_event(connection, 222, "message_delete", before_text="hello other server",
+                               created_at="2026-12-01T10:00:00+00:00")
+
+        where, params = event_log.build_event_filters(guild_ids=["111"], search="hello")
+        found, total, _, _ = event_log.query_events(connection, where, params)
+        self.assertEqual(total, 1)
+        self.assertEqual(found[0]["event_type"], "message_edit")
+
+        where, params = event_log.build_event_filters(guild_ids=["111", "222"], group="moderation")
+        self.assertEqual([row["event_type"] for row in event_log.query_events(connection, where, params)[0]], ["member_ban"])
+
+        where, params = event_log.build_event_filters(guild_ids=["111", "222"], date_from="2026-12-01", date_to="2026-12-01")
+        self.assertEqual(event_log.query_events(connection, where, params)[1], 2)
+
+        where, params = event_log.build_event_filters(guild_ids=[])
+        self.assertEqual(event_log.query_events(connection, where, params)[1], 0)
+
+    def test_pagination(self):
+        connection, _ = memory_database()
+        for index in range(30):
+            event_log.record_event(connection, 1, "member_join", target_id=index,
+                                   created_at=f"2026-12-01T10:{index:02d}:00+00:00")
+        where, params = event_log.build_event_filters(guild_ids=["1"])
+        page_rows, total, page, total_pages = event_log.query_events(connection, where, params, page=2, page_size=25)
+        self.assertEqual((total, page, total_pages, len(page_rows)), (30, 2, 2, 5))
+        page_rows, _, page, _ = event_log.query_events(connection, where, params, page=99, page_size=25)
+        self.assertEqual(page, 2)
+
+    def test_csv_export_has_header_and_neutralises_formulas(self):
+        text = event_log.events_to_csv([{
+            "created_at": "2026-12-01T00:00:00+00:00",
+            "guild_id": "1",
+            "event_type": "message_edit",
+            "before_text": "=HYPERLINK(\"x\")",
+            "after_text": "fine",
+        }])
+        parsed = list(csv.reader(io.StringIO(text)))
+        self.assertEqual(parsed[0], list(event_log.CSV_COLUMNS))
+        row = dict(zip(parsed[0], parsed[1]))
+        self.assertEqual(row["event_label"], "Message edited")
+        self.assertTrue(row["before_text"].startswith("'="))
+
+
+class EventLoggerTests(unittest.TestCase):
+    def test_message_edit_records_before_and_after(self):
+        guild = FakeGuild()
+        guild.channels[5] = SimpleNamespace(id=5, name="general")
+        logger, connection = make_logger(guild)
+        payload = SimpleNamespace(
+            guild_id=111, channel_id=5, message_id=99,
+            data={"content": "after text", "author": {"id": "7", "username": "alice"}},
+            cached_message=SimpleNamespace(content="before text"),
+        )
+        asyncio.run(logger.on_raw_message_edit(payload))
+        saved = rows(connection)
+        self.assertEqual(len(saved), 1)
+        self.assertEqual(saved[0]["before_text"], "before text")
+        self.assertEqual(saved[0]["after_text"], "after text")
+        self.assertEqual(saved[0]["channel_name"], "general")
+
+    def test_bot_and_embed_only_edits_are_ignored(self):
+        guild = FakeGuild()
+        logger, connection = make_logger(guild)
+        bot_payload = SimpleNamespace(guild_id=111, channel_id=5, message_id=1,
+                                      data={"content": "x", "author": {"id": "1", "bot": True}}, cached_message=None)
+        embed_payload = SimpleNamespace(guild_id=111, channel_id=5, message_id=2,
+                                        data={"embeds": [], "author": {"id": "1"}}, cached_message=None)
+        asyncio.run(logger.on_raw_message_edit(bot_payload))
+        asyncio.run(logger.on_raw_message_edit(embed_payload))
+        self.assertEqual(rows(connection), [])
+
+    def test_events_in_the_log_channel_are_skipped(self):
+        guild = FakeGuild()
+        logger, connection = make_logger(guild, {event_log.EVENT_LOG_CONFIG_KEY: 5})
+        payload = SimpleNamespace(guild_id=111, channel_id=5, message_id=3, cached_message=None)
+        asyncio.run(logger.on_raw_message_delete(payload))
+        self.assertEqual(rows(connection), [])
+
+    def test_uncached_delete_is_recorded_with_note(self):
+        guild = FakeGuild()
+        logger, connection = make_logger(guild)
+        payload = SimpleNamespace(guild_id=111, channel_id=6, message_id=3, cached_message=None)
+        asyncio.run(logger.on_raw_message_delete(payload))
+        saved = rows(connection)
+        self.assertEqual(saved[0]["event_type"], "message_delete")
+        self.assertIn("not in Sana's message cache", saved[0]["details"])
+
+    def test_member_remove_with_kick_entry_is_a_kick(self):
+        moderator = user(2, "mod")
+        guild = FakeGuild(entries={discord.AuditLogAction.kick: [FakeAuditEntry(moderator, 9, "spam")]})
+        logger, connection = make_logger(guild)
+        member = SimpleNamespace(id=9, name="spammer", discriminator="0", global_name=None, guild=guild, roles=[])
+        asyncio.run(logger.on_member_remove(member))
+        saved = rows(connection)
+        self.assertEqual(saved[0]["event_type"], "member_kick")
+        self.assertEqual(saved[0]["actor_name"], "mod")
+        self.assertEqual(saved[0]["reason"], "spam")
+
+    def test_member_remove_without_audit_entry_is_a_leave(self):
+        guild = FakeGuild()
+        logger, connection = make_logger(guild)
+        member = SimpleNamespace(id=9, name="leaver", discriminator="0", global_name=None, guild=guild, roles=[])
+        asyncio.run(logger.on_member_remove(member))
+        self.assertEqual(rows(connection)[0]["event_type"], "member_leave")
+
+    def test_old_audit_entries_are_not_used(self):
+        moderator = user(2, "mod")
+        guild = FakeGuild(entries={discord.AuditLogAction.kick: [FakeAuditEntry(moderator, 9, age_seconds=600)]})
+        logger, _ = make_logger(guild)
+        actor, _ = asyncio.run(logger.find_audit_entry(guild, "kick", 9))
+        self.assertIsNone(actor)
+
+    def test_missing_audit_permission_gives_unknown_actor(self):
+        guild = FakeGuild(view_audit_log=False,
+                          entries={discord.AuditLogAction.ban: [FakeAuditEntry(user(2, "mod"), 9)]})
+        logger, connection = make_logger(guild)
+        asyncio.run(logger.on_member_ban(guild, user(9, "spammer")))
+        saved = rows(connection)
+        self.assertEqual(saved[0]["event_type"], "member_ban")
+        self.assertEqual(saved[0]["actor_name"], "")
+
+    def test_member_update_records_nickname_roles_and_timeout(self):
+        moderator = user(2, "mod")
+        guild = FakeGuild(entries={
+            discord.AuditLogAction.member_update: [FakeAuditEntry(moderator, 9, "cool down")],
+            discord.AuditLogAction.member_role_update: [FakeAuditEntry(moderator, 9)],
+        })
+        logger, connection = make_logger(guild)
+        everyone = SimpleNamespace(id=1, name="@everyone")
+        helper = SimpleNamespace(id=3, name="Helper")
+        until = datetime.now(timezone.utc) + timedelta(hours=1)
+        before = SimpleNamespace(id=9, nick="old", roles=[everyone], timed_out_until=None, guild=guild,
+                                 name="member", discriminator="0", global_name=None)
+        after = SimpleNamespace(id=9, nick="new", roles=[everyone, helper], timed_out_until=until, guild=guild,
+                                name="member", discriminator="0", global_name=None)
+        asyncio.run(logger.on_member_update(before, after))
+        saved = {row["event_type"]: row for row in rows(connection)}
+        self.assertEqual(set(saved), {"member_nickname", "member_timeout", "member_roles"})
+        self.assertEqual((saved["member_nickname"]["before_text"], saved["member_nickname"]["after_text"]), ("old", "new"))
+        self.assertEqual(saved["member_timeout"]["reason"], "cool down")
+        self.assertIn("Added: Helper", saved["member_roles"]["details"])
+
+    def test_role_position_only_update_is_ignored(self):
+        guild = FakeGuild()
+        logger, connection = make_logger(guild)
+        permissions = discord.Permissions(0)
+        before = SimpleNamespace(id=4, name="Role", hoist=False, mentionable=False, color="#000000",
+                                 permissions=permissions, position=1, guild=guild)
+        after = SimpleNamespace(id=4, name="Role", hoist=False, mentionable=False, color="#000000",
+                                permissions=permissions, position=2, guild=guild)
+        asyncio.run(logger.on_guild_role_update(before, after))
+        self.assertEqual(rows(connection), [])
+        after.name = "Renamed"
+        after.permissions = discord.Permissions(kick_members=True)
+        asyncio.run(logger.on_guild_role_update(before, after))
+        saved = rows(connection)[0]
+        self.assertIn("name: Role", saved["before_text"])
+        self.assertIn("+kick_members", saved["after_text"])
+
+    def test_log_channel_receives_embed(self):
+        guild = FakeGuild()
+        sent = []
+
+        class Channel:
+            id = 50
+            name = "mod-log"
+
+            def permissions_for(self, member):
+                return SimpleNamespace(view_channel=True, send_messages=True, embed_links=True)
+
+            async def send(self, **kwargs):
+                sent.append(kwargs)
+
+        guild.channels[50] = Channel()
+        logger, _ = make_logger(guild, {event_log.EVENT_LOG_CONFIG_KEY: 50})
+        asyncio.run(logger.on_member_unban(guild, user(9, "returning")))
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0]["embed"].title, "Member unbanned")
+
+
+class MembersIntentFallbackTests(unittest.TestCase):
+    def test_refused_members_intent_warns_and_reconnects_without_it(self):
+        intents = discord.Intents.default()
+        intents.members = True
+        client = discord.Client(intents=intents)
+        warnings = []
+        connect = mock.AsyncMock()
+
+        async def refuse(token):
+            raise discord.PrivilegedIntentsRequired(None)
+
+        with mock.patch.object(client, "start", side_effect=refuse), \
+                mock.patch.object(client, "connect", connect):
+            result = asyncio.run(event_log.start_with_members_fallback(client, "token", warn=warnings.append))
+
+        self.assertFalse(result)
+        self.assertEqual(warnings, [event_log.MEMBERS_INTENT_WARNING])
+        connect.assert_awaited_once()
+        self.assertFalse(client.intents.members)
+        self.assertFalse(event_log.members_intent_status(client))
+
+    def test_other_privileged_failures_still_raise(self):
+        intents = discord.Intents.default()
+        intents.members = False
+        client = discord.Client(intents=intents)
+
+        async def refuse(token):
+            raise discord.PrivilegedIntentsRequired(None)
+
+        with mock.patch.object(client, "start", side_effect=refuse):
+            with self.assertRaises(discord.PrivilegedIntentsRequired):
+                asyncio.run(event_log.start_with_members_fallback(client, "token", warn=lambda message: None))
+
+
+class BotAndDashboardIntegrationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".db")
+        cls.tmp.close()
+        os.environ["SDAC_DB_FILE"] = cls.tmp.name
+        import bot
+        import dashboard
+
+        cls.bot = bot
+        cls.dashboard = dashboard
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            os.unlink(cls.tmp.name)
+        except OSError:
+            pass
+
+    def test_bot_requests_members_intent_and_registers_listeners(self):
+        self.assertTrue(self.bot.intents.members)
+        self.assertIn("eventlog", self.bot.CORE_SLASH_COMMANDS)
+        self.assertIn("eventlog", {command.name for command in self.bot.tree.get_commands()})
+        for name in event_log.LISTENER_NAMES:
+            self.assertIn(name, self.bot.bot.extra_events)
+        self.assertIsNone(self.bot.DEFAULT_GUILD_CONFIG["event_log_channel"])
+
+    def test_cleanup_prunes_event_log_with_audit_retention(self):
+        old = (datetime.now(timezone.utc) - timedelta(days=400)).isoformat()
+        with self.bot.database() as connection:
+            connection.execute("DELETE FROM discord_event_log")
+            event_log.record_event(connection, 1, "member_join", created_at=old)
+            event_log.record_event(connection, 1, "member_leave")
+        with mock.patch.dict(self.bot.config["limits"], {"audit_retention_days": 365}):
+            asyncio.run(self.bot.cleanup_background_data())
+        with self.bot.database() as connection:
+            remaining = [row["event_type"] for row in connection.execute("SELECT event_type FROM discord_event_log")]
+        self.assertEqual(remaining, ["member_leave"])
+
+    def test_dashboard_page_filters_and_csv(self):
+        config = {"guilds": {"111": {"guild_name": "Alpha", "event_log_channel": 50}}, "limits": {"audit_retention_days": 90}}
+        with self.dashboard.database() as connection:
+            connection.execute("DELETE FROM discord_event_log")
+            event_log.record_event(connection, 111, "message_edit", before_text="typo herre",
+                                   after_text="typo here", target_name="alice")
+            event_log.record_event(connection, 111, "member_ban", target_name="spammer", actor_name="mod")
+            event_log.record_event(connection, 999, "member_join", target_name="hidden-server-user")
+        with self.dashboard.app.test_client() as client:
+            with client.session_transaction() as session:
+                session["sdac_admin"] = True
+                session["sdac_admin_username"] = "baytae"
+                session["sdac_admin_role"] = "bot_owner"
+            with mock.patch.object(self.dashboard, "load_config", return_value=config):
+                page = client.get(f"/admin/event-log?key={self.dashboard.ADMIN_KEY}")
+                text = page.get_data(as_text=True)
+                self.assertEqual(page.status_code, 200)
+                self.assertIn("typo herre", text)
+                self.assertIn("typo here", text)
+                self.assertIn("spammer", text)
+                self.assertNotIn("hidden-server-user", text)
+                self.assertIn("kept for 90 days", text)
+
+                filtered = client.get(f"/admin/event-log?key={self.dashboard.ADMIN_KEY}&group=moderation")
+                self.assertNotIn("typo herre", filtered.get_data(as_text=True))
+
+                export = client.get(f"/admin/event-log.csv?key={self.dashboard.ADMIN_KEY}&q=typo")
+                self.assertEqual(export.status_code, 200)
+                self.assertEqual(export.mimetype, "text/csv")
+                body = export.get_data(as_text=True)
+                self.assertIn("typo herre", body)
+                self.assertNotIn("spammer", body)
+
+    def test_dashboard_page_requires_login(self):
+        with self.dashboard.app.test_client() as client:
+            response = client.get("/admin/event-log")
+        self.assertEqual(response.status_code, 302)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -25,6 +25,7 @@ LOGIN_HTML = """
             padding: 24px;
         }
         h1 { margin-top: 0; text-align: center; }
+        a { color: #7c9cff; }
         label { display: block; margin-bottom: 8px; }
         input, button {
             border: 1px solid #30333b;
@@ -64,6 +65,8 @@ LOGIN_HTML = """
     <h1>Admin Login</h1>
     {% if error %}
         <div class="error">{{ error }}</div>
+    {% elif notice %}
+        <div class="error" style="border-color: #30333b;">{{ notice }}</div>
     {% endif %}
     {% if oauth_enabled %}
         <a class="oauth" href="{{ url_for('admin_oauth_start', key=admin_key, next=next_url) }}">Log in with Discord</a>
@@ -78,6 +81,7 @@ LOGIN_HTML = """
         <input id="password" name="password" type="password" required>
         <button type="submit">Log In</button>
     </form>
+    <p class="note"><a href="{{ url_for('password_reset.forgot', **{'from': 'admin'}) }}">Forgot your password?</a></p>
     <p class="note">
         Need a normal account?
         <a href="{{ url_for('account_register') }}">Create one here</a>.
@@ -176,6 +180,7 @@ ACCOUNT_LOGIN_HTML = """
         <input id="password" name="password" type="password" required>
         <button type="submit">Log In</button>
     </form>
+    <p><a href="{{ url_for('password_reset.forgot') }}">Forgot your password?</a></p>
     <p><a href="{{ url_for('account_register') }}">Create an account</a></p>
     <p><a href="{{ url_for('admin_login', key=admin_key) }}">Admin login</a></p>
 </main>
