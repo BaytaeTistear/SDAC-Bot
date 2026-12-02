@@ -1,12 +1,15 @@
+# Sana-Chan Version 4.4.96 Experimental
+
+Version 4.4.96 adds a Mee6-style Discord server event log and a forgot-password email reset for dashboard logins.
+
+- records message edits (before and after), deletions, bulk deletions, joins, leaves, kicks, bans, unbans, timeouts, nickname and role changes, and channel, role and invite changes, with who did it from Discord's audit log
+- keeps events for `audit_retention_days` and shows them on the new `/admin/event-log` page with filters, search, before-and-after view, pagination and CSV export
+- adds `/eventlog [channel]` to post events into a Discord channel (off by default)
+- turns on the Server Members intent and keeps running with a clear warning if Discord has not allowed it
+- adds "Forgot your password?" to the account and admin logins: a single-use emailed link that expires after 30 minutes and signs out the account's other sessions
+- after updating: turn on Server Members Intent in the Discord Developer Portal, give Sana View Audit Log, and set `SANA_PUBLIC_URL` and SMTP email for reset links
+
 # Sana-Chan Version 4.4.95 Experimental
-
-Version 4.4.95 adds a passphrase-protected server migration bundle with a deployed application code snapshot and lets the one-line Linux installer restore it on a clean server.
-
-- bundles application code, `config.json`, a consistent SQLite snapshot, uploaded media, and environment secrets
-- checks the archive, application files, configuration, required secrets, and database before restoring
-- installs runtime dependencies and restores the captured Sana-Chan code and data as part of one recovery install
-- documents transfer, passphrase storage, domain/TLS follow-up, and PostgreSQL limits
-
 # Sana-Chan Version 4.4.94 Experimental
 # Sana-Chan Version 4.4.93 Experimental
 

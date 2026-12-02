@@ -1,6 +1,6 @@
 # Sana-Chan Bot
 
-Current experimental backend: **4.4.95**. Adds encrypted recovery bundles with captured code and one-step server restore.
+Current experimental backend: **4.4.96**. Adds a Discord server event log and forgot-password email reset.
 
 ## One-Line Linux Install
 
