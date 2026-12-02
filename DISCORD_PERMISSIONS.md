@@ -9,10 +9,18 @@ Recommended bot permissions for the current SDAC features:
 
 - View Channels
 - Send Messages
+- Embed Links
 - Attach Files
 - Read Message History
 - Manage Messages
+- View Audit Log
 - Use Slash Commands / Application Commands
+
+View Audit Log lets the server event log show who kicked, banned, unbanned or
+timed out a member, changed nicknames or roles, edited channels and roles, and
+deleted other people's messages, along with the reason they gave. Without it,
+Sana still records every event but shows the moderator as unknown. Embed Links
+is needed for Sana's embed-style messages and for event-log posts in Discord.
 
 For moderator-created self-assignable reaction roles, also grant:
 
@@ -26,12 +34,46 @@ this when no eligible roles are available.
 Current permissions integer:
 
 ```text
-2147593216
+2147609728
 ```
+
+(The previous integer, `2147593216`, did not include View Audit Log or Embed
+Links. Servers that invited Sana with it can add those two permissions to Sana's
+role in Server Settings > Roles instead of re-inviting.)
 
 The bot does not need Administrator for normal use. Server admins should only
 grant access to the channels where SDAC submissions, approvals, weekly posts,
-guessing games, summaries, and errors should appear.
+guessing games, summaries, errors and the optional event log should appear.
+
+## Privileged Gateway Intents
+
+In the Developer Portal, open your application, then Bot > Privileged Gateway
+Intents, and turn on:
+
+- **Message Content Intent**: submissions, guessing games and the event log's
+  message text (edits show before and after; deletions show what was deleted).
+- **Server Members Intent**: the event log's joins, leaves, kicks, nickname
+  changes, role changes and timeouts.
+
+If Server Members Intent is off, Sana does not crash. It prints a warning at
+startup, sends it to the configured system error channel, and keeps running
+without member events. Messages, bans, unbans, channel, role and invite changes
+are still logged. Turn the intent on and restart Sana to get member events.
+Bots in 100 or more servers need Discord's approval for this intent.
+
+## Event Log Channel
+
+The event log is always saved for the dashboard's **Event Log** page
+(`/admin/event-log`). Posting it into Discord is off by default. A server admin
+can turn it on with:
+
+```text
+/eventlog channel:#mod-log
+```
+
+and turn it off again with `/eventlog` and no channel. Sana needs View Channel,
+Send Messages and Embed Links in that channel. Events that happen in the log
+channel itself are not logged, so the channel does not log its own posts.
 
 After inviting the bot or changing channel overrides, run:
 

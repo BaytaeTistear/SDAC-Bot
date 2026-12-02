@@ -531,7 +531,10 @@ By default SDAC syncs only the mobile-friendly main commands. Everything else is
 /submit
 /guess guess
 /hint
+/eventlog [channel]
 ```
+
+`/eventlog` is admin-only: Discord shows it to members with Manage Server, and Sana also requires Administrator or a Sana admin role.
 
 `/sana` is always the fallback control center. Server owners can also set an optional server-specific launcher such as `/pepo` from `/sana` -> Setup -> Command Name, or from the setup wizard's final page. During setup, owners are prompted to optionally set the bot's server nickname from `/sana` -> Setup -> Bot Name; leaving the name blank resets it to the bot's global username. Bot Owners are also prompted to optionally change the global bot image from `/sana` -> Setup -> Bot Image with an HTTPS image URL, or from the dashboard Settings page by upload or URL. The bot needs Manage Nicknames and a high enough role to apply server nicknames; global username and image changes may be rate limited by Discord. Run `/sana` -> Setup -> Sync Commands after changing the alias or if Discord still shows old duplicate commands. Discord may take a minute to show or remove commands after sync.
 
@@ -562,6 +565,23 @@ Email notifications require a verified account email and explicit opt-in from th
 ### Events And Meetups
 
 Users can submit guided event and meetup forms with `/createevent` and `/createmeetup`, or use the Events and Meetups pages on the dashboard. Submissions go to moderator review. A submitter can choose up to five reminder times; web times use the browser's local time, while Discord commands accept ISO times with an explicit zone such as `2026-11-15T18:00-08:00`. Sana posts reminders only after approval, at the selected times, and cancels queued reminders if the listing is rejected or deleted.
+
+### Server Event Log
+
+Sana keeps a Mee6-style log of what happens in each server: message edits (before and after), message deletions and bulk deletions, joins and leaves, kicks, bans, unbans, timeouts, nickname and role changes, and channel, role and invite changes. Where Discord's audit log has an entry, the log shows who did it and the reason they gave. Events are saved in `sdac.db` (table `discord_event_log`) and deleted after the `audit_retention_days` limit, like the rest of the audit history.
+
+Moderators read the log on the dashboard at `/admin/event-log`, next to `/admin/audit`. It has filters for server, category, event, member, moderator, channel and date, a text search, before-and-after views for edits, pagination, and an **Export CSV** button that downloads every event matching the current filters.
+
+Posting the log into Discord is off by default. A server admin turns it on with `/eventlog channel:#mod-log` and off with `/eventlog` and no channel.
+
+What the bot needs:
+
+- **Server Members Intent** (Developer Portal > Bot > Privileged Gateway Intents) for joins, leaves, kicks, nickname, role and timeout events. If Discord has not allowed it, Sana logs a clear warning and keeps running without member events instead of crashing.
+- **Message Content Intent** for message text in edits and deletions.
+- **View Audit Log** to show who made a change. Without it, the actor shows as unknown.
+- **Embed Links** in the log channel, if one is set.
+
+Message text is only available for messages Sana has seen since it last started (it keeps the latest 5,000 in memory). Edits and deletions of older messages are still logged, with a note that the original text was not cached. See [DISCORD_PERMISSIONS.md](DISCORD_PERMISSIONS.md) for setup.
 
 ### Dashboard Pages
 
@@ -604,6 +624,8 @@ Users can submit guided event and meetup forms with `/createevent` and `/createm
 /admin/guild/GUILD_ID/config.json
 /audit
 /admin/audit
+/admin/event-log               Discord server event log
+/admin/event-log.csv           Event log CSV export (uses the page's filters)
 /export/audit.csv
 /export/monthly-report.csv
 /admin/health

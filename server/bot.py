@@ -69,6 +69,15 @@ from reaction_roles import (
     ensure_reaction_role_schema,
     handle_reaction_role_event,
 )
+from event_log import (
+    EVENT_LOG_CONFIG_KEY,
+    MEMBERS_INTENT_WARNING,
+    ensure_event_log_schema,
+    members_intent_status,
+    prune_event_log,
+    register_event_log_listeners,
+    start_with_members_fallback,
+)
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -88,7 +97,7 @@ SCHEMA_VERSION = DATABASE_SCHEMA_VERSION
 OWNER_OVERRIDE_USERNAME = "baytae"
 ENABLE_ANIME_COMMANDS = os.getenv("SANA_ENABLE_ANIME_COMMANDS", os.getenv("SDAC_ENABLE_ANIME_COMMANDS", "1")).strip().casefold() not in {"0", "false", "no", "off"}
 SIMPLIFIED_SLASH_COMMANDS = os.getenv("SANA_SIMPLIFIED_COMMANDS", os.getenv("SDAC_SIMPLIFIED_COMMANDS", "1")).strip().casefold() not in {"0", "false", "no", "off"}
-CORE_SLASH_COMMANDS = {"sana", "submit", "mysubmissions", "guess", "hint", "createevent", "createmeetup"}
+CORE_SLASH_COMMANDS = {"sana", "submit", "mysubmissions", "guess", "hint", "createevent", "createmeetup", "eventlog"}
 GUILD_FAST_SLASH_COMMANDS = ("createevent", "createmeetup")
 GUILD_FAST_COMMAND_OBJECTS = {}
 PROJECT_GITHUB_URL = f"https://github.com/{ORIGINAL_REPO}"
@@ -223,6 +232,7 @@ DEFAULT_GUILD_CONFIG = {
     "guessing_channel": None,
     "game_summary_channel": None,
     "error_channel": None,
+    "event_log_channel": None,
     "quote_channel": None,
     "quote_time_local": "09:00",
     "timezone": "UTC",
@@ -4755,6 +4765,7 @@ def ensure_column(connection, table, column, definition):
 def initialize_database():
     with database() as connection:
         ensure_reaction_role_schema(connection)
+        ensure_event_log_schema(connection)
         connection.execute("""
             CREATE TABLE IF NOT EXISTS submissions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6854,6 +6865,8 @@ async def cleanup_background_data():
                 DELETE FROM admin_audit_log
                 WHERE created_at IS NOT NULL AND created_at < ?
             """, (audit_cutoff,))
+            ensure_event_log_schema(connection)
+            prune_event_log(connection, audit_days, now=now)
             connection.execute("""
                 DELETE FROM moderation_history
                 WHERE created_at IS NOT NULL AND created_at < ?
@@ -8832,9 +8845,20 @@ intents = discord.Intents.default()
 intents.message_content = True
 intents.guilds = True
 intents.polls = True
+# Server Members is a privileged intent. If the Developer Portal has not allowed
+# it, main() logs MEMBERS_INTENT_WARNING and reconnects without it.
+intents.members = True
+intents.moderation = True
+intents.invites = True
 
-bot = commands.Bot(command_prefix="!sdac ", intents=intents)
+bot = commands.Bot(command_prefix="!sdac ", intents=intents, max_messages=5000)
 tree = bot.tree
+bot.event_logger = register_event_log_listeners(bot, {
+    "database": lambda: database(),
+    "get_guild_config": lambda guild_id, create=False: get_guild_config(guild_id, create=create),
+    "capture_exception": lambda error: capture_exception(error),
+})
+members_intent_warning_sent = False
 
 
 @bot.event
@@ -13407,6 +13431,66 @@ async def clearerrorchannel(interaction):
     )
 
 
+@tree.command(name="eventlog", description="Post Sana's server event log to a channel, or turn it off")
+@app_commands.guild_only()
+@app_commands.default_permissions(manage_guild=True)
+@app_commands.describe(channel="Channel for event log posts. Leave empty to turn channel posting off.")
+async def eventlog(interaction, channel: discord.TextChannel = None):
+    if not await require_admin(interaction):
+        return
+    guild_config = get_guild_config(interaction.guild_id)
+    if channel is None:
+        guild_config[EVENT_LOG_CONFIG_KEY] = None
+        save_config(config)
+        audit_interaction(
+            interaction,
+            "clear_event_log_channel",
+            "channel",
+            "",
+            "Event log channel turned off.",
+        )
+        await interaction.response.send_message(
+            "Event log channel posting is off. Events are still saved for the dashboard's Event Log page.",
+            ephemeral=True,
+        )
+        return
+    bot_member = interaction.guild.me
+    permissions = channel.permissions_for(bot_member) if bot_member else None
+    missing = [
+        label
+        for flag, label in (
+            ("view_channel", "View Channel"),
+            ("send_messages", "Send Messages"),
+            ("embed_links", "Embed Links"),
+        )
+        if permissions is None or not getattr(permissions, flag)
+    ]
+    if missing:
+        await interaction.response.send_message(
+            f"Sana needs {', '.join(missing)} in {channel.mention} to post the event log there.",
+            ephemeral=True,
+        )
+        return
+    guild_config[EVENT_LOG_CONFIG_KEY] = channel.id
+    save_config(config)
+    audit_interaction(
+        interaction,
+        "set_event_log_channel",
+        "channel",
+        channel.id,
+        f"Event log channel set to {channel.id}.",
+    )
+    notes = []
+    if not members_intent_status(bot):
+        notes.append("Server Members intent is off, so joins, leaves, kicks, nickname, role and timeout changes are not recorded.")
+    if not interaction.guild.me.guild_permissions.view_audit_log:
+        notes.append("Give Sana View Audit Log so the log can show who made each change.")
+    await interaction.response.send_message(
+        "\n".join([f"Sana will post the server event log in {channel.mention}."] + notes),
+        ephemeral=True,
+    )
+
+
 @tree.command(name="setapproval", description="Configure approval-before-repost")
 @app_commands.guild_only()
 @app_commands.describe(
@@ -17854,6 +17938,18 @@ async def sync_slash_commands():
     write_bot_status("slash_sync")
 
 
+async def warn_if_members_intent_missing():
+    global members_intent_warning_sent
+    if members_intent_status(bot) or members_intent_warning_sent:
+        return
+    members_intent_warning_sent = True
+    print(MEMBERS_INTENT_WARNING, flush=True)
+    try:
+        await send_system_error_notification(MEMBERS_INTENT_WARNING, "system_errors")
+    except Exception as error:
+        print(f"Could not send members intent warning: {error}", flush=True)
+
+
 @bot.event
 async def on_ready():
     global persistent_views_registered
@@ -17906,6 +18002,7 @@ async def on_ready():
         official_release_announcement_scheduler.start()
     if not bot_status_scheduler.is_running():
         bot_status_scheduler.start()
+    await warn_if_members_intent_missing()
     write_bot_status("ready")
     print(f"Logged in as {bot.user}", flush=True)
     print(f"Using database: {DB_FILE}", flush=True)
@@ -18081,7 +18178,15 @@ if PRUNED_SLASH_COMMANDS:
 
 def main():
     startup_health_check()
-    bot.run(TOKEN)
+    discord.utils.setup_logging()
+    try:
+        asyncio.run(start_with_members_fallback(
+            bot,
+            TOKEN,
+            warn=lambda message: print(message, flush=True),
+        ))
+    except KeyboardInterrupt:
+        pass
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ import sqlite3
 
 
 
-DATABASE_SCHEMA_VERSION = 34
+DATABASE_SCHEMA_VERSION = 35
 GOOGLE_PLAY_REVIEW_PASSWORD_HASH = "scrypt:32768:8:1$tpr2C1Lx7O3szQ0T$0f9b5ee8f0d5caaecaf4d69667ea93aff95365decc7108fd955590df4ef07c17680a64610805821aef23fcb86171de70c4bc0f577501ca920bb6b5bb80a4426b"
 
 
@@ -1165,6 +1165,12 @@ def migration_34_community_announcement_repeats(connection):
     """)
 
 
+def migration_35_discord_event_log(connection):
+    from event_log import ensure_event_log_schema
+
+    ensure_event_log_schema(connection)
+
+
 MIGRATIONS = (
     (3, migration_3_media_metadata_and_rate_limits),
     (4, migration_4_restore_test_runs),
@@ -1198,6 +1204,7 @@ MIGRATIONS = (
     (32, migration_32_distinct_anime_profile_statuses),
     (33, migration_33_separate_anime_provider_snapshots),
     (34, migration_34_community_announcement_repeats),
+    (35, migration_35_discord_event_log),
 )
 
 

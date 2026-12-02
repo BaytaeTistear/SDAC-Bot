@@ -84,6 +84,7 @@ from mal_integration import (
     refresh_mal_token,
 )
 from reaction_roles import canonical_reaction_role_emoji, ensure_reaction_role_schema
+from event_log import ensure_event_log_schema
 from anilist_integration import (
     anilist_authorization_url,
     anilist_configured,
@@ -821,6 +822,7 @@ DEFAULT_GUILD_FIELDS = {
     "weekly_top_day": "sunday",
     "game_summary_channel": None,
     "error_channel": None,
+    "event_log_channel": None,
     "quote_channel": None,
     "quote_time_local": "09:00",
     "timezone": "UTC",
@@ -1999,6 +2001,7 @@ AUDIT_HTML = """
     <nav><a href="{{ url_for('index', key=admin_key) }}">Back to submissions</a></nav>
     <nav><a href="{{ url_for('admin_settings', key=admin_key) }}">Settings</a></nav>
     <nav><a href="{{ url_for('admin_game_library', key=admin_key) }}">Game Library</a></nav>
+    <nav><a href="{{ url_for('event_log.manage', key=admin_key) }}">Discord Event Log</a></nav>
     <nav><a href="{{ url_for('admin_logout') }}">Log out</a></nav>
     <section class="filter">
         <form method="get" action="{{ url_for('audit_log') }}">
@@ -10485,6 +10488,7 @@ def database():
 def initialize_database():
     with database() as connection:
         ensure_reaction_role_schema(connection)
+        ensure_event_log_schema(connection)
         connection.execute("""
             CREATE TABLE IF NOT EXISTS submissions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -29078,7 +29082,18 @@ def delete_submission(submission_id):
 
 
 from dashboard_reaction_roles import create_reaction_roles_blueprint
+from dashboard_event_log import create_event_log_blueprint
 from dashboard_site_editor import create_site_editor_blueprint, get_published_page_copy
+
+app.register_blueprint(create_event_log_blueprint({
+    "ADMIN_KEY": ADMIN_KEY,
+    "require_admin_login": lambda role="moderator": require_admin_login(role),
+    "load_config": lambda: load_config(),
+    "guild_options": lambda *args, **kwargs: guild_options(*args, **kwargs),
+    "database": lambda: database(),
+    "admin_tool_shell": lambda *args, **kwargs: admin_tool_shell(*args, **kwargs),
+    "retention_days": lambda config_data: (config_data.get("limits") or {}).get("audit_retention_days", 365),
+}))
 
 app.register_blueprint(create_reaction_roles_blueprint({
     "TOKEN": TOKEN,

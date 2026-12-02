@@ -42,6 +42,7 @@ ADMIN_SECTIONS = [
             ("Users", "admin_users", {}),
             ("Polls", "admin_polls", {}),
             ("Audit", "audit_log", {}),
+            ("Event Log", "event_log.manage", {}),
             ("Anime Activities", "admin_anime_activities", {}),
             ("Metrics", "admin_overview", {}),
             ("Game Library", "admin_game_library", {}),

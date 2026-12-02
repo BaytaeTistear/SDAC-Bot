@@ -9,6 +9,7 @@ ID_TABLES = {
     "category_history",
     "moderation_history",
     "admin_audit_log",
+    "discord_event_log",
     "background_jobs",
     "setup_test_runs",
     "admin_notifications",
