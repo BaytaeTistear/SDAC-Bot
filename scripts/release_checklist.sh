@@ -37,6 +37,7 @@ check "Python compile" "$PYTHON" -m py_compile \
     dashboard_reaction_roles.py \
     event_log.py \
     dashboard_event_log.py \
+    dashboard_password_reset.py \
     dashboard_site_editor.py \
     config.py \
     database_backend.py \

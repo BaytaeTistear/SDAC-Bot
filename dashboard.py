@@ -85,6 +85,7 @@ from mal_integration import (
 )
 from reaction_roles import canonical_reaction_role_emoji, ensure_reaction_role_schema
 from event_log import ensure_event_log_schema
+from dashboard_password_reset import create_password_reset_blueprint, ensure_password_reset_schema
 from anilist_integration import (
     anilist_authorization_url,
     anilist_configured,
@@ -10676,6 +10677,7 @@ def initialize_database():
                 created_at TEXT NOT NULL
             )
         """)
+        ensure_password_reset_schema(connection)
         connection.execute("""
             CREATE TABLE IF NOT EXISTS email_verification_tokens (
                 token_hash TEXT PRIMARY KEY,
@@ -16790,6 +16792,7 @@ def admin_login():
         error=error,
         email_status=smtp_email_status(),
         next_url=next_url,
+        notice=request.args.get("notice", "") if not error else "",
         oauth_enabled=False,
         username=username,
     )
@@ -29084,6 +29087,21 @@ def delete_submission(submission_id):
 from dashboard_reaction_roles import create_reaction_roles_blueprint
 from dashboard_event_log import create_event_log_blueprint
 from dashboard_site_editor import create_site_editor_blueprint, get_published_page_copy
+
+app.register_blueprint(create_password_reset_blueprint({
+    "ADMIN_KEY": ADMIN_KEY,
+    "database": lambda: database(),
+    "get_csrf_token": lambda: get_csrf_token(),
+    "require_csrf_token": lambda: require_csrf_token(),
+    "send_email": lambda recipient, subject, body, related_type="", related_id="": send_sana_email(
+        recipient, subject, body, related_type=related_type, related_id=related_id,
+    ),
+    "email_configured": lambda: smtp_email_status()["configured"],
+    "public_url": lambda: configured_public_url(),
+    "generate_password_hash": lambda password: generate_password_hash(password),
+    "add_admin_audit_log": lambda *args, **kwargs: add_admin_audit_log(*args, **kwargs),
+    "remote_address": lambda: public_remote_address(),
+}))
 
 app.register_blueprint(create_event_log_blueprint({
     "ADMIN_KEY": ADMIN_KEY,

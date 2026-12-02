@@ -495,6 +495,13 @@ to `REMOTE/archives` when rclone is configured.
 
 ### Dashboard Login Recovery
 
+Users and admins who forgot their password can click **Forgot your password?** on `/account/login` or `/admin/login`. Sana emails a reset link to the email on file for that account. The link works once and expires after 30 minutes. Asking for a new link cancels the old one, and each account gets at most three links an hour.
+
+- The page gives the same answer whether or not an account matched, so it can't be used to check which usernames or emails exist.
+- Accounts with no email on file, and disabled accounts, get no email. The bot owner can reset those with the command below.
+- After a reset, every other browser signed in to that account is signed out, and the email counts as verified.
+- It needs SMTP email (`SANA_SMTP_*`). Set `SANA_PUBLIC_URL` too, so reset links always use your real dashboard address and not the address the request came in on.
+
 Reset or create a dashboard owner from the server shell:
 
 ```bash
@@ -595,6 +602,8 @@ Message text is only available for messages Sana has seen since it last started 
 /stats                          Public stats
 /account/register               Create a dashboard account
 /account/login                  Dashboard account login
+/account/forgot-password        Email a password reset link
+/account/reset-password         Choose a new password from the emailed link
 /account                        Dashboard account profile
 /my-submissions                 Signed-in media, quote, event, and meetup history
 /admin/login                   Admin login
