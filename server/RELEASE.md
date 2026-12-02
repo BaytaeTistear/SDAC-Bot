@@ -1,14 +1,12 @@
+# Sana-Chan Version 4.4.97 Experimental
+
+Version 4.4.97 lets the Event Log filter by several categories at once.
+
+- the Event Log page's Category dropdown is now checkboxes: tick any mix of Messages, Members, Moderation, and Channels, roles & invites
+- nothing ticked still shows every category
+- the ticked categories carry through page changes and CSV export, and older single-category links keep working
+
 # Sana-Chan Version 4.4.96 Experimental
-
-Version 4.4.96 adds a Mee6-style Discord server event log and a forgot-password email reset for dashboard logins.
-
-- records message edits (before and after), deletions, bulk deletions, joins, leaves, kicks, bans, unbans, timeouts, nickname and role changes, and channel, role and invite changes, with who did it from Discord's audit log
-- keeps events for `audit_retention_days` and shows them on the new `/admin/event-log` page with filters, search, before-and-after view, pagination and CSV export
-- adds `/eventlog [channel]` to post events into a Discord channel (off by default)
-- turns on the Server Members intent and keeps running with a clear warning if Discord has not allowed it
-- adds "Forgot your password?" to the account and admin logins: a single-use emailed link that expires after 30 minutes and signs out the account's other sessions
-- after updating: turn on Server Members Intent in the Discord Developer Portal, give Sana View Audit Log, and set `SANA_PUBLIC_URL` and SMTP email for reset links
-
 # Sana-Chan Version 4.4.95 Experimental
 # Sana-Chan Version 4.4.94 Experimental
 # Sana-Chan Version 4.4.93 Experimental

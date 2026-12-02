@@ -1,6 +1,6 @@
 # Sana-Chan Bot
 
-Current experimental backend: **4.4.96**. Adds a Discord server event log and forgot-password email reset.
+Current experimental backend: **4.4.97**. Event Log can filter by several categories at once.
 
 ## One-Line Linux Install
 
