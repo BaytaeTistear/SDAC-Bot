@@ -189,12 +189,15 @@ def prune_event_log(connection, retention_days, now=None):
 
 
 def build_event_filters(*, guild_ids=None, guild_id="", event_type="", group="",
-                        search="", actor="", target="", channel="",
+                        groups=(), search="", actor="", target="", channel="",
                         date_from="", date_to=""):
     """Return (where_sql, parameters) for the event-log page and CSV export.
 
     guild_ids limits results to the servers the viewer may see; an empty list
-    matches nothing, None means no limit.
+    matches nothing, None means no limit. groups is any mix of EVENT_GROUPS
+    keys (for example messages + members + server, but not moderation); group
+    is the older single-category form and is added to groups. No categories
+    means all of them.
     """
     where = []
     parameters = []
@@ -207,11 +210,12 @@ def build_event_filters(*, guild_ids=None, guild_id="", event_type="", group="",
     if guild_id:
         where.append("guild_id = ?")
         parameters.append(str(guild_id))
+    selected_groups = [key for key in EVENT_GROUPS if key in set(groups or ()) | {group}]
     if event_type:
         where.append("event_type = ?")
         parameters.append(event_type)
-    elif group in EVENT_GROUPS:
-        types = EVENT_GROUPS[group]
+    elif selected_groups and len(selected_groups) < len(EVENT_GROUPS):
+        types = [item for key in selected_groups for item in EVENT_GROUPS[key]]
         where.append(f"event_type IN ({', '.join('?' for _ in types)})")
         parameters.extend(types)
     if search:
