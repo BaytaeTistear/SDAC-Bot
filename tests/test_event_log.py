@@ -122,6 +122,21 @@ class EventLogStorageTests(unittest.TestCase):
         where, params = event_log.build_event_filters(guild_ids=[])
         self.assertEqual(event_log.query_events(connection, where, params)[1], 0)
 
+    def test_several_categories_can_be_combined(self):
+        connection, _ = memory_database()
+        for event_type in ("message_edit", "member_join", "member_ban", "role_create"):
+            event_log.record_event(connection, 1, event_type)
+
+        def types(**filters):
+            where, params = event_log.build_event_filters(guild_ids=["1"], **filters)
+            return sorted(row["event_type"] for row in event_log.query_events(connection, where, params)[0])
+
+        self.assertEqual(types(groups=["messages", "members", "server"]), ["member_join", "message_edit", "role_create"])
+        self.assertEqual(types(groups=["moderation"]), ["member_ban"])
+        self.assertEqual(types(groups=list(event_log.EVENT_GROUPS)), types())
+        self.assertEqual(types(groups=["bogus"]), types())
+        self.assertEqual(types(group="members"), ["member_join"])
+
     def test_pagination(self):
         connection, _ = memory_database()
         for index in range(30):
@@ -383,6 +398,22 @@ class BotAndDashboardIntegrationTests(unittest.TestCase):
 
                 filtered = client.get(f"/admin/event-log?key={self.dashboard.ADMIN_KEY}&group=moderation")
                 self.assertNotIn("typo herre", filtered.get_data(as_text=True))
+
+                both = client.get(
+                    f"/admin/event-log?key={self.dashboard.ADMIN_KEY}&group=messages&group=moderation"
+                ).get_data(as_text=True)
+                self.assertIn("typo herre", both)
+                self.assertIn("spammer", both)
+                self.assertIn('name="group" value="messages" checked', both)
+                self.assertIn('name="group" value="moderation" checked', both)
+                self.assertNotIn('name="group" value="members" checked', both)
+                self.assertIn("group=messages&amp;group=moderation", both)
+
+                members_only = client.get(
+                    f"/admin/event-log.csv?key={self.dashboard.ADMIN_KEY}&group=messages&group=members"
+                ).get_data(as_text=True)
+                self.assertIn("typo herre", members_only)
+                self.assertNotIn("spammer", members_only)
 
                 export = client.get(f"/admin/event-log.csv?key={self.dashboard.ADMIN_KEY}&q=typo")
                 self.assertEqual(export.status_code, 200)

@@ -32,6 +32,12 @@ EVENT_LOG_BODY = """
 <style>
     .event-filters { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
     .event-filters .actions { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; }
+    .event-filters fieldset { border: 1px solid #30333b; border-radius: 7px; grid-column: span 2; margin: 0; padding: 6px 10px 10px; }
+    .event-filters fieldset legend { padding: 0 4px; }
+    .category-options { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+    .category-options label { align-items: center; display: inline-flex; font-weight: normal; gap: 6px; }
+    .category-options input { width: auto; }
+    @media (max-width: 760px) { .event-filters fieldset { grid-column: auto; } }
     .event-row { background: #0b1220; border: 1px solid #30333b; border-left: 4px solid #7c9cff; border-radius: 8px; margin: 10px 0; padding: 12px 14px; }
     .event-row.group-members { border-left-color: #4caf7a; }
     .event-row.group-moderation { border-left-color: #e0564f; }
@@ -61,14 +67,14 @@ EVENT_LOG_BODY = """
                 {% endfor %}
             </select>
         </label>
-        <label>Category
-            <select name="group">
-                <option value="">All categories</option>
+        <fieldset>
+            <legend>Categories <span class="muted">(none ticked = all)</span></legend>
+            <div class="category-options">
                 {% for key, label in group_labels.items() %}
-                    <option value="{{ key }}" {% if filters.group == key %}selected{% endif %}>{{ label }}</option>
+                    <label><input type="checkbox" name="group" value="{{ key }}" {% if key in filters.groups %}checked{% endif %}> {{ label }}</label>
                 {% endfor %}
-            </select>
-        </label>
+            </div>
+        </fieldset>
         <label>Event
             <select name="event_type">
                 <option value="">All events</option>
@@ -162,15 +168,14 @@ def create_event_log_blueprint(deps):
         event_type = request.args.get("event_type", "").strip()
         if event_type not in EVENT_LABELS:
             event_type = ""
-        group = request.args.get("group", "").strip()
-        if group not in EVENT_GROUPS:
-            group = ""
+        requested_groups = {value.strip() for value in request.args.getlist("group")}
+        groups = [key for key in EVENT_GROUPS if key in requested_groups]
         date_from = request.args.get("date_from", "").strip()
         date_to = request.args.get("date_to", "").strip()
         return {
             "guild_id": guild_id,
             "event_type": event_type,
-            "group": group,
+            "groups": groups,
             "search": request.args.get("q", "").strip()[:200],
             "actor": request.args.get("actor", "").strip()[:100],
             "target": request.args.get("target", "").strip()[:100],
@@ -192,7 +197,7 @@ def create_event_log_blueprint(deps):
             "key": deps["ADMIN_KEY"],
             "guild_id": filters["guild_id"],
             "event_type": filters["event_type"],
-            "group": filters["group"],
+            "group": filters["groups"],
             "q": filters["search"],
             "actor": filters["actor"],
             "target": filters["target"],
