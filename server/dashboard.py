@@ -28818,32 +28818,16 @@ def pwa_icon():
 @app.route("/sw.js")
 def pwa_service_worker():
     script = """
-// Sana never stores pages here: an old saved page could show the wrong account
-// (a guest home page in place of an admin page). When a page cannot load, Sana
-// tries once more and then shows a short "could not reach Sana" page.
-const SDAC_CACHE = 'sana-app-v4100';
-const SDAC_OFFLINE_HTML = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
-  + '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Sana could not be reached</title>'
-  + '<style>body{font-family:system-ui,sans-serif;background:#f8f9fa;color:#212529;display:grid;place-items:center;min-height:100vh;margin:0}'
-  + 'main{background:#fff;border:1px solid #dee2e6;border-radius:8px;padding:28px;max-width:420px;text-align:center}'
-  + 'button{background:#0d6efd;color:#fff;border:0;border-radius:6px;padding:10px 18px;font-size:16px;cursor:pointer}'
-  + '@media (prefers-color-scheme: dark){body{background:#212529;color:#dee2e6}main{background:#2b3035;border-color:#495057}}</style></head>'
-  + '<body><main><h1>Sana could not be reached</h1><p>This page did not load. Check your connection, then try again.</p>'
-  + '<button onclick="location.reload()">Try again</button></main></body></html>';
+// Sana's app helper only makes "Install app" work. It does not handle page
+// loads: the browser loads every page itself, exactly like a normal website.
+// (Handling page loads here broke filtering in some desktop browsers, where
+// blockers stopped the helper's requests.) It also deletes anything older
+// versions of this helper saved.
 self.addEventListener('install', () => {
   self.skipWaiting();
 });
 self.addEventListener('activate', (event) => {
-  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key)))));
-  self.clients.claim();
-});
-self.addEventListener('fetch', (event) => {
-  const request = event.request;
-  if (request.mode !== 'navigate' || request.method !== 'GET') return;
-  event.respondWith(fetch(request).catch(() => fetch(request)).catch(() => new Response(SDAC_OFFLINE_HTML, {
-    status: 503,
-    headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'},
-  })));
+  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key)))).then(() => self.clients.claim()));
 });
 """.strip() + "\n"
     return Response(

@@ -96,10 +96,11 @@ class PreReleaseSmokeTests(unittest.TestCase):
         self.assertIn("Accept-Encoding", compressed_response.headers.get("Vary", ""))
         self.assertIn("/sw.js", client.get("/account/login").get_data(as_text=True))
         worker_script = client.get("/sw.js").get_data(as_text=True)
-        # A failed page load must never show an old saved page (it showed the guest home page).
+        # The helper must not handle page loads: it showed an old guest page, and blockers
+        # in desktop Chrome stopped its requests so Event Log filtering never loaded.
+        self.assertNotIn("addEventListener('fetch'", worker_script)
         self.assertNotIn("caches.match", worker_script)
-        self.assertNotIn("cache.put", worker_script)
-        self.assertIn("Sana could not be reached", worker_script)
+        self.assertIn("caches.delete", worker_script)
         with client.session_transaction() as session:
             session["sdac_account_username"] = "baytae"
             session["sdac_account_role"] = "bot_owner"

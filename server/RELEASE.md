@@ -1,3 +1,9 @@
+# Sana-Chan Version 4.5.1 Experimental
+
+Version 4.5.1 fixes Event Log filtering in desktop Chrome.
+
+- pressing Filter could show "Sana could not be reached" (or, before 4.4.100, the guest home page) in desktop Chrome while it worked on phones. The site's app helper was loading pages itself, and browser blockers stopped those requests. The helper no longer handles page loads at all, so the browser loads every page directly like a normal website; "Install app" still works
+
 # Sana-Chan Version 4.5.0 Official
 
 Version 4.5.0 makes everything from the 4.4.1 to 4.4.100 experimental builds an official release for live servers. `latest-experimental` points at this release too, so servers on either channel get it.

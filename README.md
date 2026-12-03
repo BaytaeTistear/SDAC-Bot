@@ -1,6 +1,6 @@
 # Sana-Chan Bot
 
-Current official backend: **4.5.0** (also on `latest-experimental`). New website look, Event Log, reaction roles, events and meetups, and smaller installs.
+Current official backend: **4.5.0**. Current experimental backend: **4.5.1**, which fixes Event Log filtering in desktop Chrome.
 
 ## One-Line Linux Install
 
