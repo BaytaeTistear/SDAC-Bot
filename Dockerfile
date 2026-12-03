@@ -14,9 +14,9 @@ RUN apt-get update \
         p7zip-full \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt ./
+COPY requirements.txt requirements-optional.txt ./
 RUN python -m pip install --upgrade pip \
-    && python -m pip install -r requirements.txt
+    && python -m pip install -r requirements.txt -r requirements-optional.txt
 
 COPY . .
 

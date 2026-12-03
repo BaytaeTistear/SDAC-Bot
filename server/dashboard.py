@@ -9113,7 +9113,7 @@ def open_guess_media_zip(upload):
         try:
             import py7zr
         except ImportError as import_error:
-            raise ValueError("7z media imports require the py7zr package. Install requirements.txt on the server.") from import_error
+            raise ValueError("7z media imports need the optional py7zr package. Add SANA_ARCHIVE_IMPORTS=1 to the server's env file and run sana-update.") from import_error
         temp_dir = tempfile.TemporaryDirectory(prefix="sana-7z-media-")
         try:
             with py7zr.SevenZipFile(io.BytesIO(raw_content), mode="r") as seven_archive:
@@ -9135,7 +9135,7 @@ def open_guess_media_zip(upload):
         try:
             import rarfile
         except ImportError as import_error:
-            raise ValueError("RAR media imports require the rarfile package and a server RAR backend such as unar, unrar, or bsdtar.") from import_error
+            raise ValueError("RAR media imports need the optional rarfile package and a RAR tool such as unar, unrar or bsdtar. Add SANA_ARCHIVE_IMPORTS=1 to the server's env file and run sana-update.") from import_error
         try:
             rar_archive = rarfile.RarFile(io.BytesIO(raw_content))
         except rarfile.Error as archive_error:
@@ -15693,21 +15693,9 @@ def dashboard_theme_css(config_data=None):
         f"--sdac-bg-position: {layout['background_position']};"
         f"{image_rule}"
         "}"
-        "body.sdac-theme{background-color:var(--sdac-bg)!important;color:var(--sdac-text)!important;}"
-        "body.sdac-theme::before{content:'';position:fixed;inset:0;background-image:var(--sdac-theme-image,linear-gradient(135deg,rgba(79,70,229,.20),rgba(6,182,212,.13) 45%,rgba(245,158,11,.10)));background-size:cover;background-position:var(--sdac-bg-position);opacity:var(--sdac-theme-image-opacity,.16);pointer-events:none;z-index:-1;}"
         "body.sdac-theme main{position:relative;}"
-        "body.sdac-theme .admin-nav,body.sdac-theme main>nav{background:color-mix(in srgb,var(--sdac-surface) 84%,transparent);border:1px solid var(--sdac-border);border-radius:8px;padding:10px;}"
-        "body.sdac-theme .panel,body.sdac-theme .post,body.sdac-theme .audit-row,body.sdac-theme .section,body.sdac-theme .notice,body.sdac-theme table,.sdac-dashboard-card,.sdac-dashboard-panel{background:color-mix(in srgb,var(--sdac-surface) 88%,transparent)!important;border-color:var(--sdac-border)!important;border-radius:var(--sdac-card-radius)!important;box-shadow:0 18px 48px rgba(2,6,23,.20);}"
-        "body.sdac-theme a{color:var(--sdac-secondary)!important;}"
-        "body.sdac-theme button{background:linear-gradient(90deg,var(--sdac-primary),var(--sdac-secondary))!important;color:#fff!important;border-color:transparent!important;}"
         ".sdac-dashboard-grid{display:grid;gap:var(--sdac-layout-gap);grid-template-columns:repeat(auto-fit,minmax(var(--sdac-grid-min),1fr));margin:20px 0;}"
-        ".sdac-dashboard-card{border:1px solid var(--sdac-border);border-radius:var(--sdac-card-radius);padding:var(--sdac-panel-padding);}"
-        ".sdac-dashboard-card strong{display:block;font-size:1.8rem;line-height:1.1;}"
-        ".sdac-dashboard-card span{color:var(--sdac-muted);display:block;font-size:.82rem;font-weight:750;margin-top:6px;text-transform:uppercase;}"
-        ".sdac-dashboard-panel{border:1px solid var(--sdac-border);border-radius:var(--sdac-card-radius);margin:18px 0;padding:var(--sdac-panel-padding);}"
         ".sdac-range-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;}"
-        ".sdac-range-tabs a{border:1px solid var(--sdac-border);border-radius:7px;padding:8px 10px;text-decoration:none;}"
-        ".sdac-range-tabs a.active{background:var(--sdac-primary);color:#fff!important;}"
         "</style>"
     )
 
@@ -19360,7 +19348,6 @@ def admin_preview_as():
     visible_sections = []
     for label, required_role in [
         ("User", "user"),
-        ("Cross Server", "moderator"),
         ("Moderation", "moderator"),
         ("Server Owner", "owner"),
         ("Full Site Access", "bot_owner"),

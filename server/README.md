@@ -1,6 +1,6 @@
 # Sana-Chan Bot
 
-Current experimental backend: **4.4.98**. The website has a cleaner StreamBot-style look with a light/dark mode toggle.
+Current experimental backend: **4.4.99**. Shorter website menu, and optional packages are only installed when needed.
 
 ## One-Line Linux Install
 

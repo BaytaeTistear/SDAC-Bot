@@ -2,11 +2,9 @@ discord.py>=2.3.2
 Flask>=3.0.0
 cryptography>=42.0.0
 gunicorn>=22.0.0
-sentry-sdk>=2.0.0
-psycopg[binary]>=3.1.18
 Pillow>=10.0.0
-py7zr>=0.21.0
-rarfile>=4.2
 backports.zoneinfo>=0.2.1; python_version < '3.9'
 tzdata>=2024.1
 emoji>=2.16.0
+# Optional packages (PostgreSQL, Sentry, .7z/.rar imports) are in
+# requirements-optional.txt and are only installed when a server turns them on.

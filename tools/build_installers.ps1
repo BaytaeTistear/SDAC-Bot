@@ -54,6 +54,7 @@ function Copy-PayloadFiles {
         "dashboard_site_editor.py",
         "static\professional.css",
         "requirements.txt",
+        "requirements-optional.txt",
         "docker-compose.yml",
         "scripts\install_ubuntu.sh",
         "scripts\quick_install.sh",
@@ -415,6 +416,7 @@ if [[ -f "`$APP_DIR/bot.py" || -f "`$APP_DIR/dashboard.py" ]]; then
         mal_integration.py \
         observability.py \
         requirements.txt \
+        requirements-optional.txt \
         README.md \
         HOSTING.md \
         DEPLOY.md \
@@ -683,7 +685,7 @@ $chunkLiteral
 
         string[] files = new string[]
         {
-            "bot.py", "dashboard.py", "dashboard_account_templates.py", "dashboard_admin_roles.py", "dashboard_shell_assets.py", "dashboard_sidebar.py", "reaction_roles.py", "dashboard_reaction_roles.py", "event_log.py", "dashboard_event_log.py", "dashboard_password_reset.py", "dashboard_site_editor.py", "config.py", "professional_services.py", "requirements.txt",
+            "bot.py", "dashboard.py", "dashboard_account_templates.py", "dashboard_admin_roles.py", "dashboard_shell_assets.py", "dashboard_sidebar.py", "reaction_roles.py", "dashboard_reaction_roles.py", "event_log.py", "dashboard_event_log.py", "dashboard_password_reset.py", "dashboard_site_editor.py", "config.py", "professional_services.py", "requirements.txt", "requirements-optional.txt",
             "database_migrations.py", "anilist_integration.py", "mal_integration.py", "observability.py",
             "README.md", "HOSTING.md",
         "DOCKER.md", "DEPLOY.md", "PRODUCTION_NEXT.md",

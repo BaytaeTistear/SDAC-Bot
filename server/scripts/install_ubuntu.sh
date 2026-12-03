@@ -372,11 +372,35 @@ fi
 python3 -m venv "$APP_DIR/venv"
 export PIP_DISABLE_PIP_VERSION_CHECK=1
 "$APP_DIR/venv/bin/python" -m pip install -q --upgrade pip
+# Big optional packages are only installed when this server turns their feature
+# on in its env file (see requirements-optional.txt for the tags).
+install_optional_packages() {
+    local python_bin="$1" optional_file="$2" env_file="$3"
+    [[ -f "$optional_file" ]] || return 0
+    local extras=()
+    if sudo grep -qE '^(export[[:space:]]+)?SDAC_DATABASE_URL=.+' "$env_file" 2>/dev/null; then extras+=(postgres); fi
+    if sudo grep -qE '^(export[[:space:]]+)?SENTRY_DSN=.+' "$env_file" 2>/dev/null; then extras+=(sentry); fi
+    if sudo grep -qiE '^(export[[:space:]]+)?SANA_ARCHIVE_IMPORTS=["'"'"']?(1|true|yes|on)' "$env_file" 2>/dev/null; then extras+=(archives); fi
+    local packages=() extra line
+    for extra in "${extras[@]}"; do
+        while IFS= read -r line; do
+            line="${line%%#*}"
+            line="${line//[[:space:]]/}"
+            [[ -n "$line" ]] && packages+=("$line")
+        done < <(grep -E "#[[:space:]]*extra:[[:space:]]*${extra}([[:space:]]|$)" "$optional_file")
+    done
+    if ((${#packages[@]})); then
+        echo "Installing optional packages for: ${extras[*]}"
+        PIP_DISABLE_PIP_VERSION_CHECK=1 "$python_bin" -m pip install -q "${packages[@]}"
+    fi
+}
+
 if [[ -f "$APP_DIR/requirements.txt" ]]; then
     "$APP_DIR/venv/bin/python" -m pip install -q -r "$APP_DIR/requirements.txt"
 else
     "$APP_DIR/venv/bin/python" -m pip install -q "discord.py>=2.3.2" "Flask>=3.0.0" "gunicorn>=22.0.0" "emoji>=2.16.0"
 fi
+install_optional_packages "$APP_DIR/venv/bin/python" "$APP_DIR/requirements-optional.txt" "$ENV_FILE"
 
 if [[ "$INSTALL_BACKUP_PREREQS" == "1" && -f "$APP_DIR/scripts/install_backup_prereqs.sh" ]]; then
     bash "$APP_DIR/scripts/install_backup_prereqs.sh"

@@ -1,3 +1,14 @@
+# Sana-Chan Version 4.4.99 Experimental
+
+Version 4.4.99 shortens the website menu and makes Sana smaller to install.
+
+- each menu section now shows its six most used pages; the rest are in one closed "More" group, and "Find a page" still finds every page
+- the public menu is one section instead of two, and duplicate links (Staff Home, Server Switcher, repeated Command Center and Notifications) are gone
+- Change Server, Refresh Discord Servers and Access Debug are now under "Account tools"
+- tables fill the page width again on desktop
+- every page loads about 20 KB less CSS: the leftover neon styling the new look replaced has been removed
+- smaller installs: PostgreSQL (psycopg), Sentry and .7z/.rar import packages moved to `requirements-optional.txt`. The installer and `sana-update` only add one when the server's env file turns it on: `SDAC_DATABASE_URL` for PostgreSQL, `SENTRY_DSN` for Sentry, `SANA_ARCHIVE_IMPORTS=1` for .7z/.rar imports. Servers that already have them keep them. Docker images still include them.
+
 # Sana-Chan Version 4.4.98 Experimental
 
 Version 4.4.98 gives the website a cleaner look modelled on the StreamBot dashboard.

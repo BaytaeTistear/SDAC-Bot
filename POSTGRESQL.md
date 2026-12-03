@@ -54,7 +54,8 @@ single-server runtime.
 
 - SQLite remains the default live runtime database for Version 2.x.
 - `SDAC_DATABASE_URL` enables experimental runtime Postgres support.
-- `psycopg` is included so migration/export tooling works out of the box.
+- `psycopg` is an optional package (see `requirements-optional.txt`). The installer and
+  `sana-update` add it automatically once `SDAC_DATABASE_URL` is set in the env file.
 - Docker compose includes an optional Postgres profile for testing.
 
 Long term, SDAC should still move direct SQL calls behind a repository layer.

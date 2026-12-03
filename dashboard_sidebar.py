@@ -5,22 +5,23 @@ import html
 from flask import request, session, url_for
 
 
+# Each role section shows its most used pages first; the rest sit in one
+# closed "More" group. Every page stays findable with "Find a page".
 ADMIN_SECTIONS = [
     {
         "label": "User",
         "required_role": "user",
         "links": [
-            ("Staff Home", "admin_staff_home", {}),
             ("Submissions", "index", {}),
             ("Events", "community_events", {}),
             ("Meetups", "community_meetups", {}),
             ("Quotes", "community_quotes", {}),
+            ("Guessing", "guessing_leaderboard", {}),
+            ("Servers", "servers", {}),
             ("My Submissions", "my_submissions", {}),
             ("Notifications", "notification_inbox", {}),
             ("Support", "support_center", {}),
             ("Appeals", "moderation_appeals", {}),
-            ("Guessing", "guessing_leaderboard", {}),
-            ("Servers", "servers", {}),
             ("Stats", "public_stats", {}),
             ("Achievements", "achievements", {}),
         ],
@@ -29,22 +30,22 @@ ADMIN_SECTIONS = [
         "label": "Moderator",
         "required_role": "moderator",
         "links": [
-            ("Command Center", "admin_command_center", {}),
-            ("Notifications", "admin_notification_center", {}),
-            ("Moderator Workspace", "admin_moderator_workspace", {}),
-            ("Reaction Roles", "reaction_roles.manage", {}),
-            ("Website Editor", "site_editor.manage", {}),
-            ("Case Management", "admin_case_management", {}),
             ("Review Queue", "admin_moderation", {}),
+            ("Case Management", "admin_case_management", {}),
+            ("Users", "admin_users", {}),
             ("Events / Meetups", "admin_community_submissions", {}),
             ("Quote Moderation", "admin_quote_submissions", {}),
-            ("Removal Reasons", "admin_removal_reasons", {}),
-            ("Users", "admin_users", {}),
-            ("Polls", "admin_polls", {}),
-            ("Audit", "audit_log", {}),
             ("Event Log", "event_log.manage", {}),
-            ("Anime Activities", "admin_anime_activities", {}),
+            ("Moderator Workspace", "admin_moderator_workspace", {}),
+            ("Command Center", "admin_command_center", {}),
+            ("Notifications", "admin_notification_center", {}),
+            ("Removal Reasons", "admin_removal_reasons", {}),
+            ("Audit", "audit_log", {}),
+            ("Polls", "admin_polls", {}),
+            ("Reaction Roles", "reaction_roles.manage", {}),
+            ("Website Editor", "site_editor.manage", {}),
             ("Metrics", "admin_overview", {}),
+            ("Anime Activities", "admin_anime_activities", {}),
             ("Game Library", "admin_game_library", {}),
         ],
     },
@@ -53,16 +54,16 @@ ADMIN_SECTIONS = [
         "required_role": "owner",
         "links": [
             ("Setup Wizard", "admin_setup_wizard", {}),
-            ("Launch Scores", "admin_launch_scores", {}),
-            ("Discord Panels", "admin_discord_panels", {}),
-            ("Setup Checklist", "admin_setup_checklist", {}),
+            ("Settings", "admin_settings", {}),
             ("Categories", "admin_category_manager", {}),
             ("Permissions", "admin_permission_health", {}),
-            ("Settings", "admin_settings", {}),
+            ("Discord Panels", "admin_discord_panels", {}),
+            ("Theme", "admin_theme", {}),
+            ("Setup Checklist", "admin_setup_checklist", {}),
             ("Server Health", "admin_server_health_cards", {}),
+            ("Launch Scores", "admin_launch_scores", {}),
             ("Media", "admin_media_cleanup", {}),
             ("Seasons", "admin_seasons", {}),
-            ("Theme", "admin_theme", {}),
             ("Theme Presets", "admin_theme_presets", {}),
             ("Layout", "admin_layout", {}),
             ("Training Mode", "admin_training_mode", {}),
@@ -75,135 +76,80 @@ ADMIN_SECTIONS = [
         "label": "Full Site Access",
         "required_role": "bot_owner",
         "links": [
-            ("Release Center", "admin_release_center", {}),
             ("Operations Dashboard", "admin_operations_dashboard", {}),
-            ("Recovery Validation", "admin_recovery_validation", {}),
-            ("Go Live Control", "admin_go_live_control_room", {}),
-            ("OAuth Diagnostics", "admin_oauth_diagnostics", {}),
-            ("Release Notes Preview", "admin_release_notes_preview", {}),
-            ("Self Tests", "admin_self_tests", {}),
-            ("Command Audit", "admin_command_cleanup_audit", {}),
-            ("App Store Readiness", "admin_app_store_readiness", {}),
-            ("Mobile Pass", "admin_mobile_dashboard_pass", {}),
-            ("Empty States", "admin_empty_states", {}),
-            ("Permission Simulator", "admin_permission_simulator", {}),
-            ("Install Success", "admin_install_success", {}),
-            ("Activity Digest", "admin_activity_digest", {}),
-            ("Command Center", "admin_command_center", {}),
-            ("Notifications", "admin_notification_center", {}),
-            ("Post-Update Wizard", "admin_post_update_wizard", {}),
-            ("Undo Center", "admin_undo_center", {}),
-            ("Global Control", "admin_global_control", {}),
-            ("Maintenance Mode", "admin_maintenance_mode", {}),
-            ("Maintenance Planner", "admin_maintenance_planner", {}),
-            ("Config History", "admin_config_history", {}),
+            ("Release Center", "admin_release_center", {}),
             ("Maintenance", "admin_maintenance", {}),
-            ("Optimization", "admin_optimization", {}),
-            ("Releases", "admin_releases", {}),
-            ("Release Checklist", "admin_release_checklist", {}),
-            ("Go Live Checklist", "admin_go_live_checklist", {}),
-            ("Production", "admin_production_health", {}),
-            ("Install Doctor", "admin_install_doctor", {}),
-            ("UI Health", "admin_ui_health", {}),
-            ("UI Preview", "admin_ui_preview", {}),
-            ("Report A Problem", "admin_report_problem", {}),
-            ("Approvals", "admin_approvals", {}),
             ("Jobs", "admin_jobs", {}),
             ("Analytics", "admin_analytics", {}),
-            ("Monthly Report", "admin_monthly_report", {}),
-            ("Server Switcher", "admin_server_switcher", {}),
-            ("Preview As", "admin_preview_as", {}),
+            ("Global Control", "admin_global_control", {}),
             ("All Submissions", "index", {"guild_id": "all"}),
             ("All Guessing", "guessing_leaderboard", {"guild_id": "all"}),
+            ("Approvals", "admin_approvals", {}),
+            ("Monthly Report", "admin_monthly_report", {}),
+            ("Activity Digest", "admin_activity_digest", {}),
+            ("Releases", "admin_releases", {}),
+            ("Release Checklist", "admin_release_checklist", {}),
+            ("Release Notes Preview", "admin_release_notes_preview", {}),
+            ("Post-Update Wizard", "admin_post_update_wizard", {}),
+            ("Go Live Control", "admin_go_live_control_room", {}),
+            ("Go Live Checklist", "admin_go_live_checklist", {}),
+            ("App Store Readiness", "admin_app_store_readiness", {}),
+            ("Install Success", "admin_install_success", {}),
+            ("Install Doctor", "admin_install_doctor", {}),
+            ("Production", "admin_production_health", {}),
+            ("Recovery Validation", "admin_recovery_validation", {}),
+            ("Undo Center", "admin_undo_center", {}),
+            ("Maintenance Mode", "admin_maintenance_mode", {}),
+            ("Maintenance Planner", "admin_maintenance_planner", {}),
+            ("Optimization", "admin_optimization", {}),
+            ("Config History", "admin_config_history", {}),
+            ("OAuth Diagnostics", "admin_oauth_diagnostics", {}),
+            ("Self Tests", "admin_self_tests", {}),
+            ("Command Audit", "admin_command_cleanup_audit", {}),
+            ("Permission Simulator", "admin_permission_simulator", {}),
+            ("Preview As", "admin_preview_as", {}),
+            ("UI Health", "admin_ui_health", {}),
+            ("UI Preview", "admin_ui_preview", {}),
+            ("Mobile Pass", "admin_mobile_dashboard_pass", {}),
+            ("Empty States", "admin_empty_states", {}),
+            ("Report A Problem", "admin_report_problem", {}),
         ],
     },
 ]
 
-
-ADMIN_LINK_GROUPS = {
-    "User": [
-        ("Workspace", ["Staff Home", "Submissions", "Events", "Meetups", "Quotes"]),
-        ("My Account", ["My Submissions", "Notifications", "Support", "Appeals"]),
-        ("Community", ["Guessing", "Servers", "Stats", "Achievements"]),
-    ],
-    "Moderator": [
-        ("Moderation", ["Moderator Workspace", "Case Management", "Review Queue", "Removal Reasons", "Users"]),
-        ("Community", ["Events / Meetups", "Quote Moderation", "Polls"]),
-        ("Server Tools", ["Command Center", "Notifications", "Reaction Roles", "Website Editor", "Audit", "Metrics"]),
-        ("Anime & Games", ["Anime Activities", "Game Library"]),
-    ],
-    "Server Owner": [
-        ("Setup & Access", ["Setup Wizard", "Setup Checklist", "Categories", "Permissions", "Settings", "Discord Panels"]),
-        ("Appearance", ["Theme", "Theme Presets", "Layout"]),
-        ("Operations", ["Launch Scores", "Server Health", "Media", "Seasons"]),
-        ("Safety & Onboarding", ["Training Mode", "Onboarding", "Privacy", "Owner Portal"]),
-    ],
-    "Full Site Access": [
-        ("Releases & Launch", ["Release Center", "Release Notes Preview", "Releases", "Release Checklist", "Go Live Control", "Go Live Checklist", "App Store Readiness", "Mobile Pass", "Install Success", "Post-Update Wizard"]),
-        ("Operations & Recovery", ["Operations Dashboard", "Recovery Validation", "Undo Center", "Maintenance Mode", "Maintenance Planner", "Maintenance", "Optimization", "Production", "Install Doctor", "Jobs"]),
-        ("Diagnostics & Quality", ["OAuth Diagnostics", "Self Tests", "Command Audit", "Empty States", "Permission Simulator", "UI Health", "UI Preview", "Report A Problem"]),
-        ("Site Management", ["Global Control", "Notifications", "Command Center", "Activity Digest", "Config History", "Server Switcher", "Preview As", "Approvals"]),
-        ("Reports & Analytics", ["Analytics", "Monthly Report", "All Submissions", "All Guessing"]),
-    ],
-}
-
-PUBLIC_LINK_GROUPS = [
-    ("Browse", ["Home", "Submissions", "Events", "Meetups", "Quotes", "Servers"]),
-    ("My Account", ["My Submissions", "Notifications", "Support", "Appeals"]),
-    ("Community & Help", ["Guessing", "Stats", "Achievements", "API Docs", "Status", "About", "Invite Bot", "Setup Guide"]),
-]
-
-CROSS_LINK_GROUPS = [
-    ("Across Servers", ["All Submissions", "All Guessing", "Servers", "Stats"]),
-]
+# How many links each section shows before its "More" group.
+PRIMARY_LINK_COUNT = 6
 
 
-def group_sidebar_links(links, definitions):
-    """Group links for the compact nested sidebar while retaining flat links for callers."""
-    remaining = list(links)
+def group_sidebar_links(links, primary_count=PRIMARY_LINK_COUNT):
+    """Split a section's links into the always-shown ones and a "More" group."""
     groups = []
-    for label, link_labels in definitions:
-        group_links = [link for link in remaining if link["label"] in link_labels]
-        remaining = [link for link in remaining if link["label"] not in link_labels]
-        if group_links:
-            groups.append({
-                "label": label,
-                "active": any(link["active"] for link in group_links),
-                "links": group_links,
-            })
-    if remaining:
-        groups.append({
-            "label": "More",
-            "active": any(link["active"] for link in remaining),
-            "links": remaining,
-        })
+    primary, more = links[:primary_count], links[primary_count:]
+    if primary:
+        groups.append({"label": "", "active": any(link["active"] for link in primary), "links": primary})
+    if more:
+        groups.append({"label": "More", "active": any(link["active"] for link in more), "links": more})
     return groups
 
+
 PUBLIC_LINKS = [
-    ("Home", "index", {}),
     ("Submissions", "index", {}),
     ("Events", "community_events", {}),
     ("Meetups", "community_meetups", {}),
     ("Quotes", "community_quotes", {}),
+    ("Guessing", "guessing_leaderboard", {}),
+    ("Servers", "servers", {}),
+    ("All Submissions", "index", {"guild_id": "all"}),
+    ("All Guessing", "guessing_leaderboard", {"guild_id": "all"}),
+    ("Stats", "public_stats", {}),
+    ("Achievements", "achievements", {}),
     ("My Submissions", "my_submissions", {}),
     ("Notifications", "notification_inbox", {}),
     ("Support", "support_center", {}),
+    ("Setup Guide", "setup_guide", {}),
+    ("About", "about", {}),
     ("API Docs", "public_api_docs", {}),
     ("Status", "public_service_status", {}),
-    ("Servers", "servers", {}),
-    ("Stats", "public_stats", {}),
-    ("Guessing", "guessing_leaderboard", {}),
-    ("Achievements", "achievements", {}),
-    ("About", "about", {}),
-    ("Invite Bot", "bot_invite", {}),
-    ("Setup Guide", "setup_guide", {}),
-]
-
-CROSS_SERVER_LINKS = [
-    ("All Submissions", "index", {"guild_id": "all"}),
-    ("All Guessing", "guessing_leaderboard", {"guild_id": "all"}),
-    ("Servers", "servers", {}),
-    ("Stats", "public_stats", {"guild_id": "all"}),
 ]
 
 PUBLIC_SIDEBAR_ENDPOINTS = {
@@ -280,55 +226,32 @@ def admin_sidebar_sections(has_admin_role, admin_url):
                 "label": section["label"],
                 "active": section_active,
                 "links": rendered_links,
-                "groups": group_sidebar_links(
-                    rendered_links,
-                    ADMIN_LINK_GROUPS.get(section["label"], []),
-                ),
+                "groups": group_sidebar_links(rendered_links),
             })
     return rendered_sections
 
 
 def public_sidebar_sections():
     rendered_links = []
-    section_active = False
+    seen_urls = set()
     for label, endpoint, values in PUBLIC_LINKS:
         try:
-            active = request.endpoint == endpoint
-            section_active = section_active or active
-            rendered_links.append({
-                "label": label,
-                "url": url_for(endpoint, **values),
-                "active": active,
-            })
+            link_url = url_for(endpoint, **values)
         except Exception:
             continue
-    cross_links = []
-    cross_active = False
-    for label, endpoint, values in CROSS_SERVER_LINKS:
-        try:
-            active = request.endpoint == endpoint and request.args.get("guild_id", "all") == "all"
-            cross_active = cross_active or active
-            cross_links.append({
-                "label": label,
-                "url": url_for(endpoint, **values),
-                "active": active,
-            })
-        except Exception:
+        if link_url in seen_urls:
             continue
-    sections = [{
+        seen_urls.add(link_url)
+        all_servers = request.args.get("guild_id") == "all"
+        wants_all = values.get("guild_id") == "all"
+        active = request.endpoint == endpoint and all_servers == wants_all
+        rendered_links.append({"label": label, "url": link_url, "active": active})
+    return [{
         "label": "User",
-        "active": section_active,
+        "active": any(link["active"] for link in rendered_links),
         "links": rendered_links,
-        "groups": group_sidebar_links(rendered_links, PUBLIC_LINK_GROUPS),
+        "groups": group_sidebar_links(rendered_links),
     }]
-    if cross_links:
-        sections.append({
-            "label": "Cross Server",
-            "active": cross_active,
-            "links": cross_links,
-            "groups": group_sidebar_links(cross_links, CROSS_LINK_GROUPS),
-        })
-    return sections
 
 
 def sidebar_sections(is_admin_logged_in, has_admin_role, admin_url):
@@ -443,6 +366,9 @@ def admin_sidebar_html(
             group_links = render_links(group["links"])
             if not group_links:
                 continue
+            if not group["label"]:
+                section_links.append(group_links)
+                continue
             group_active = " active" if group.get("active") else ""
             group_open = " open" if group.get("active") else ""
             section_links.append(
@@ -537,9 +463,11 @@ def admin_sidebar_html(
         <div class="sdac-sidebar-footer">
             <a class="sdac-sidebar-invite" href="{html.escape(url_for("bot_invite"), quote=True)}">Invite Bot</a>
             <a class="sdac-sidebar-link" href="{html.escape(account_url, quote=True)}">{html.escape(account_label)}</a>
-            {('<a class="sdac-sidebar-link" href="' + html.escape(url_for("account_access_debug", next=request.full_path), quote=True) + '">Access Debug</a>') if is_account_logged_in() else ''}
-            {('<a class="sdac-sidebar-link" href="' + html.escape(url_for("account_refresh_discord", next=request.full_path), quote=True) + '">Refresh Discord Servers</a>') if is_account_logged_in() else ''}
-            {('<a class="sdac-sidebar-link" href="' + html.escape(url_for("account_server", next=request.full_path), quote=True) + '">Change Server</a>') if is_account_logged_in() else ''}
+            {('<details class="sdac-sidebar-subsection"><summary class="sdac-sidebar-subsection-title"><span>Account tools</span><span class="sdac-sidebar-subsection-caret" aria-hidden="true">+</span></summary><div class="sdac-sidebar-subsection-links">'
+              + '<a class="sdac-sidebar-link" href="' + html.escape(url_for("account_server", next=request.full_path), quote=True) + '">Change Server</a>'
+              + '<a class="sdac-sidebar-link" href="' + html.escape(url_for("account_refresh_discord", next=request.full_path), quote=True) + '">Refresh Discord Servers</a>'
+              + '<a class="sdac-sidebar-link" href="' + html.escape(url_for("account_access_debug", next=request.full_path), quote=True) + '">Access Debug</a>'
+              + '</div></details>') if is_account_logged_in() else ''}
             {('<div class="sdac-sidebar-warning">Use the app Login with Discord button above the dashboard.</div>' if is_native_app_view() else '<a class="sdac-sidebar-link" href="' + html.escape(url_for("account_oauth_start", next=request.full_path), quote=True) + '">Login with Discord</a>') if not is_account_logged_in() else ''}
             {('<a class="sdac-sidebar-link" href="' + html.escape(url_for("account_register"), quote=True) + '">Create Account</a>') if not is_account_logged_in() else ''}
             {('<a class="sdac-sidebar-link" href="' + html.escape(admin_url("admin_logout"), quote=True) + '">Logout</a>') if is_admin_logged_in() else ''}

@@ -1,0 +1,11 @@
+# Optional packages. They are big, and most servers never use them, so the
+# Ubuntu installer and sana-update only install one when the server's env file
+# turns its feature on. Each line's "extra" tag names the feature:
+#   postgres - SDAC_DATABASE_URL is set (PostgreSQL instead of SQLite)
+#   sentry   - SENTRY_DSN is set (error reporting)
+#   archives - SANA_ARCHIVE_IMPORTS=1 (.7z and .rar guessing-game media imports)
+# To install everything by hand: venv/bin/python -m pip install -r requirements-optional.txt
+psycopg[binary]>=3.1.18  # extra: postgres
+sentry-sdk>=2.0.0  # extra: sentry
+py7zr>=0.21.0  # extra: archives
+rarfile>=4.2  # extra: archives

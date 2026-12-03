@@ -29,7 +29,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install dependencies
-        run: python -m pip install -r requirements.txt
+        run: python -m pip install -r requirements.txt -r requirements-optional.txt
       - name: Compile Python files
         run: |
           python -m py_compile \
@@ -124,7 +124,7 @@ jobs:
       - name: Audit Python dependencies
         run: |
           python -m pip install pip-audit
-          python -m pip_audit -r requirements.txt
+          python -m pip_audit -r requirements.txt -r requirements-optional.txt
       - name: Audit app dependencies
         working-directory: apps/sana-official-app
         run: |
@@ -156,7 +156,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install dependencies
-        run: python -m pip install -r requirements.txt
+        run: python -m pip install -r requirements.txt -r requirements-optional.txt
       - name: Run PostgreSQL integration test
         run: python -m unittest tests.test_postgres_integration
 

@@ -198,7 +198,8 @@ class PostgresCompatConnection:
         except ImportError as error:
             raise RuntimeError(
                 "SDAC_DATABASE_URL is set, but psycopg is not installed. "
-                "Install requirements.txt before enabling PostgreSQL mode."
+                "Run sana-update (it installs psycopg when SDAC_DATABASE_URL is set) "
+                "or pip install -r requirements-optional.txt."
             ) from error
 
         self._psycopg = psycopg
