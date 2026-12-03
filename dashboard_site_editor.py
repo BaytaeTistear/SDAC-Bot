@@ -300,7 +300,7 @@ def _editor_body(can_use_html):
     return """
       <style>
         .se-layout{display:grid;grid-template-columns:minmax(280px,1fr) minmax(280px,1fr);gap:16px;align-items:start}
-        .se-section{border:1px solid #52627d;border-radius:10px;padding:12px;margin:10px 0;background:#101a2b}
+        .se-section{border:1px solid var(--ui-border, #52627d);border-radius:10px;padding:12px;margin:10px 0;background:#101a2b}
         .se-section label{display:block;margin:8px 0;font-weight:650}
         .se-section input,.se-section textarea{box-sizing:border-box;width:100%;padding:8px;margin-top:4px}
         .se-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}

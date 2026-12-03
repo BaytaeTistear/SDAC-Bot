@@ -417,9 +417,9 @@ def create_reaction_roles_blueprint(deps):
           .rr-emoji-trigger img{width:32px;height:32px;object-fit:contain}
           .rr-emoji-unicode{box-sizing:border-box;width:100%;padding:8px}
           .rr-option>select{box-sizing:border-box;width:100%;padding:8px}
-          .rr-emoji-menu{position:fixed;z-index:99999;display:flex;flex-direction:column;box-sizing:border-box;width:min(360px,calc(100vw - 24px));max-height:min(420px,calc(100vh - 24px));padding:8px;border:1px solid #60718e;border-radius:8px;background:#111827;box-shadow:0 12px 32px #0009}
+          .rr-emoji-menu{position:fixed;z-index:99999;display:flex;flex-direction:column;box-sizing:border-box;width:min(360px,calc(100vw - 24px));max-height:min(420px,calc(100vh - 24px));padding:8px;border:1px solid #60718e;border-radius:8px;background:var(--ui-raised, #111827);box-shadow:0 12px 32px #0009}
           .rr-emoji-menu[hidden]{display:none!important}
-          .rr-emoji-search{position:relative;z-index:2;flex:0 0 auto;box-sizing:border-box;width:100%;margin:0 0 8px;padding:10px;border:1px solid #52627d;border-radius:6px;background:#172238;color:#fff}
+          .rr-emoji-search{position:relative;z-index:2;flex:0 0 auto;box-sizing:border-box;width:100%;margin:0 0 8px;padding:10px;border:1px solid var(--ui-border, #52627d);border-radius:6px;background:#172238;color:#fff}
           .rr-emoji-list{flex:1 1 auto;min-height:0;overflow:auto}
           .rr-emoji-section{margin:0 0 6px;border:1px solid #34435a;border-radius:6px}
           .rr-emoji-section summary{position:sticky;top:0;z-index:1;padding:8px;background:#1c2b42;color:#fff;font-weight:700;cursor:pointer}

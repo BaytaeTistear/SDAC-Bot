@@ -113,7 +113,14 @@ from dashboard_admin_roles import (
     normalize_role,
     role_at_least,
 )
-from dashboard_shell_assets import PWA_HEAD_HTML, PWA_INSTALL_HTML, SIDEBAR_STYLE, DASHBOARD_REDESIGN_STYLE
+from dashboard_shell_assets import (
+    COLOR_MODE_HEAD_HTML,
+    COLOR_MODE_TOGGLE_HTML,
+    DASHBOARD_REDESIGN_STYLE,
+    PWA_HEAD_HTML,
+    PWA_INSTALL_HTML,
+    SIDEBAR_STYLE,
+)
 from dashboard_sidebar import (
     admin_sidebar_html as build_admin_sidebar_html,
     admin_sidebar_links as build_admin_sidebar_links,
@@ -963,7 +970,7 @@ HTML = """
         * { box-sizing: border-box; }
         body {
             background: var(--bg);
-            color: #f4f5f7;
+            color: var(--ui-text, #f4f5f7);
             font-family: Arial, sans-serif;
             margin: 0;
             padding: 24px;
@@ -1027,7 +1034,7 @@ HTML = """
 
         button {
             background: var(--accent);
-            color: #0b1020;
+            color: var(--ui-on-primary, #0b1020);
             cursor: pointer;
             font-weight: bold;
         }
@@ -1158,7 +1165,7 @@ HTML = """
         .pill {
             border: 1px solid var(--border);
             border-radius: 999px;
-            color: #cdd7ff;
+            color: var(--ui-text, #cdd7ff);
             display: inline-block;
             font-size: 12px;
             margin: 3px 4px 0 0;
@@ -1543,19 +1550,19 @@ ACCOUNT_HOME_HTML = """
     <title>Sana-Chan Account</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
-        main { background: #1b1d22; border: 1px solid #30333b; border-radius: 12px; margin: 60px auto; padding: 24px; width: min(100%, 640px); }
-        a { color: #7c9cff; }
-        a.button { background: #7c9cff; border-radius: 7px; color: #0b1020; display: inline-block; font-weight: bold; padding: 10px 12px; text-decoration: none; }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        main { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 12px; margin: 60px auto; padding: 24px; width: min(100%, 640px); }
+        a { color: var(--ui-link, #7c9cff); }
+        a.button { background: var(--ui-primary, #7c9cff); border-radius: 7px; color: var(--ui-on-primary, #0b1020); display: inline-block; font-weight: bold; padding: 10px 12px; text-decoration: none; }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; }
-        input, button { border: 1px solid #30333b; border-radius: 7px; box-sizing: border-box; font-size: 15px; padding: 9px 10px; }
-        button { background: #7c9cff; color: #0b1020; cursor: pointer; font-weight: bold; }
-        code { color: #cdd7ff; }
-        pre { background: #111318; border: 1px solid #30333b; border-radius: 8px; max-height: 360px; overflow: auto; padding: 12px; white-space: pre-wrap; }
-        .notice { border: 1px solid #30333b; border-radius: 8px; margin-bottom: 16px; padding: 10px; text-align: center; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; }
+        input, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; font-size: 15px; padding: 9px 10px; }
+        button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; }
+        code { color: var(--ui-text, #cdd7ff); }
+        pre { background: var(--ui-surface, #111318); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; max-height: 360px; overflow: auto; padding: 12px; white-space: pre-wrap; }
+        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-bottom: 16px; padding: 10px; text-align: center; }
         .notice.error { border-color: #e45d68; }
-        .panel { border-top: 1px solid #30333b; margin-top: 18px; padding-top: 18px; }
+        .panel { border-top: 1px solid var(--ui-border, #30333b); margin-top: 18px; padding-top: 18px; }
         .stack { display: grid; gap: 8px; }
     </style>
 </head>
@@ -1676,16 +1683,16 @@ ACCOUNT_SERVER_HTML = """
     <title>Choose Sana-Chan Server</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
-        main { background: #1b1d22; border: 1px solid #30333b; border-radius: 12px; margin: 60px auto; padding: 24px; width: min(100%, 520px); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        main { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 12px; margin: 60px auto; padding: 24px; width: min(100%, 520px); }
         h1 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         label { display: block; font-weight: bold; margin: 14px 0 6px; }
-        select, button { border: 1px solid #30333b; border-radius: 7px; box-sizing: border-box; font-size: 16px; padding: 10px 12px; width: 100%; }
-        button { background: #7c9cff; color: #0b1020; cursor: pointer; font-weight: bold; margin-top: 18px; }
-        .notice { border: 1px solid #30333b; border-radius: 8px; margin-bottom: 16px; padding: 10px; text-align: center; }
+        select, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; font-size: 16px; padding: 10px 12px; width: 100%; }
+        button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; margin-top: 18px; }
+        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-bottom: 16px; padding: 10px; text-align: center; }
         .error { border-color: #e45d68; }
-        .muted { color: #a8adb8; }
+        .muted { color: var(--ui-muted, #a8adb8); }
     </style>
 </head>
 <body>
@@ -1723,16 +1730,16 @@ REPORT_HTML = """
     <title>Report Submission</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
-        main { background: #1b1d22; border: 1px solid #30333b; border-radius: 12px; margin: 40px auto; padding: 24px; width: min(100%, 640px); }
-        a { color: #7c9cff; }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        main { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 12px; margin: 40px auto; padding: 24px; width: min(100%, 640px); }
+        a { color: var(--ui-link, #7c9cff); }
         label { display: block; font-weight: bold; margin: 16px 0 6px; }
-        input, textarea, button { border: 1px solid #30333b; border-radius: 7px; font-size: 16px; padding: 10px 12px; width: 100%; }
+        input, textarea, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 16px; padding: 10px 12px; width: 100%; }
         textarea { min-height: 130px; resize: vertical; }
-        button { background: #7c9cff; color: #0b1020; cursor: pointer; font-weight: bold; margin-top: 16px; }
-        .notice { border: 1px solid #30333b; border-radius: 8px; margin-bottom: 16px; padding: 12px; }
+        button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; margin-top: 16px; }
+        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-bottom: 16px; padding: 12px; }
         .error { border-color: #e45d68; }
-        .muted { color: #a8adb8; }
+        .muted { color: var(--ui-muted, #a8adb8); }
     </style>
 </head>
 <body>
@@ -1769,15 +1776,15 @@ USER_PROFILE_HTML = """
     <title>{{ profile.username }} - Sana-Chan Profile</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 900px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; }
-        .muted { color: #a8adb8; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; }
+        .muted { color: var(--ui-muted, #a8adb8); }
     </style>
 </head>
 <body>
@@ -1841,23 +1848,23 @@ MY_SUBMISSIONS_HTML = """
     <title>My Sana-Chan Submissions</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 900px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-bottom: 20px; }
-        .filter-panel { border: 1px solid #30333b; border-radius: 8px; margin-bottom: 18px; padding: 10px; }
+        .filter-panel { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-bottom: 18px; padding: 10px; }
         .filter-panel summary { cursor: pointer; font-weight: bold; padding: 6px 8px; }
         .filter-panel form { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin: 12px 0 10px; }
-        input, select, button { border: 1px solid #30333b; border-radius: 7px; font-size: 16px; padding: 10px 12px; }
-        button { background: #7c9cff; color: #0b1020; cursor: pointer; font-weight: bold; }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        input, select, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 16px; padding: 10px 12px; }
+        button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; }
-        .muted { color: #a8adb8; }
-        .status { border: 1px solid #30333b; border-radius: 999px; display: inline-block; padding: 2px 7px; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        .status { border: 1px solid var(--ui-border, #30333b); border-radius: 999px; display: inline-block; padding: 2px 7px; }
         .pagination { align-items: center; display: flex; gap: 18px; justify-content: center; margin: 22px 0 0; }
-        .pagination .disabled { color: #a8adb8; }
+        .pagination .disabled { color: var(--ui-muted, #a8adb8); }
     </style>
 </head>
 <body>
@@ -1937,24 +1944,24 @@ AUDIT_HTML = """
     <style>
         :root { color-scheme: dark; }
         body {
-            background: #101114;
-            color: #f4f5f7;
+            background: var(--ui-bg, #101114);
+            color: var(--ui-text, #f4f5f7);
             font-family: Arial, sans-serif;
             margin: 0;
             padding: 24px;
         }
         main { margin: 0 auto; width: min(100%, 1000px); }
         h1 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { margin-bottom: 24px; text-align: center; }
         .audit-row {
-            background: #1b1d22;
-            border: 1px solid #30333b;
+            background: var(--ui-surface, #1b1d22);
+            border: 1px solid var(--ui-border, #30333b);
             border-radius: 10px;
             margin: 12px 0;
             padding: 14px;
         }
-        .meta { color: #a8adb8; font-size: 14px; }
+        .meta { color: var(--ui-muted, #a8adb8); font-size: 14px; }
         .pagination {
             display: flex;
             gap: 18px;
@@ -1982,15 +1989,15 @@ AUDIT_HTML = """
             margin-bottom: 24px;
         }
         input, select, button, textarea {
-            border: 1px solid #30333b;
+            border: 1px solid var(--ui-border, #30333b);
             border-radius: 7px;
             font-size: 15px;
             padding: 9px 10px;
         }
         textarea { box-sizing: border-box; min-height: 120px; width: 100%; }
         button {
-            background: #7c9cff;
-            color: #0b1020;
+            background: var(--ui-primary, #7c9cff);
+            color: var(--ui-on-primary, #0b1020);
             cursor: pointer;
             font-weight: bold;
         }
@@ -2073,15 +2080,15 @@ GUESSING_HTML = """
     <style>
         :root { color-scheme: dark; }
         body {
-            background: #101114;
-            color: #f4f5f7;
+            background: var(--ui-bg, #101114);
+            color: var(--ui-text, #f4f5f7);
             font-family: Arial, sans-serif;
             margin: 0;
             padding: 24px;
         }
         main { margin: 0 auto; width: min(100%, 1000px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav {
             display: flex;
             flex-wrap: wrap;
@@ -2090,8 +2097,8 @@ GUESSING_HTML = """
             margin-bottom: 24px;
         }
         .channel {
-            background: #1b1d22;
-            border: 1px solid #30333b;
+            background: var(--ui-surface, #1b1d22);
+            border: 1px solid var(--ui-border, #30333b);
             border-radius: 12px;
             margin: 16px 0;
             padding: 16px;
@@ -2101,11 +2108,11 @@ GUESSING_HTML = """
             width: 100%;
         }
         th, td {
-            border-bottom: 1px solid #30333b;
+            border-bottom: 1px solid var(--ui-border, #30333b);
             padding: 10px;
             text-align: left;
         }
-        .filter-panel { border: 1px solid #30333b; border-radius: 8px; margin-bottom: 24px; padding: 10px; }
+        .filter-panel { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-bottom: 24px; padding: 10px; }
         .filter-panel summary { cursor: pointer; font-weight: bold; padding: 6px 8px; }
         .filter-panel form {
             display: flex;
@@ -2115,19 +2122,19 @@ GUESSING_HTML = """
             margin: 12px 0 10px;
         }
         select, button {
-            border: 1px solid #30333b;
+            border: 1px solid var(--ui-border, #30333b);
             border-radius: 7px;
             font-size: 16px;
             padding: 10px 12px;
         }
         button {
-            background: #7c9cff;
-            color: #0b1020;
+            background: var(--ui-primary, #7c9cff);
+            color: var(--ui-on-primary, #0b1020);
             cursor: pointer;
             font-weight: bold;
         }
         .empty {
-            color: #a8adb8;
+            color: var(--ui-muted, #a8adb8);
             text-align: center;
         }
     </style>
@@ -2254,15 +2261,15 @@ SERVERS_HTML = """
     <style>
         :root { color-scheme: dark; }
         body {
-            background: #101114;
-            color: #f4f5f7;
+            background: var(--ui-bg, #101114);
+            color: var(--ui-text, #f4f5f7);
             font-family: Arial, sans-serif;
             margin: 0;
             padding: 24px;
         }
         main { margin: 0 auto; width: min(100%, 900px); }
         h1 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav {
             display: flex;
             gap: 14px;
@@ -2270,13 +2277,13 @@ SERVERS_HTML = """
             margin-bottom: 24px;
         }
         .server {
-            background: #1b1d22;
-            border: 1px solid #30333b;
+            background: var(--ui-surface, #1b1d22);
+            border: 1px solid var(--ui-border, #30333b);
             border-radius: 12px;
             margin: 14px 0;
             padding: 16px;
         }
-        .meta { color: #a8adb8; }
+        .meta { color: var(--ui-muted, #a8adb8); }
     </style>
 </head>
 <body>
@@ -2320,15 +2327,15 @@ SERVER_PROFILE_HTML = """
     <style>
         :root { color-scheme: dark; }
         body {
-            background: #101114;
-            color: #f4f5f7;
+            background: var(--ui-bg, #101114);
+            color: var(--ui-text, #f4f5f7);
             font-family: Arial, sans-serif;
             margin: 0;
             padding: 24px;
         }
         main { margin: 0 auto; width: min(100%, 900px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav {
             display: flex;
             gap: 14px;
@@ -2336,8 +2343,8 @@ SERVER_PROFILE_HTML = """
             margin-bottom: 24px;
         }
         .panel {
-            background: #1b1d22;
-            border: 1px solid #30333b;
+            background: var(--ui-surface, #1b1d22);
+            border: 1px solid var(--ui-border, #30333b);
             border-radius: 12px;
             margin: 14px 0;
             padding: 16px;
@@ -2391,15 +2398,15 @@ ACHIEVEMENTS_HTML = """
     <style>
         :root { color-scheme: dark; }
         body {
-            background: #101114;
-            color: #f4f5f7;
+            background: var(--ui-bg, #101114);
+            color: var(--ui-text, #f4f5f7);
             font-family: Arial, sans-serif;
             margin: 0;
             padding: 24px;
         }
         main { margin: 0 auto; width: min(100%, 900px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav, form {
             display: flex;
             flex-wrap: wrap;
@@ -2408,33 +2415,33 @@ ACHIEVEMENTS_HTML = """
             margin-bottom: 24px;
         }
         select, button {
-            border: 1px solid #30333b;
+            border: 1px solid var(--ui-border, #30333b);
             border-radius: 7px;
             font-size: 16px;
             padding: 10px 12px;
         }
         button {
-            background: #7c9cff;
-            color: #0b1020;
+            background: var(--ui-primary, #7c9cff);
+            color: var(--ui-on-primary, #0b1020);
             cursor: pointer;
             font-weight: bold;
         }
         table { border-collapse: collapse; width: 100%; }
         th, td {
-            border-bottom: 1px solid #30333b;
+            border-bottom: 1px solid var(--ui-border, #30333b);
             padding: 10px;
             text-align: left;
             vertical-align: top;
         }
         .panel {
-            background: #1b1d22;
-            border: 1px solid #30333b;
+            background: var(--ui-surface, #1b1d22);
+            border: 1px solid var(--ui-border, #30333b);
             border-radius: 12px;
             margin: 14px 0;
             padding: 16px;
         }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); }
     </style>
 </head>
 <body>
@@ -2531,15 +2538,15 @@ GAME_LIBRARY_HTML = """
     <style>
         :root { color-scheme: dark; }
         body {
-            background: #101114;
-            color: #f4f5f7;
+            background: var(--ui-bg, #101114);
+            color: var(--ui-text, #f4f5f7);
             font-family: Arial, sans-serif;
             margin: 0;
             padding: 24px;
         }
         main { margin: 0 auto; width: min(100%, 69rem); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav {
             display: flex;
             flex-wrap: wrap;
@@ -2548,8 +2555,8 @@ GAME_LIBRARY_HTML = """
             margin-bottom: 24px;
         }
         .panel {
-            background: #1b1d22;
-            border: 1px solid #30333b;
+            background: var(--ui-surface, #1b1d22);
+            border: 1px solid var(--ui-border, #30333b);
             border-radius: 12px;
             margin: 16px 0;
             padding: 16px;
@@ -2559,13 +2566,13 @@ GAME_LIBRARY_HTML = """
             width: 100%;
         }
         th, td {
-            border-bottom: 1px solid #30333b;
+            border-bottom: 1px solid var(--ui-border, #30333b);
             padding: 10px;
             text-align: left;
             vertical-align: top;
         }
         input, select, textarea, button {
-            border: 1px solid #30333b;
+            border: 1px solid var(--ui-border, #30333b);
             border-radius: 7px;
             font-size: 15px;
             padding: 9px 10px;
@@ -2574,8 +2581,8 @@ GAME_LIBRARY_HTML = """
         input[type="checkbox"] { width: auto; }
         textarea { min-height: 84px; resize: vertical; }
         button {
-            background: #7c9cff;
-            color: #0b1020;
+            background: var(--ui-primary, #7c9cff);
+            color: var(--ui-on-primary, #0b1020);
             cursor: pointer;
             font-weight: bold;
             width: auto;
@@ -2585,7 +2592,7 @@ GAME_LIBRARY_HTML = """
             color: white;
         }
         .notice {
-            border: 1px solid #30333b;
+            border: 1px solid var(--ui-border, #30333b);
             border-radius: 8px;
             margin: 0 auto 20px;
             padding: 12px;
@@ -2603,12 +2610,12 @@ GAME_LIBRARY_HTML = """
         }
         .actions button { padding: 7px 9px; }
                 .queued { color: #ffd75e; }
-        .running { color: #7c9cff; }
-        .complete { color: #63c174; }
+        .running { color: var(--ui-link, #7c9cff); }
+        .complete { color: var(--ui-success-text, #63c174); }
         .failed { color: #e45d68; }
         .import-hint { margin-top: 0; text-align: center; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); }
     </style>
 </head>
 <body>
@@ -3002,26 +3009,26 @@ ANIME_ACTIVITIES_HTML = """
     <title>Sana-Chan Anime Activities</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         .grid { display: grid; gap: clamp(0.65rem, 1.5vw, 0.85rem); grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
-        .card { background: #111318; border: 1px solid #30333b; border-radius: 0.5rem; padding: clamp(0.75rem, 1.8vw, 0.9rem); }
+        .card { background: var(--ui-surface, #111318); border: 1px solid var(--ui-border, #30333b); border-radius: 0.5rem; padding: clamp(0.75rem, 1.8vw, 0.9rem); }
         .card h3 { margin: 0 0 8px; }
-        .muted { color: #a8adb8; }
+        .muted { color: var(--ui-muted, #a8adb8); }
         .warning { border-color: #f59e0b; color: #ffd28a; }
         .commands { display: grid; gap: clamp(0.65rem, 1.5vw, 0.85rem); grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
         .commands code { display: block; white-space: normal; }
         .actions { align-items: end; display: grid; gap: 0.75rem; grid-template-columns: minmax(0, 1fr) auto; }
-        input, select, button { border: 1px solid #30333b; border-radius: 0.45rem; box-sizing: border-box; font-size: 0.95rem; padding: 0.55rem 0.65rem; }
+        input, select, button { border: 1px solid var(--ui-border, #30333b); border-radius: 0.45rem; box-sizing: border-box; font-size: 0.95rem; padding: 0.55rem 0.65rem; }
         select { width: 100%; }
-        button { background: #7c9cff; color: #0b1020; cursor: pointer; font-weight: 800; }
-        .notice { border: 1px solid #30333b; border-radius: 0.5rem; margin: 0 0 1rem; padding: 0.75rem; text-align: center; }
+        button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: 800; }
+        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 0.5rem; margin: 0 0 1rem; padding: 0.75rem; text-align: center; }
         .notice.error { border-color: #e45d68; }
-        code { color: #cdd7ff; }
+        code { color: var(--ui-text, #cdd7ff); }
         @media (max-width: 44rem) { .actions { grid-template-columns: 1fr; } button { width: 100%; } }
     </style>
 </head>
@@ -3097,28 +3104,28 @@ USERS_HTML = """
     <title>Sana-Chan Admin Users</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1120px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        a { color: var(--ui-link, #7c9cff); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; vertical-align: top; }
-        input, select, button, textarea { border: 1px solid #30333b; border-radius: 7px; font-size: 15px; padding: 9px 10px; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
+        input, select, button, textarea { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 15px; padding: 9px 10px; }
         textarea { min-height: 70px; width: min(100%, 520px); }
-        button { background: #7c9cff; color: #0b1020; cursor: pointer; font-weight: bold; margin-top: 6px; }
+        button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; margin-top: 6px; }
         .danger { background: #e45d68; color: #19080b; }
-        .notice { border: 1px solid #30333b; border-radius: 8px; margin: 0 auto 20px; padding: 12px; text-align: center; }
+        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 0 auto 20px; padding: 12px; text-align: center; }
         .notice.error { border-color: #e45d68; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); }
         .stack { display: grid; gap: 8px; }
         @media (max-width: 760px) {
             body { padding: 12px; }
             input, select, button, textarea { box-sizing: border-box; width: 100%; }
             table, thead, tbody, tr, th, td { display: block; }
             thead { display: none; }
-            tr { border-bottom: 1px solid #30333b; padding: 10px 0; }
+            tr { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px 0; }
             th, td { border-bottom: 0; padding: 6px 0; }
         }
     </style>
@@ -3399,15 +3406,15 @@ SETTINGS_HTML = """
     <style>
         :root { color-scheme: dark; }
         body {
-            background: #101114;
-            color: #f4f5f7;
+            background: var(--ui-bg, #101114);
+            color: var(--ui-text, #f4f5f7);
             font-family: Arial, sans-serif;
             margin: 0;
             padding: 24px;
         }
         main { margin: 0 auto; width: min(100%, 1000px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav {
             display: flex;
             gap: 14px;
@@ -3415,8 +3422,8 @@ SETTINGS_HTML = """
             margin-bottom: 24px;
         }
         .panel {
-            background: #1b1d22;
-            border: 1px solid #30333b;
+            background: var(--ui-surface, #1b1d22);
+            border: 1px solid var(--ui-border, #30333b);
             border-radius: 12px;
             margin: 16px 0;
             padding: 16px;
@@ -3426,39 +3433,39 @@ SETTINGS_HTML = """
             width: 100%;
         }
         th, td {
-            border-bottom: 1px solid #30333b;
+            border-bottom: 1px solid var(--ui-border, #30333b);
             padding: 10px;
             text-align: left;
             vertical-align: top;
         }
         input, select, button {
-            border: 1px solid #30333b;
+            border: 1px solid var(--ui-border, #30333b);
             border-radius: 7px;
             font-size: 15px;
             padding: 9px 10px;
         }
         button {
-            background: #7c9cff;
-            color: #0b1020;
+            background: var(--ui-primary, #7c9cff);
+            color: var(--ui-on-primary, #0b1020);
             cursor: pointer;
             font-weight: bold;
         }
         .notice {
-            border: 1px solid #30333b;
+            border: 1px solid var(--ui-border, #30333b);
             border-radius: 8px;
             margin: 0 auto 20px;
             padding: 12px;
             text-align: center;
         }
         .notice.error { border-color: #e45d68; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); }
         @media (max-width: 760px) {
             body { padding: 12px; }
             input, select, button, textarea { box-sizing: border-box; width: 100%; }
             table, thead, tbody, tr, th, td { display: block; }
             thead { display: none; }
-            tr { border-bottom: 1px solid #30333b; padding: 10px 0; }
+            tr { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px 0; }
             th, td { border-bottom: 0; padding: 6px 0; }
         }
     </style>
@@ -4127,21 +4134,21 @@ MAINTENANCE_HTML = """
     <title>Sana-Chan Maintenance</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1000px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; vertical-align: top; }
-        button { background: #7c9cff; border: 0; border-radius: 7px; color: #0b1020; cursor: pointer; font-weight: bold; padding: 9px 10px; }
-        .notice { border: 1px solid #30333b; border-radius: 8px; margin: 0 auto 20px; padding: 12px; text-align: center; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
+        button { background: var(--ui-primary, #7c9cff); border: 0; border-radius: 7px; color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; padding: 9px 10px; }
+        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 0 auto 20px; padding: 12px; text-align: center; }
         .notice.error { border-color: #e45d68; }
-        .ok { color: #63c174; font-weight: bold; }
+        .ok { color: var(--ui-success-text, #63c174); font-weight: bold; }
         .bad { color: #e45d68; font-weight: bold; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); }
     </style>
 </head>
 <body>
@@ -4372,31 +4379,31 @@ OPTIMIZATION_HTML = """
     <title>Sana-Chan Optimization</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1160px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
         .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
-        .metric { background: #111827; border: 1px solid #30333b; border-radius: 10px; padding: 14px; }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .metric { background: var(--ui-raised, #111827); border: 1px solid var(--ui-border, #30333b); border-radius: 10px; padding: 14px; }
         .metric strong { display: block; font-size: 1.7rem; }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; vertical-align: top; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
         button, select, input { border-radius: 7px; padding: 9px 10px; }
-        button { background: #7c9cff; border: 0; color: #0b1020; cursor: pointer; font-weight: bold; }
-        input, select { background: #12151c; border: 1px solid #30333b; color: #f4f5f7; }
-        .notice { border: 1px solid #30333b; border-radius: 8px; margin: 0 auto 20px; padding: 12px; text-align: center; }
+        button { background: var(--ui-primary, #7c9cff); border: 0; color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; }
+        input, select { background: #12151c; border: 1px solid var(--ui-border, #30333b); color: var(--ui-text, #f4f5f7); }
+        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 0 auto 20px; padding: 12px; text-align: center; }
         .notice.error { border-color: #e45d68; }
-        .ok { color: #63c174; font-weight: bold; }
+        .ok { color: var(--ui-success-text, #63c174); font-weight: bold; }
         .bad { color: #e45d68; font-weight: bold; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); }
         @media (max-width: 760px) {
             body { padding: 12px; }
             table, thead, tbody, tr, th, td { display: block; }
             thead { display: none; }
-            tr { border-bottom: 1px solid #30333b; padding: 10px 0; }
+            tr { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px 0; }
             th, td { border-bottom: 0; padding: 6px 0; }
             button, select, input { width: 100%; }
         }
@@ -4592,23 +4599,23 @@ MEDIA_CLEANUP_HTML = """
     <title>Sana-Chan Media Cleanup</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; word-break: break-word; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; word-break: break-word; }
         button { background: #e45d68; border: 0; border-radius: 7px; color: white; cursor: pointer; font-weight: bold; padding: 9px 10px; }
-        .notice { border: 1px solid #30333b; border-radius: 8px; margin-bottom: 16px; padding: 12px; text-align: center; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; }
+        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-bottom: 16px; padding: 12px; text-align: center; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); }
         @media (max-width: 760px) {
             body { padding: 12px; }
             table, thead, tbody, tr, th, td { display: block; }
             thead { display: none; }
-            tr { border-bottom: 1px solid #30333b; padding: 10px 0; }
+            tr { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px 0; }
             th, td { border-bottom: 0; padding: 6px 0; }
             button { margin-top: 6px; width: 100%; }
         }
@@ -4765,25 +4772,25 @@ JOBS_HTML = """
     <title>Sana-Chan Jobs</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; vertical-align: top; word-break: break-word; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; word-break: break-word; }
         .queued { color: #ffd75e; }
-        .running { color: #7c9cff; }
-        .complete { color: #63c174; }
+        .running { color: var(--ui-link, #7c9cff); }
+        .complete { color: var(--ui-success-text, #63c174); }
         .failed { color: #e45d68; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); }
         @media (max-width: 760px) {
             body { padding: 12px; }
             table, thead, tbody, tr, th, td { display: block; }
             thead { display: none; }
-            tr { border-bottom: 1px solid #30333b; padding: 10px 0; }
+            tr { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px 0; }
             th, td { border-bottom: 0; padding: 6px 0; }
         }
     </style>
@@ -4856,27 +4863,27 @@ PRIVACY_HTML = """
     <title>Sana-Chan Privacy Tools</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1000px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; vertical-align: top; }
-        input, select, button, textarea { border: 1px solid #30333b; border-radius: 7px; font-size: 15px; padding: 9px 10px; }
-        button { background: #7c9cff; color: #0b1020; cursor: pointer; font-weight: bold; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
+        input, select, button, textarea { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 15px; padding: 9px 10px; }
+        button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; }
         .danger { background: #e45d68; color: white; }
-        .notice { border: 1px solid #30333b; border-radius: 8px; margin-bottom: 16px; padding: 12px; text-align: center; }
+        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-bottom: 16px; padding: 12px; text-align: center; }
         .notice.error { border-color: #e45d68; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); }
         @media (max-width: 760px) {
             body { padding: 12px; }
             input, select, button { box-sizing: border-box; width: 100%; }
             table, thead, tbody, tr, th, td { display: block; }
             thead { display: none; }
-            tr { border-bottom: 1px solid #30333b; padding: 10px 0; }
+            tr { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px 0; }
             th, td { border-bottom: 0; padding: 6px 0; }
         }
     </style>
@@ -4976,19 +4983,19 @@ ANALYTICS_HTML = """
     <title>Sana-Chan Analytics</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; }
-        select, button { border: 1px solid #30333b; border-radius: 7px; font-size: 15px; padding: 9px 10px; }
-        button { background: #7c9cff; color: #0b1020; cursor: pointer; font-weight: bold; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; }
+        select, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 15px; padding: 9px 10px; }
+        button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); }
     </style>
 </head>
 <body>
@@ -5073,19 +5080,19 @@ MONTHLY_REPORT_HTML = """
     <title>Sana-Chan Monthly Report</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav, form { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin-bottom: 24px; }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; vertical-align: top; }
-        select, input, button { border: 1px solid #30333b; border-radius: 7px; font-size: 15px; padding: 9px 10px; }
-        button { background: #7c9cff; color: #0b1020; cursor: pointer; font-weight: bold; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
+        select, input, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 15px; padding: 9px 10px; }
+        button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); }
     </style>
 </head>
 <body>
@@ -5167,19 +5174,19 @@ POLLS_HTML = """
     <title>Sana-Chan Polls</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 8px; margin: 16px 0; padding: 16px; }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 16px 0; padding: 16px; }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; vertical-align: top; }
-        input, textarea, select, button { border: 1px solid #30333b; border-radius: 7px; box-sizing: border-box; font-size: 15px; padding: 9px 10px; width: 100%; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
+        input, textarea, select, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; font-size: 15px; padding: 9px 10px; width: 100%; }
         button { background: #4f46e5; color: white; cursor: pointer; font-weight: bold; margin-top: 8px; }
         .inline { display: inline; }
         .inline button { width: auto; }
-        .muted { color: #a8adb8; }
-        .notice { border: 1px solid #30333b; border-radius: 8px; margin-bottom: 16px; padding: 12px; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-bottom: 16px; padding: 12px; }
         .error { border-color: #e45d68; }
-        code { color: #cdd7ff; }
+        code { color: var(--ui-text, #cdd7ff); }
     </style>
 </head>
 <body>
@@ -5288,18 +5295,18 @@ RELEASES_HTML = """
     <title>Sana-Chan Release Channel</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1000px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; vertical-align: top; }
-        .ok { color: #63c174; font-weight: bold; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
+        .ok { color: var(--ui-success-text, #63c174); font-weight: bold; }
         .bad { color: #e45d68; font-weight: bold; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); }
     </style>
 </head>
 <body>
@@ -5422,23 +5429,23 @@ GO_LIVE_CHECKLIST_HTML = """
     <title>Sana-Chan Go Live Checklist</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
-        .metric { background: #111318; border: 1px solid #30333b; border-radius: 8px; padding: 14px; }
+        .metric { background: var(--ui-surface, #111318); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; padding: 14px; }
         .metric strong { display: block; font-size: 1.7rem; }
-        .metric span { color: #a8adb8; display: block; font-size: .78rem; font-weight: 800; text-transform: uppercase; }
+        .metric span { color: var(--ui-muted, #a8adb8); display: block; font-size: .78rem; font-weight: 800; text-transform: uppercase; }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; vertical-align: top; }
-        .ok { color: #63c174; font-weight: bold; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
+        .ok { color: var(--ui-success-text, #63c174); font-weight: bold; }
         .bad { color: #e45d68; font-weight: bold; }
         .warn { color: #f5c451; font-weight: bold; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; overflow-wrap: anywhere; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); overflow-wrap: anywhere; }
         ul { margin: 0; padding-left: 1.2rem; }
         li + li { margin-top: 4px; }
     </style>
@@ -5509,19 +5516,19 @@ RELEASE_CHECKLIST_HTML = """
     <title>Sana-Chan Release Checklist</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1000px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; vertical-align: top; }
-        .ok { color: #63c174; font-weight: bold; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
+        .ok { color: var(--ui-success-text, #63c174); font-weight: bold; }
         .bad { color: #e45d68; font-weight: bold; }
         .warn { color: #f5c451; font-weight: bold; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; overflow-wrap: anywhere; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); overflow-wrap: anywhere; }
     </style>
 </head>
 <body>
@@ -5571,20 +5578,20 @@ CONFIG_DIFF_HTML = """
     <title>Preview Server Config Import</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         .notice { background: #223057; border: 1px solid #4d6ee8; border-radius: 10px; padding: 12px; }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; vertical-align: top; }
-        pre { background: #111318; border: 1px solid #30333b; border-radius: 8px; margin: 0; max-height: 220px; overflow: auto; padding: 8px; white-space: pre-wrap; }
-        .ok { color: #63c174; font-weight: bold; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
+        pre { background: var(--ui-surface, #111318); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 0; max-height: 220px; overflow: auto; padding: 8px; white-space: pre-wrap; }
+        .ok { color: var(--ui-success-text, #63c174); font-weight: bold; }
         .bad { color: #e45d68; font-weight: bold; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); }
         button { background: #2f6fed; border: 0; border-radius: 8px; color: white; cursor: pointer; margin: 6px; padding: 10px 14px; }
         .secondary { background: #3b3f4a; }
     </style>
@@ -5645,18 +5652,18 @@ INSTALL_DOCTOR_HTML = """
     <title>Sana-Chan Install Doctor</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1000px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; vertical-align: top; }
-        .ok { color: #63c174; font-weight: bold; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
+        .ok { color: var(--ui-success-text, #63c174); font-weight: bold; }
         .bad { color: #e45d68; font-weight: bold; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); }
     </style>
 </head>
 <body>
@@ -5699,21 +5706,21 @@ APPROVALS_HTML = """
     <title>Sana-Chan Admin Approvals</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav, form.filters { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin-bottom: 24px; }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; vertical-align: top; }
-        button, select { border: 1px solid #30333b; border-radius: 7px; padding: 8px 10px; }
-        button { background: #7c9cff; color: #0b1020; cursor: pointer; font-weight: bold; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
+        button, select { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; padding: 8px 10px; }
+        button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; }
         .danger { background: #e45d68; color: white; }
-        .notice { border: 1px solid #30333b; border-radius: 8px; margin-bottom: 16px; padding: 12px; text-align: center; }
+        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-bottom: 16px; padding: 12px; text-align: center; }
         .notice.error { border-color: #e45d68; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); }
     </style>
 </head>
 <body>
@@ -5808,12 +5815,12 @@ ADMIN_OVERVIEW_HTML = """
     <title>Sana-Chan Admin Home</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #0f172a; color: #f8fafc; font-family: Arial, sans-serif; margin: 0; padding: 24px; }
+        body { background: var(--ui-raised, #0f172a); color: var(--ui-text, #f8fafc); font-family: Arial, sans-serif; margin: 0; padding: 24px; }
         main { margin: 0 auto; width: min(100%, 1180px); }
         .toolbar { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
-        select, button { border: 1px solid #30333b; border-radius: 7px; font-size: 15px; padding: 9px 10px; }
+        select, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 15px; padding: 9px 10px; }
         button { background: #4f46e5; color: white; cursor: pointer; font-weight: bold; }
-        .muted { color: #94a3b8; }
+        .muted { color: var(--ui-muted, #94a3b8); }
     </style>
 </head>
 <body>
@@ -5874,29 +5881,29 @@ STAFF_HOME_HTML = """
     <title>{{ mode.title }}</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #0f172a; color: #f8fafc; font-family: Arial, sans-serif; margin: 0; padding: 24px; }
+        body { background: var(--ui-raised, #0f172a); color: var(--ui-text, #f8fafc); font-family: Arial, sans-serif; margin: 0; padding: 24px; }
         main { margin: 0 auto; width: min(100%, 1180px); }
-        .hero { border-bottom: 1px solid #30333b; margin-bottom: 18px; padding-bottom: 16px; }
+        .hero { border-bottom: 1px solid var(--ui-border, #30333b); margin-bottom: 18px; padding-bottom: 16px; }
         .eyebrow { color: #38bdf8; font-size: 0.78rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
         h1 { margin: 6px 0 8px; }
         h2 { margin: 0 0 12px; }
-        .muted { color: #94a3b8; }
+        .muted { color: var(--ui-muted, #94a3b8); }
         .toolbar { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-        select, button, .button { border: 1px solid #30333b; border-radius: 7px; box-sizing: border-box; font-size: 15px; padding: 9px 10px; }
-        select { background: #111827; color: #f8fafc; min-width: 240px; }
+        select, button, .button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; font-size: 15px; padding: 9px 10px; }
+        select { background: var(--ui-raised, #111827); color: var(--ui-text, #f8fafc); min-width: 240px; }
         button, .button { background: #4f46e5; color: #fff; cursor: pointer; display: inline-block; font-weight: 800; text-decoration: none; }
-        .button.secondary { background: #1f2937; }
+        .button.secondary { background: var(--ui-raised, #1f2937); }
         .button.danger { background: #be123c; }
         .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); margin: 14px 0; }
-        .panel { background: #111827; border: 1px solid #30333b; border-radius: 8px; margin: 16px 0; padding: 16px; }
-        .card { background: #0b1220; border: 1px solid #30333b; border-radius: 8px; min-height: 92px; padding: 14px; }
+        .panel { background: var(--ui-raised, #111827); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 16px 0; padding: 16px; }
+        .card { background: var(--ui-raised, #0b1220); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; min-height: 92px; padding: 14px; }
         .card strong { display: block; font-size: 1.65rem; line-height: 1.1; }
-        .card span { color: #94a3b8; display: block; font-size: .78rem; font-weight: 800; margin-top: 6px; text-transform: uppercase; }
+        .card span { color: var(--ui-muted, #94a3b8); display: block; font-size: .78rem; font-weight: 800; margin-top: 6px; text-transform: uppercase; }
         .status { border-left: 4px solid #38bdf8; }
         .status.warn { border-left-color: #f59e0b; }
         .status.danger { border-left-color: #fb7185; }
         .action-list { display: grid; gap: 10px; }
-        .action { align-items: center; background: #0b1220; border: 1px solid #30333b; border-radius: 8px; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) auto; padding: 12px; }
+        .action { align-items: center; background: var(--ui-raised, #0b1220); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) auto; padding: 12px; }
         .action h3 { font-size: 1rem; margin: 0 0 4px; }
         .action p { margin: 0; }
         @media (max-width: 720px) {
@@ -6168,27 +6175,27 @@ ADMIN_SIMPLE_TOOLS_HTML = """
     <title>{{ title }}</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #0f172a; color: #f8fafc; font-family: Arial, sans-serif; margin: 0; padding: 24px; }
+        body { background: var(--ui-raised, #0f172a); color: var(--ui-text, #f8fafc); font-family: Arial, sans-serif; margin: 0; padding: 24px; }
         main { margin: 0 auto; width: min(100%, 1180px); }
         a { color: #7dd3fc; }
         nav, .toolbar { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
-        .panel { background: #111827; border: 1px solid #30333b; border-radius: 8px; margin: 16px 0; padding: 16px; }
+        .panel { background: var(--ui-raised, #111827); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 16px 0; padding: 16px; }
         .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-        .card { background: #0b1220; border: 1px solid #30333b; border-radius: 8px; padding: 14px; }
+        .card { background: var(--ui-raised, #0b1220); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; padding: 14px; }
         .card strong { display: block; font-size: 1.4rem; }
-        .muted { color: #94a3b8; }
-        .ok { color: #63c174; font-weight: bold; }
+        .muted { color: var(--ui-muted, #94a3b8); }
+        .ok { color: var(--ui-success-text, #63c174); font-weight: bold; }
         .warn { color: #fbbf24; font-weight: bold; }
         .bad { color: #fb7185; font-weight: bold; }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; vertical-align: top; }
-        input, select, textarea, button { background: #1f2937; border: 1px solid #30333b; border-radius: 7px; box-sizing: border-box; color: #f8fafc; font-size: 15px; padding: 9px 10px; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
+        input, select, textarea, button { background: var(--ui-raised, #1f2937); border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; color: var(--ui-text, #f8fafc); font-size: 15px; padding: 9px 10px; }
         textarea { min-height: 76px; width: 100%; }
         button, .button { background: #4f46e5; color: white; cursor: pointer; display: inline-block; font-weight: bold; text-decoration: none; }
-        .button.secondary, button.secondary { background: #1f2937; }
+        .button.secondary, button.secondary { background: var(--ui-raised, #1f2937); }
         .button.danger, button.danger { background: #be123c; }
-        .notice { border: 1px solid #30333b; border-radius: 8px; margin-bottom: 14px; padding: 12px; }
-        code { color: #cdd7ff; }
+        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-bottom: 14px; padding: 12px; }
+        code { color: var(--ui-text, #cdd7ff); }
         @media (max-width: 760px) { body { padding: 16px; } input, select, textarea, button, .button { width: 100%; } }
     </style>
 </head>
@@ -6221,25 +6228,25 @@ THEME_HTML = """
     <title>Sana-Chan Theme</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #0f172a; color: #f8fafc; font-family: Arial, sans-serif; margin: 0; padding: 24px; }
+        body { background: var(--ui-raised, #0f172a); color: var(--ui-text, #f8fafc); font-family: Arial, sans-serif; margin: 0; padding: 24px; }
         main { margin: 0 auto; width: min(100%, 960px); }
-        .panel { background: #111827; border: 1px solid #30333b; border-radius: 8px; margin: 16px 0; padding: 16px; }
+        .panel { background: var(--ui-raised, #111827); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 16px 0; padding: 16px; }
         .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
         label { display: block; font-weight: bold; margin: 10px 0 6px; }
-        input, button { border: 1px solid #30333b; border-radius: 7px; box-sizing: border-box; font-size: 15px; padding: 10px; width: 100%; }
+        input, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; font-size: 15px; padding: 10px; width: 100%; }
         input[type="color"] { appearance: auto; background: transparent; height: 46px; padding: 3px; }
         input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
         input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 5px; }
-        .color-field { background: #0b1220; border: 1px solid #30333b; border-radius: 8px; padding: 12px; }
+        .color-field { background: var(--ui-raised, #0b1220); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; padding: 12px; }
         .color-field label { align-items: center; display: flex; justify-content: space-between; margin-top: 0; }
         .color-field code { color: #cbd5e1; font-size: 12px; font-weight: 700; }
         input[type="file"] { background: #2b3038; color: #e5e7eb; }
-        input[type="file"]::file-selector-button { background: #3b424c; border: 0; border-radius: 6px; color: #f8fafc; cursor: pointer; font-weight: bold; margin-right: 10px; padding: 8px 10px; }
+        input[type="file"]::file-selector-button { background: #3b424c; border: 0; border-radius: 6px; color: var(--ui-text, #f8fafc); cursor: pointer; font-weight: bold; margin-right: 10px; padding: 8px 10px; }
         button { background: #4f46e5; color: white; cursor: pointer; font-weight: bold; margin-top: 16px; }
-        .notice { border: 1px solid #30333b; border-radius: 8px; margin-bottom: 14px; padding: 12px; }
+        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-bottom: 14px; padding: 12px; }
         .preview { min-height: 180px; border-radius: 8px; padding: 18px; background: var(--sdac-bg); background-image: var(--sdac-theme-image, linear-gradient(135deg, var(--sdac-primary), var(--sdac-secondary))); background-size: cover; }
-        .muted { color: #94a3b8; }
-        .layout-workbench { background: #020617; border: 1px solid #30333b; border-radius: 8px; box-sizing: border-box; display: block; height: min(78vh, 820px); margin-top: 12px; width: 100%; }
+        .muted { color: var(--ui-muted, #94a3b8); }
+        .layout-workbench { background: #020617; border: 1px solid var(--ui-border, #30333b); border-radius: 8px; box-sizing: border-box; display: block; height: min(78vh, 820px); margin-top: 12px; width: 100%; }
     </style>
 </head>
 <body>
@@ -6312,14 +6319,14 @@ LAYOUT_HTML = """
     <title>Sana-Chan Layout</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #0f172a; color: #f8fafc; font-family: Arial, sans-serif; margin: 0; padding: 24px; }
+        body { background: var(--ui-raised, #0f172a); color: var(--ui-text, #f8fafc); font-family: Arial, sans-serif; margin: 0; padding: 24px; }
         main { margin: 0 auto; width: min(100%, 1180px); }
-        .panel { background: #111827; border: 1px solid #30333b; border-radius: 8px; margin: 16px 0; padding: 16px; }
+        .panel { background: var(--ui-raised, #111827); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 16px 0; padding: 16px; }
         .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
         label { display: block; font-weight: bold; margin: 10px 0 6px; }
-        input, select, button { background: #1f2937; border: 1px solid #30333b; border-radius: 7px; box-sizing: border-box; color: #f8fafc; font-size: 15px; padding: 10px; width: 100%; }
+        input, select, button { background: var(--ui-raised, #1f2937); border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; color: var(--ui-text, #f8fafc); font-size: 15px; padding: 10px; width: 100%; }
         button { background: #4f46e5; color: white; cursor: pointer; font-weight: bold; margin-top: 16px; }
-        .notice { border: 1px solid #30333b; border-radius: 8px; margin-bottom: 14px; padding: 12px; }
+        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-bottom: 14px; padding: 12px; }
         .editor-shell { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) minmax(320px, 360px); }
         .site-layout-panel { display: none; }
         .preview {
@@ -6396,7 +6403,7 @@ LAYOUT_HTML = """
         .preview-editable-control[data-locked="true"] { cursor: not-allowed; }
         .preview-card[data-locked="true"]::after { content: "Locked"; color: var(--sdac-muted); display: block; font-size: .72rem; font-weight: 800; margin-top: 10px; }
         .item-list { display: grid; gap: 8px; margin: 10px 0 14px; }
-        .item-list button { align-items: center; background: #111827; border: 1px solid #30333b; display: flex; justify-content: space-between; margin: 0; text-align: left; }
+        .item-list button { align-items: center; background: var(--ui-raised, #111827); border: 1px solid var(--ui-border, #30333b); display: flex; justify-content: space-between; margin: 0; text-align: left; }
         .item-list button.is-selected { background: linear-gradient(90deg, var(--sdac-primary), var(--sdac-secondary)); }
         .item-list small { color: #cbd5e1; font-weight: 700; }
         .property-actions { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; }
@@ -6408,11 +6415,11 @@ LAYOUT_HTML = """
         .preview[data-density="compact"] { --sdac-layout-gap: 8px; }
         .preview[data-density="comfortable"] { --sdac-layout-gap: 14px; }
         .preview[data-density="spacious"] { --sdac-layout-gap: 20px; }
-        .property-panel { align-self: start; background: #0b1220; border: 1px solid #30333b; border-radius: 8px; max-height: min(86vh, 900px); overflow: auto; padding: 14px; position: sticky; top: 14px; }
+        .property-panel { align-self: start; background: var(--ui-raised, #0b1220); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; max-height: min(86vh, 900px); overflow: auto; padding: 14px; position: sticky; top: 14px; }
         .property-panel .grid { grid-template-columns: 1fr; }
-        .property-section { border-top: 1px solid #30333b; margin-top: 14px; padding-top: 14px; }
+        .property-section { border-top: 1px solid var(--ui-border, #30333b); margin-top: 14px; padding-top: 14px; }
         .property-panel h3 { margin: 0 0 8px; }
-        .muted { color: #94a3b8; }
+        .muted { color: var(--ui-muted, #94a3b8); }
         @media (max-width: 900px) {
             .editor-shell { grid-template-columns: 1fr; }
             .property-panel { position: static; }
@@ -6828,23 +6835,23 @@ OWNER_PORTAL_HTML = """
     <title>Sana-Chan Owner Portal</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
-        .server { background: #1b1d22; border: 1px solid #30333b; border-radius: 12px; margin: 16px 0; padding: 16px; }
+        .server { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 12px; margin: 16px 0; padding: 16px; }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; vertical-align: top; }
-        input, button, textarea { border: 1px solid #30333b; border-radius: 7px; font-size: 15px; margin: 4px 0; padding: 9px 10px; width: min(100%, 560px); }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
+        input, button, textarea { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 15px; margin: 4px 0; padding: 9px 10px; width: min(100%, 560px); }
         textarea { min-height: 76px; }
-        button { background: #7c9cff; color: #0b1020; cursor: pointer; font-weight: bold; width: auto; }
+        button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; width: auto; }
         .danger { background: #e45d68; color: #19080b; }
-        .notice { border: 1px solid #30333b; border-radius: 8px; margin: 0 auto 16px; padding: 12px; }
-        .muted { color: #a8adb8; }
+        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 0 auto 16px; padding: 12px; }
+        .muted { color: var(--ui-muted, #a8adb8); }
         .bad { color: #e45d68; font-weight: bold; }
-        .ok { color: #63c174; font-weight: bold; }
-        code { color: #cdd7ff; }
+        .ok { color: var(--ui-success-text, #63c174); font-weight: bold; }
+        code { color: var(--ui-text, #cdd7ff); }
     </style>
 </head>
 <body>
@@ -6924,22 +6931,22 @@ SERVER_HEALTH_CARDS_HTML = """
     <title>Sana-Chan Server Health Cards</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1200px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
         .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
-        .card { background: #1b1d22; border: 1px solid #30333b; border-radius: 12px; padding: 16px; }
+        .card { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 12px; padding: 16px; }
         .health-metric { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); }
-        .health-pill { background: #111318; border: 1px solid #30333b; border-radius: 10px; display: grid; gap: 4px; grid-template-columns: minmax(0, 1fr); min-height: 0; padding: 10px; }
+        .health-pill { background: var(--ui-surface, #111318); border: 1px solid var(--ui-border, #30333b); border-radius: 10px; display: grid; gap: 4px; grid-template-columns: minmax(0, 1fr); min-height: 0; padding: 10px; }
         .health-pill strong, .health-pill span { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
         .health-pill .health-value { font-size: 1.1rem; font-weight: 850; line-height: 1.1; }
         .health-pill .muted { line-height: 1.2; }
-        .ok { color: #63c174; font-weight: bold; }
+        .ok { color: var(--ui-success-text, #63c174); font-weight: bold; }
         .bad { color: #e45d68; font-weight: bold; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; overflow-wrap: anywhere; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); overflow-wrap: anywhere; }
     </style>
 </head>
 <body>
@@ -7034,17 +7041,17 @@ PUBLIC_STATS_HTML = """
     <title>Sana-Chan Public Stats</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1000px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
         .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); }
     </style>
 </head>
 <body>
@@ -7107,18 +7114,18 @@ PRODUCTION_HEALTH_HTML = """
     <title>Sana-Chan Production Health</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1000px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; vertical-align: top; }
-        .ok { color: #63c174; font-weight: bold; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
+        .ok { color: var(--ui-success-text, #63c174); font-weight: bold; }
         .bad { color: #e45d68; font-weight: bold; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); }
     </style>
 </head>
 <body>
@@ -7168,19 +7175,19 @@ MODERATION_HTML = """
     <title>Sana-Chan Moderation</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; vertical-align: top; }
-        input, button { border: 1px solid #30333b; border-radius: 7px; padding: 8px 10px; }
-        button { background: #7c9cff; color: #0b1020; cursor: pointer; font-weight: bold; }
-        .notice { border: 1px solid #30333b; border-radius: 8px; margin: 0 auto 20px; padding: 12px; text-align: center; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
+        input, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; padding: 8px 10px; }
+        button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; }
+        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 0 auto 20px; padding: 12px; text-align: center; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); }
         img, video { max-height: 110px; max-width: 180px; }
     </style>
 </head>
@@ -7331,16 +7338,16 @@ REMOVAL_REASONS_HTML = """
     <title>Sana-Chan Removal Reasons</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 61rem); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         .reason-grid { display: grid; gap: clamp(0.6rem, 1.5vw, 0.75rem); grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
-        .reason-card { border: 1px solid #30333b; border-radius: 0.65rem; padding: clamp(0.75rem, 1.7vw, 0.9rem); }
-        code { color: #cdd7ff; }
-        .muted { color: #a8adb8; }
+        .reason-card { border: 1px solid var(--ui-border, #30333b); border-radius: 0.65rem; padding: clamp(0.75rem, 1.7vw, 0.9rem); }
+        code { color: var(--ui-text, #cdd7ff); }
+        .muted { color: var(--ui-muted, #a8adb8); }
     </style>
 </head>
 <body>
@@ -7387,15 +7394,15 @@ ONBOARDING_HTML = """
     <style>
         :root { color-scheme: dark; }
         body {
-            background: #101114;
-            color: #f4f5f7;
+            background: var(--ui-bg, #101114);
+            color: var(--ui-text, #f4f5f7);
             font-family: Arial, sans-serif;
             margin: 0;
             padding: 24px;
         }
         main { margin: 0 auto; width: min(100%, 1000px); }
         h1 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav {
             display: flex;
             gap: 14px;
@@ -7403,8 +7410,8 @@ ONBOARDING_HTML = """
             margin-bottom: 24px;
         }
         .server {
-            background: #1b1d22;
-            border: 1px solid #30333b;
+            background: var(--ui-surface, #1b1d22);
+            border: 1px solid var(--ui-border, #30333b);
             border-radius: 12px;
             margin: 16px 0;
             padding: 16px;
@@ -7414,15 +7421,15 @@ ONBOARDING_HTML = """
             width: 100%;
         }
         th, td {
-            border-bottom: 1px solid #30333b;
+            border-bottom: 1px solid var(--ui-border, #30333b);
             padding: 10px;
             text-align: left;
             vertical-align: top;
         }
-        .ok { color: #63c174; font-weight: bold; }
+        .ok { color: var(--ui-success-text, #63c174); font-weight: bold; }
         .missing { color: #e45d68; font-weight: bold; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); }
     </style>
 </head>
 <body>
@@ -7542,15 +7549,15 @@ ABOUT_HTML = """
     <title>About Sana-Chan Bot</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 900px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-        code { color: #cdd7ff; }
-        .muted { color: #a8adb8; }
+        code { color: var(--ui-text, #cdd7ff); }
+        .muted { color: var(--ui-muted, #a8adb8); }
         li { margin: 8px 0; }
     </style>
 </head>
@@ -7635,16 +7642,16 @@ BOT_INVITE_HTML = """
     <title>Invite {{ app_info.name }}</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 940px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
         .button { background: linear-gradient(90deg, #4f46e5, #06b6d4); border-radius: 8px; color: #fff; display: inline-block; font-weight: 800; padding: 12px 16px; text-decoration: none; }
-        code { color: #cdd7ff; overflow-wrap: anywhere; }
-        .muted { color: #a8adb8; }
+        code { color: var(--ui-text, #cdd7ff); overflow-wrap: anywhere; }
+        .muted { color: var(--ui-muted, #a8adb8); }
         li { margin: 8px 0; }
     </style>
 </head>
@@ -7738,11 +7745,11 @@ PUBLIC_POLICY_HTML = """
     <title>{{ title }}</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 860px); }
-        a { color: #7c9cff; }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
-        .muted { color: #a8adb8; }
+        a { color: var(--ui-link, #7c9cff); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .muted { color: var(--ui-muted, #a8adb8); }
     </style>
 </head>
 <body>
@@ -7766,15 +7773,15 @@ SETUP_GUIDE_HTML = """
     <title>Sana-Chan Setup Guide</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 900px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         li { margin: 8px 0; }
-        code { color: #cdd7ff; }
-        .muted { color: #a8adb8; }
+        code { color: var(--ui-text, #cdd7ff); }
+        .muted { color: var(--ui-muted, #a8adb8); }
     </style>
 </head>
 <body>
@@ -7835,19 +7842,19 @@ SEASONS_HTML = """
     <title>Sana-Chan Game Seasons</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         h1, h2 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         nav { display: flex; flex-wrap: wrap; gap: clamp(0.6rem, 1.5vw, 0.9rem); justify-content: center; margin-bottom: clamp(1rem, 3vw, 1.5rem); }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; vertical-align: top; }
-        input, select, button { border: 1px solid #30333b; border-radius: 7px; font-size: 15px; padding: 9px 10px; }
-        button { background: #7c9cff; color: #0b1020; cursor: pointer; font-weight: bold; }
-        .notice { border: 1px solid #30333b; border-radius: 8px; margin: 0 auto 20px; padding: 12px; text-align: center; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
+        input, select, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 15px; padding: 9px 10px; }
+        button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; }
+        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 0 auto 20px; padding: 12px; text-align: center; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); }
     </style>
 </head>
 <body>
@@ -15999,6 +16006,10 @@ def inject_admin_sidebar(response):
         )
     if "sdac-dashboard-redesign" not in page_html:
         page_html = page_html.replace("</head>", DASHBOARD_REDESIGN_STYLE + "\n</head>", 1)
+    if 'id="sdac-color-mode"' not in page_html:
+        page_html = page_html.replace("</head>", COLOR_MODE_HEAD_HTML + "\n</head>", 1)
+        if request.args.get("embed") != "1":
+            page_html = page_html.replace("</body>", COLOR_MODE_TOGGLE_HTML + "\n</body>", 1)
     if "sdac-pwa-script" not in page_html:
         page_html = page_html.replace("</body>", PWA_INSTALL_HTML + "\n</body>", 1)
     response.set_data(page_html)
@@ -17220,15 +17231,15 @@ def account_access_debug():
     <title>Sana-Chan Access Debug</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #0f172a; color: #f8fafc; font-family: Arial, sans-serif; margin: 0; padding: 24px; }
+        body { background: var(--ui-raised, #0f172a); color: var(--ui-text, #f8fafc); font-family: Arial, sans-serif; margin: 0; padding: 24px; }
         main { margin: 0 auto; width: min(100%, 1120px); }
         h1 { text-align: center; }
         a { color: #22d3ee; }
-        .panel { background: #111827; border: 1px solid #334155; border-radius: 8px; margin: 16px 0; padding: 16px; }
+        .panel { background: var(--ui-raised, #111827); border: 1px solid var(--ui-border, #334155); border-radius: 8px; margin: 16px 0; padding: 16px; }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #334155; padding: 10px; text-align: left; vertical-align: top; }
+        th, td { border-bottom: 1px solid var(--ui-border, #334155); padding: 10px; text-align: left; vertical-align: top; }
         code { color: #c7d2fe; }
-        .muted { color: #94a3b8; }
+        .muted { color: var(--ui-muted, #94a3b8); }
         .ok { color: #86efac; font-weight: 800; }
         .no { color: #fca5a5; font-weight: 800; }
         .actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
@@ -17237,7 +17248,7 @@ def account_access_debug():
             body { padding: 12px; }
             table, thead, tbody, tr, th, td { display: block; }
             thead { display: none; }
-            tr { border-bottom: 1px solid #334155; padding: 10px 0; }
+            tr { border-bottom: 1px solid var(--ui-border, #334155); padding: 10px 0; }
             th, td { border-bottom: 0; padding: 6px 0; }
         }
     </style>
@@ -19368,18 +19379,18 @@ def admin_preview_as():
     <title>Preview Access</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1000px); }
         h1, h2 { text-align: center; }
-        .panel { background: #1b1d22; border: 1px solid #30333b; border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
+        .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #30333b; padding: 10px; text-align: left; vertical-align: top; }
-        input, select, button { border: 1px solid #30333b; border-radius: 7px; font-size: 15px; padding: 9px 10px; }
-        button { background: #7c9cff; color: #0b1020; cursor: pointer; font-weight: bold; }
-        .ok { color: #63c174; font-weight: bold; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
+        input, select, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 15px; padding: 9px 10px; }
+        button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; }
+        .ok { color: var(--ui-success-text, #63c174); font-weight: bold; }
         .bad { color: #e45d68; font-weight: bold; }
-        .muted { color: #a8adb8; }
-        code { color: #cdd7ff; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+        code { color: var(--ui-text, #cdd7ff); }
     </style>
 </head>
 <body>
@@ -25798,28 +25809,28 @@ def admin_ui_preview():
     <title>Sana-Chan UI Preview</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #030713; color: #f8fbff; font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        body { background: var(--ui-bg, #030713); color: var(--ui-text, #f8fbff); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1180px); }
         a { color: #18d9ff; }
-        .panel { background: #080f20; border: 1px solid rgba(126,151,255,.24); border-radius: 12px; margin: 16px 0; padding: 16px; }
+        .panel { background: var(--ui-raised, #080f20); border: 1px solid rgba(126,151,255,.24); border-radius: 12px; margin: 16px 0; padding: 16px; }
         .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
-        .card { background: #050a17; border: 1px solid rgba(126,151,255,.24); border-radius: 10px; min-width: 0; padding: 14px; }
+        .card { background: var(--ui-raised, #050a17); border: 1px solid rgba(126,151,255,.24); border-radius: 10px; min-width: 0; padding: 14px; }
         .bubble-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
         .bubble-card { background: #081126; border: 1px solid rgba(24,217,255,.24); border-radius: 14px; padding: 12px; }
         .bubble-value { display: block; font-size: 1.25rem; font-weight: 850; }
-        .muted { color: #a6b0ca; }
+        .muted { color: var(--ui-muted, #a6b0ca); }
         .toolbar, .button-row { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; }
-        button, .button, input, select, textarea { border: 1px solid rgba(126,151,255,.24); border-radius: 8px; box-sizing: border-box; color: #f8fbff; font: inherit; padding: 10px 12px; }
+        button, .button, input, select, textarea { border: 1px solid rgba(126,151,255,.24); border-radius: 8px; box-sizing: border-box; color: var(--ui-text, #f8fbff); font: inherit; padding: 10px 12px; }
         button, .button { background: linear-gradient(100deg, #7c5cff, #18d9ff); color: #fff; font-weight: 850; text-decoration: none; }
-        .secondary { background: #111827 !important; }
+        .secondary { background: var(--ui-raised, #111827) !important; }
         .danger { background: #be123c !important; }
-        input, select, textarea { background: #071022; width: 100%; }
-        option { background: #071022; color: #f8fbff; }
+        input, select, textarea { background: var(--ui-raised, #071022); width: 100%; }
+        option { background: var(--ui-raised, #071022); color: var(--ui-text, #f8fbff); }
         table { border-collapse: separate; border-spacing: 0 .35rem; display: block; max-width: 100%; overflow-x: auto; width: 100%; }
-        th, td { background: #050a17; padding: 10px; text-align: left; vertical-align: top; }
-        .badge, .pill, .status { background: #071022; border: 1px solid rgba(24,217,255,.28); border-radius: 999px; display: inline-flex; gap: 6px; margin: 2px; padding: 5px 9px; }
-        .empty-state { border: 1px dashed rgba(24,217,255,.28); border-radius: 10px; color: #a6b0ca; padding: 14px; text-align: center; }
-        .submission-card { background: #050a17; border: 1px solid rgba(126,151,255,.24); border-radius: 12px; overflow: hidden; }
+        th, td { background: var(--ui-raised, #050a17); padding: 10px; text-align: left; vertical-align: top; }
+        .badge, .pill, .status { background: var(--ui-raised, #071022); border: 1px solid rgba(24,217,255,.28); border-radius: 999px; display: inline-flex; gap: 6px; margin: 2px; padding: 5px 9px; }
+        .empty-state { border: 1px dashed rgba(24,217,255,.28); border-radius: 10px; color: var(--ui-muted, #a6b0ca); padding: 14px; text-align: center; }
+        .submission-card { background: var(--ui-raised, #050a17); border: 1px solid rgba(126,151,255,.24); border-radius: 12px; overflow: hidden; }
         .submission-media { aspect-ratio: 16 / 9; background: linear-gradient(135deg, rgba(124,92,255,.25), rgba(24,217,255,.18)); display: grid; place-items: center; }
         @media (max-width: 720px) { .toolbar > *, .button-row > * { flex: 1 1 9rem; } }
     </style>
@@ -25957,16 +25968,16 @@ def admin_ui_health():
     <title>Sana-Chan UI Health</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #030713; color: #f8fbff; font-family: Arial, sans-serif; margin: 0; padding: 24px; }
+        body { background: var(--ui-bg, #030713); color: var(--ui-text, #f8fbff); font-family: Arial, sans-serif; margin: 0; padding: 24px; }
         main { margin: 0 auto; width: min(100%, 1180px); }
         a { color: #18d9ff; }
-        .panel { background: #080f20; border: 1px solid rgba(126,151,255,.24); border-radius: 12px; margin: 16px 0; padding: 16px; }
+        .panel { background: var(--ui-raised, #080f20); border: 1px solid rgba(126,151,255,.24); border-radius: 12px; margin: 16px 0; padding: 16px; }
         .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-        .card { background: #050a17; border: 1px solid rgba(126,151,255,.24); border-left: 4px solid #18d9ff; border-radius: 10px; padding: 14px; }
+        .card { background: var(--ui-raised, #050a17); border: 1px solid rgba(126,151,255,.24); border-left: 4px solid #18d9ff; border-radius: 10px; padding: 14px; }
         .card.bad { border-left-color: #fb7185; }
         .card strong { display: block; font-size: 1.35rem; overflow-wrap: anywhere; }
-        .card span { color: #a6b0ca; display: block; font-size: .78rem; font-weight: 800; margin-top: 4px; text-transform: uppercase; }
-        .muted, li { color: #a6b0ca; }
+        .card span { color: var(--ui-muted, #a6b0ca); display: block; font-size: .78rem; font-weight: 800; margin-top: 4px; text-transform: uppercase; }
+        .muted, li { color: var(--ui-muted, #a6b0ca); }
         code, pre { background: rgba(2,6,23,.72); border: 1px solid rgba(126,151,255,.24); border-radius: 8px; color: #dbeafe; display: block; overflow-x: auto; padding: 10px; }
         .toolbar { display: flex; flex-wrap: wrap; gap: 10px; }
         .button { background: linear-gradient(100deg, #7c5cff, #18d9ff); border-radius: 8px; color: #fff; font-weight: 800; padding: 10px 12px; text-decoration: none; }
@@ -26231,7 +26242,7 @@ def community_admin_review_url(post_type):
 
 EDIT_OWN_SUBMISSION_HTML = """
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Edit Submission</title><style>:root{color-scheme:dark}body{background:#101114;color:#f4f5f7;font-family:Arial,sans-serif;margin:0;padding:1rem}main{margin:auto;max-width:760px}.panel{background:#1b1d22;border:1px solid #30333b;border-radius:.75rem;padding:1rem}label{display:grid;gap:.35rem;margin:.8rem 0}input,textarea,button{background:#101114;border:1px solid #454956;border-radius:.5rem;color:#fff;font:inherit;padding:.7rem}textarea{min-height:7rem}button{background:#7c9cff;color:#081020;cursor:pointer;font-weight:700}.danger{background:#ff6b7f}.actions{display:flex;gap:.7rem;flex-wrap:wrap}a{color:#8eabff}</style></head>
+<title>Edit Submission</title><style>:root{color-scheme:dark}body{background:var(--ui-bg, #101114);color:var(--ui-text, #f4f5f7);font-family:Arial,sans-serif;margin:0;padding:1rem}main{margin:auto;max-width:760px}.panel{background:var(--ui-surface, #1b1d22);border:1px solid var(--ui-border, #30333b);border-radius:.75rem;padding:1rem}label{display:grid;gap:.35rem;margin:.8rem 0}input,textarea,button{background:var(--ui-bg, #101114);border:1px solid #454956;border-radius:.5rem;color:#fff;font:inherit;padding:.7rem}textarea{min-height:7rem}button{background:var(--ui-primary, #7c9cff);color:#081020;cursor:pointer;font-weight:700}.danger{background:#ff6b7f}.actions{display:flex;gap:.7rem;flex-wrap:wrap}a{color:#8eabff}</style></head>
 <body><main><p><a href="{{ url_for('my_submissions') }}">Back to My Submissions</a></p><section class="panel"><h1>Edit {{ entity_label }} #{{ row.id }}</h1><p>Pending items can be corrected or withdrawn. The previous version is retained for audit purposes.</p><form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 {% if entity_type == 'quote' %}<label>Quote<textarea name="quote_text" maxlength="1000" required>{{ row.quote_text }}</textarea></label><label>Speaker<input name="speaker" maxlength="160" value="{{ row.speaker }}" required></label><label>Source<input name="source_text" maxlength="200" value="{{ row.source_text or '' }}"></label><label>Context<textarea name="context_text" maxlength="500">{{ row.context_text or '' }}</textarea></label>
 {% elif entity_type == 'post' %}<label>Title<input name="title" maxlength="140" value="{{ row.title }}" required></label><label>Description<textarea name="description" maxlength="3000" required>{{ row.description }}</textarea></label><label>Location<input name="location" maxlength="180" value="{{ row.location or '' }}"></label><label>Information URL<input name="contact_url" maxlength="300" value="{{ row.contact_url or '' }}"></label>
@@ -26352,7 +26363,7 @@ COMMUNITY_LISTING_HTML = """
     <style>
         :root { color-scheme: dark; --bg: #071324; --panel: rgba(13, 25, 45, 0.92); --border: #24436f; --text: #f4f7ff; --muted: #aebbd1; --accent: #18d5ff; --accent2: #8b5cff; --danger: #ff5c7a; }
         * { box-sizing: border-box; }
-        body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 80% 0%, rgba(139, 92, 255, 0.18), transparent 34rem), #071324; color: var(--text); font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+        body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 80% 0%, rgba(139, 92, 255, 0.18), transparent 34rem), var(--ui-bg, #071324); color: var(--text); font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
         main { width: min(92vw, 76rem); margin: 0 auto; padding: clamp(0.85rem, 2.5vw, 2rem); }
         h1 { margin: 0 0 0.45rem; font-size: clamp(2rem, 5vw, 4rem); }
         h2 { margin: 0 0 1rem; }
@@ -26372,10 +26383,10 @@ COMMUNITY_LISTING_HTML = """
         .filters { align-items: end; display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
         .empty-state { border: 1px dashed var(--border); border-radius: 0.75rem; padding: 1rem; text-align: center; }
         label { color: #b9c7dc; display: grid; font-size: 0.94rem; gap: 0.45rem; font-weight: 700; letter-spacing: 0; }
-        input, textarea, select { width: 100%; min-height: 2.65rem; border: 1px solid var(--border); border-radius: 0.55rem; background: #081122; color: var(--text); padding: 0.75rem 0.85rem; font: inherit; }
+        input, textarea, select { width: 100%; min-height: 2.65rem; border: 1px solid var(--border); border-radius: 0.55rem; background: var(--ui-raised, #081122); color: var(--text); padding: 0.75rem 0.85rem; font: inherit; }
         input::placeholder, textarea::placeholder { color: #748299; opacity: 1; }
         select[data-placeholder="true"], input[type="datetime-local"][data-placeholder="true"] { color: #748299; }
-        select option { background: #081122; color: var(--text); }
+        select option { background: var(--ui-raised, #081122); color: var(--text); }
         textarea { min-height: 7rem; resize: vertical; }
         button { border: 0; border-radius: 0.55rem; padding: 0.8rem 1rem; color: white; font: inherit; font-weight: 800; cursor: pointer; background: linear-gradient(100deg, var(--accent2), var(--accent)); }
         .form-grid { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 54rem; }
@@ -27207,7 +27218,7 @@ COMMUNITY_QUOTES_HTML = """
         .filters, .form-grid { display: grid; gap: 0.85rem; grid-template-columns: minmax(0, 1fr); max-width: 48rem; }
         .filters { align-items: end; grid-template-columns: minmax(0, 1fr) auto; max-width: none; }
         label { color: #b9c7dc; display: grid; font-size: 0.94rem; gap: 0.45rem; font-weight: 700; }
-        input, textarea, select { width: 100%; min-height: 2.65rem; border: 1px solid var(--border); border-radius: 0.55rem; background: #081122; color: var(--text); padding: 0.75rem 0.85rem; font: inherit; }
+        input, textarea, select { width: 100%; min-height: 2.65rem; border: 1px solid var(--border); border-radius: 0.55rem; background: var(--ui-raised, #081122); color: var(--text); padding: 0.75rem 0.85rem; font: inherit; }
         input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
         textarea { min-height: 8rem; resize: vertical; }
         button { border: 0; border-radius: 0.55rem; padding: 0.8rem 1rem; color: white; font: inherit; font-weight: 800; cursor: pointer; background: linear-gradient(100deg, var(--accent2), var(--accent)); }
@@ -28696,7 +28707,7 @@ APP_LOGIN_COMPLETE_HTML = """
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Return to Sana-Chan</title>
   <style>
-    body { background: #0f172a; color: #f8fafc; font-family: Arial, sans-serif; margin: 0; min-height: 100vh; display: grid; place-items: center; }
+    body { background: var(--ui-raised, #0f172a); color: var(--ui-text, #f8fafc); font-family: Arial, sans-serif; margin: 0; min-height: 100vh; display: grid; place-items: center; }
     main { max-width: 480px; padding: 24px; text-align: center; }
     a { background: #2563eb; border-radius: 8px; color: #fff; display: inline-block; font-weight: 700; margin-top: 16px; padding: 12px 16px; text-decoration: none; }
     p { color: #cbd5e1; line-height: 1.5; }

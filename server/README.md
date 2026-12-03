@@ -1,6 +1,6 @@
 # Sana-Chan Bot
 
-Current experimental backend: **4.4.97**. Event Log can filter by several categories at once.
+Current experimental backend: **4.4.98**. The website has a cleaner StreamBot-style look with a light/dark mode toggle.
 
 ## One-Line Linux Install
 

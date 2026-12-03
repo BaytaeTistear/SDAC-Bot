@@ -32,23 +32,24 @@ EVENT_LOG_BODY = """
 <style>
     .event-filters { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
     .event-filters .actions { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; }
-    .event-filters fieldset { border: 1px solid #30333b; border-radius: 7px; grid-column: span 2; margin: 0; padding: 6px 10px 10px; }
+    .event-filters > label > input, .event-filters > label > select { display: block; margin-top: 4px; width: 100%; }
+    .event-filters fieldset { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; grid-column: span 2; margin: 0; padding: 6px 10px 10px; }
     .event-filters fieldset legend { padding: 0 4px; }
     .category-options { display: flex; flex-wrap: wrap; gap: 6px 16px; }
     .category-options label { align-items: center; display: inline-flex; font-weight: normal; gap: 6px; }
     .category-options input { width: auto; }
     @media (max-width: 760px) { .event-filters fieldset { grid-column: auto; } }
-    .event-row { background: #0b1220; border: 1px solid #30333b; border-left: 4px solid #7c9cff; border-radius: 8px; margin: 10px 0; padding: 12px 14px; }
+    .event-row { background: var(--ui-raised, #0b1220); border: 1px solid var(--ui-border, #30333b); border-left: 4px solid var(--ui-primary, #7c9cff); border-radius: 8px; margin: 10px 0; padding: 12px 14px; }
     .event-row.group-members { border-left-color: #4caf7a; }
     .event-row.group-moderation { border-left-color: #e0564f; }
     .event-row.group-server { border-left-color: #e0a84f; }
     .event-head { align-items: baseline; display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: space-between; }
     .event-head strong { font-size: 1.05rem; }
-    .event-meta { color: #94a3b8; font-size: 14px; }
+    .event-meta { color: var(--ui-muted, #94a3b8); font-size: 14px; }
     .diff { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; margin-top: 10px; }
     .diff.single { grid-template-columns: 1fr; }
-    .diff div { background: #111827; border: 1px solid #30333b; border-radius: 6px; padding: 8px 10px; }
-    .diff .label { color: #94a3b8; display: block; font-size: 12px; letter-spacing: .04em; margin-bottom: 4px; text-transform: uppercase; }
+    .diff div { background: var(--ui-raised, #111827); border: 1px solid var(--ui-border, #30333b); border-radius: 6px; padding: 8px 10px; }
+    .diff .label { color: var(--ui-muted, #94a3b8); display: block; font-size: 12px; letter-spacing: .04em; margin-bottom: 4px; text-transform: uppercase; }
     .diff pre { font-family: inherit; margin: 0; white-space: pre-wrap; word-break: break-word; }
     .before { border-color: #7f1d1d !important; }
     .after { border-color: #14532d !important; }

@@ -1,3 +1,14 @@
+# Sana-Chan Version 4.4.98 Experimental
+
+Version 4.4.98 gives the website a cleaner look modelled on the StreamBot dashboard.
+
+- light grey pages with white cards and soft shadows, blue buttons and links, and a plain system font
+- a dark mode button in the top right corner; it follows your device's setting until you pick one, and remembers your choice
+- a simpler sidebar with blue highlights for the page you're on
+- sign-in pages show one small card in the middle of the page
+- tables, forms, alerts and the Event Log use the same colours in both modes
+- the Theme page's colour settings no longer change the site's colours
+
 # Sana-Chan Version 4.4.97 Experimental
 
 Version 4.4.97 lets the Event Log filter by several categories at once.

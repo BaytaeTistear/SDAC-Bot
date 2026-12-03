@@ -188,16 +188,16 @@ def send_reset_email(send_email, recipient, username, body):
 PAGE_STYLE = """
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: 24px; }
-        main { background: #1b1d22; border: 1px solid #30333b; border-radius: 12px; margin: 60px auto; padding: 24px; width: min(100%, 440px); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: 24px; }
+        main { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 12px; margin: 60px auto; padding: 24px; width: min(100%, 440px); }
         h1 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         label { display: block; font-weight: bold; margin: 14px 0 6px; }
-        input, button { border: 1px solid #30333b; border-radius: 7px; box-sizing: border-box; font-size: 16px; padding: 10px 12px; width: 100%; }
-        button { background: #7c9cff; color: #0b1020; cursor: pointer; font-weight: bold; margin-top: 18px; }
-        .notice { border: 1px solid #30333b; border-radius: 8px; margin-bottom: 16px; padding: 10px; text-align: center; }
+        input, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; font-size: 16px; padding: 10px 12px; width: 100%; }
+        button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; margin-top: 18px; }
+        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-bottom: 16px; padding: 10px; text-align: center; }
         .error { border-color: #e45d68; }
-        .muted { color: #a8adb8; }
+        .muted { color: var(--ui-muted, #a8adb8); }
     </style>
 """
 

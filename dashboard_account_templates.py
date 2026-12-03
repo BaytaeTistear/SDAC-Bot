@@ -10,33 +10,33 @@ LOGIN_HTML = """
     <style>
         :root { color-scheme: dark; }
         body {
-            background: #101114;
-            color: #f4f5f7;
+            background: var(--ui-bg, #101114);
+            color: var(--ui-text, #f4f5f7);
             font-family: Arial, sans-serif;
             margin: 0;
             padding: 24px;
         }
         main {
-            background: #1b1d22;
-            border: 1px solid #30333b;
+            background: var(--ui-surface, #1b1d22);
+            border: 1px solid var(--ui-border, #30333b);
             border-radius: 12px;
             margin: 10vh auto 0;
             max-width: 420px;
             padding: 24px;
         }
         h1 { margin-top: 0; text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         label { display: block; margin-bottom: 8px; }
         input, button {
-            border: 1px solid #30333b;
+            border: 1px solid var(--ui-border, #30333b);
             border-radius: 7px;
             font-size: 16px;
             padding: 10px 12px;
             width: 100%;
         }
         button {
-            background: #7c9cff;
-            color: #0b1020;
+            background: var(--ui-primary, #7c9cff);
+            color: var(--ui-on-primary, #0b1020);
             cursor: pointer;
             font-weight: bold;
             margin-top: 14px;
@@ -66,7 +66,7 @@ LOGIN_HTML = """
     {% if error %}
         <div class="error">{{ error }}</div>
     {% elif notice %}
-        <div class="error" style="border-color: #30333b;">{{ notice }}</div>
+        <div class="error" style="border-color: var(--ui-border, #30333b);">{{ notice }}</div>
     {% endif %}
     {% if oauth_enabled %}
         <a class="oauth" href="{{ url_for('admin_oauth_start', key=admin_key, next=next_url) }}">Log in with Discord</a>
@@ -102,16 +102,16 @@ ACCOUNT_REGISTER_HTML = """
     <title>Create SDAC Account</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: 24px; }
-        main { background: #1b1d22; border: 1px solid #30333b; border-radius: 12px; margin: 60px auto; padding: 24px; width: min(100%, 440px); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: 24px; }
+        main { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 12px; margin: 60px auto; padding: 24px; width: min(100%, 440px); }
         h1 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         label { display: block; font-weight: bold; margin: 14px 0 6px; }
-        input, button { border: 1px solid #30333b; border-radius: 7px; box-sizing: border-box; font-size: 16px; padding: 10px 12px; width: 100%; }
-        button { background: #7c9cff; color: #0b1020; cursor: pointer; font-weight: bold; margin-top: 18px; }
-        .notice { border: 1px solid #30333b; border-radius: 8px; margin-bottom: 16px; padding: 10px; text-align: center; }
+        input, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; font-size: 16px; padding: 10px 12px; width: 100%; }
+        button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; margin-top: 18px; }
+        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-bottom: 16px; padding: 10px; text-align: center; }
         .error { border-color: #e45d68; }
-        .muted { color: #a8adb8; }
+        .muted { color: var(--ui-muted, #a8adb8); }
     </style>
 </head>
 <body>
@@ -153,16 +153,16 @@ ACCOUNT_LOGIN_HTML = """
     <title>SDAC Account Login</title>
     <style>
         :root { color-scheme: dark; }
-        body { background: #101114; color: #f4f5f7; font-family: Arial, sans-serif; margin: 0; padding: 24px; }
-        main { background: #1b1d22; border: 1px solid #30333b; border-radius: 12px; margin: 60px auto; padding: 24px; width: min(100%, 440px); }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: 24px; }
+        main { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 12px; margin: 60px auto; padding: 24px; width: min(100%, 440px); }
         h1 { text-align: center; }
-        a { color: #7c9cff; }
+        a { color: var(--ui-link, #7c9cff); }
         label { display: block; font-weight: bold; margin: 14px 0 6px; }
-        input, button { border: 1px solid #30333b; border-radius: 7px; box-sizing: border-box; font-size: 16px; padding: 10px 12px; width: 100%; }
-        button { background: #7c9cff; color: #0b1020; cursor: pointer; font-weight: bold; margin-top: 18px; }
-        .notice { border: 1px solid #30333b; border-radius: 8px; margin-bottom: 16px; padding: 10px; text-align: center; }
+        input, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; font-size: 16px; padding: 10px 12px; width: 100%; }
+        button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; margin-top: 18px; }
+        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-bottom: 16px; padding: 10px; text-align: center; }
         .error { border-color: #e45d68; }
-        .muted { color: #a8adb8; }
+        .muted { color: var(--ui-muted, #a8adb8); }
         .oauth { background: #5865f2; border-radius: 8px; color: white; display: block; font-weight: bold; margin-bottom: 16px; padding: 11px; text-align: center; text-decoration: none; }
     </style>
 </head>
