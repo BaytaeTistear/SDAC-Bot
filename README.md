@@ -1,6 +1,6 @@
 # Sana-Chan Bot
 
-Current experimental backend: **4.4.100**. Pages no longer turn into the guest home page when a load fails.
+Current official backend: **4.5.0** (also on `latest-experimental`). New website look, Event Log, reaction roles, events and meetups, and smaller installs.
 
 ## One-Line Linux Install
 

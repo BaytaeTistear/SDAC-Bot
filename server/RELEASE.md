@@ -1,3 +1,21 @@
+# Sana-Chan Version 4.5.0 Official
+
+Version 4.5.0 makes everything from the 4.4.1 to 4.4.100 experimental builds an official release for live servers. `latest-experimental` points at this release too, so servers on either channel get it.
+
+## What's new since 4.4.0
+
+- **New website look:** light and dark modes, a cleaner sidebar with a shorter menu (six main pages per section, the rest under "More"), and sign-in pages as one small card
+- **Event Log:** message edits and deletions, joins and leaves, moderation, and channel, role and invite changes, with filters (including several categories at once), CSV export and an optional Discord log channel
+- **Accounts:** forgot-password resets, account-controlled notifications, a unified submission history and clearer full-site access roles
+- **Reaction roles:** dashboard-managed panels with buttons, dropdowns or reactions, custom server emojis, a searchable emoji picker and editing of existing panels
+- **Events and meetups:** public pages with approval, guided `/createevent` and `/createmeetup` submissions, scheduled reminders and RSVP roles
+- **Server website editor:** per-server pages with direct edit links for server admins
+- **Anime profiles:** secure MyAnimeList and AniList connections, imports and list export, viewable from the `/sana` menu
+- **Guessing games:** bulk Game Library selection, `DD:HH:MM` schedule repeats and adjustable hint timing
+- **Guided `/sana` menu:** setup wizard, submission controls, saved guessing channel and a Website button
+- **Smaller installs:** PostgreSQL, Sentry and .7z/.rar import packages are only installed when the server's env file turns them on (`SDAC_DATABASE_URL`, `SENTRY_DSN`, `SANA_ARCHIVE_IMPORTS=1`)
+- **Reliability and security:** a one-line Linux installer, safer submission delivery and recovery, clearer Discord permission errors, and pages no longer turn into the guest home page when a load fails
+
 # Sana-Chan Version 4.4.100 Experimental
 
 Version 4.4.100 fixes pages that sometimes turned into the guest home page.
