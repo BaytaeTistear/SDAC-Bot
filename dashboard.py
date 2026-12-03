@@ -6240,7 +6240,9 @@ THEME_HTML = """
         input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 5px; }
         .color-field { background: var(--ui-raised, #0b1220); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; padding: 12px; }
         .color-field label { align-items: center; display: flex; justify-content: space-between; margin-top: 0; }
-        .color-field code { color: #cbd5e1; font-size: 12px; font-weight: 700; }
+        .color-field code { color: var(--ui-muted, #cbd5e1); font-size: 12px; font-weight: 700; }
+        .color-field .use-color { font-weight: normal; justify-content: flex-start; gap: 8px; margin: 8px 0 0; }
+        .color-field .use-color input { width: auto; }
         input[type="file"] { background: #2b3038; color: #e5e7eb; }
         input[type="file"]::file-selector-button { background: #3b424c; border: 0; border-radius: 6px; color: var(--ui-text, #f8fafc); cursor: pointer; font-weight: bold; margin-right: 10px; padding: 8px 10px; }
         button { background: #4f46e5; color: white; cursor: pointer; font-weight: bold; margin-top: 16px; }
@@ -6281,9 +6283,14 @@ THEME_HTML = """
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <div class="grid">
                 {% for key, label in color_fields %}
-                    <div class="color-field"><label for="{{ key }}">{{ label }} <code>{{ theme[key] }}</code></label><input id="{{ key }}" name="{{ key }}" type="color" value="{{ theme[key] }}"></div>
+                    <div class="color-field">
+                        <label for="{{ key }}">{{ label }} <code>{{ theme[key] if key in theme.overrides else 'page colour' }}</code></label>
+                        <input id="{{ key }}" name="{{ key }}" type="color" value="{{ theme[key] }}" data-theme-color="{{ key }}">
+                        <label class="use-color"><input type="checkbox" name="use_{{ key }}" value="1" {% if key in theme.overrides %}checked{% endif %}> Use this colour</label>
+                    </div>
                 {% endfor %}
             </div>
+            <p class="muted">Ticked colours replace the website's own colours in both light and dark mode. Untick a colour to go back to the normal look for it.</p>
             <label for="background_image">Background Image URL</label>
             <input id="background_image" name="background_image" value="{{ theme.background_image }}" placeholder="https://... or uploaded file below">
             <label for="background_file">Upload Background Image</label>
@@ -6306,6 +6313,14 @@ THEME_HTML = """
         <iframe class="layout-workbench" src="{{ url_for('admin_layout', key=admin_key, embed=1) }}" title="Sana-Chan layout workbench"></iframe>
     </section>
 </main>
+<script>
+document.querySelectorAll('[data-theme-color]').forEach(function (input) {
+    input.addEventListener('input', function () {
+        var box = input.closest('.color-field').querySelector('input[type="checkbox"]');
+        if (box) box.checked = true;
+    });
+});
+</script>
 </body>
 </html>
 """
@@ -14852,18 +14867,77 @@ def dashboard_layout(config_data=None):
     return layout
 
 
+THEME_COLOR_KEYS = ("primary", "secondary", "accent", "background", "surface", "sidebar", "text", "muted")
+
+
 def dashboard_theme(config_data=None):
+    """The saved theme. Every colour key holds a colour (the default when
+    none is set); theme["overrides"] holds only the colours an admin set,
+    which replace the page's own light/dark colours. A colour left at its
+    default (older versions saved every colour) counts as not set."""
     config_data = config_data or load_config()
     if dashboard_safe_mode_enabled(config_data):
         raw = {}
     else:
         raw = config_data.get("dashboard_theme") or {}
     theme = dict(DEFAULT_DASHBOARD_THEME)
-    theme.update({key: raw.get(key, theme[key]) for key in theme})
-    for key in ("primary", "secondary", "accent", "background", "surface", "sidebar", "text", "muted"):
-        theme[key] = sanitize_theme_color(theme.get(key), DEFAULT_DASHBOARD_THEME[key])
-    theme["background_image"] = str(theme.get("background_image") or "").strip()
+    overrides = {}
+    for key in THEME_COLOR_KEYS:
+        color = sanitize_theme_color(raw.get(key), "")
+        if color and color != DEFAULT_DASHBOARD_THEME[key]:
+            overrides[key] = color
+        theme[key] = color or DEFAULT_DASHBOARD_THEME[key]
+    theme["background_image"] = str(raw.get("background_image") or "").strip()
+    theme["overrides"] = overrides
     return theme
+
+
+def theme_override_css(overrides):
+    """CSS that lets set theme colours win over both light and dark mode."""
+    if not overrides:
+        return ""
+    variables = []
+    rules = []
+    primary = overrides.get("primary")
+    if primary:
+        variables += [
+            f"--ui-primary:{primary}",
+            f"--ui-primary-hover:color-mix(in srgb, {primary} 85%, #000)",
+            f"--ui-active-bg:color-mix(in srgb, {primary} 18%, transparent)",
+            f"--sdac-primary:{primary}",
+        ]
+    if overrides.get("secondary"):
+        variables += [f"--ui-link:{overrides['secondary']}", f"--sdac-secondary:{overrides['secondary']}"]
+    if overrides.get("accent"):
+        variables.append(f"--sdac-accent:{overrides['accent']}")
+    background = overrides.get("background")
+    if background:
+        variables += [f"--ui-bg:{background}", f"--sdac-bg:{background}"]
+        rules.append(f"html:root,html:root.sdac-dark{{background:{background} !important;}}")
+    surface = overrides.get("surface")
+    if surface:
+        variables += [
+            f"--ui-surface:{surface}",
+            f"--ui-input-bg:{surface}",
+            f"--ui-raised:color-mix(in srgb, {surface} 92%, var(--ui-text))",
+            f"--ui-head-bg:color-mix(in srgb, {surface} 92%, var(--ui-text))",
+            f"--sdac-surface:{surface}",
+        ]
+    sidebar = overrides.get("sidebar")
+    if sidebar:
+        variables.append(f"--sdac-sidebar-bg:{sidebar}")
+        rules.append(f"html body.sdac-theme .sdac-sidebar{{background:{sidebar} !important;}}")
+    if overrides.get("text"):
+        variables += [f"--ui-text:{overrides['text']}", f"--sdac-text:{overrides['text']}"]
+    if overrides.get("muted"):
+        variables += [f"--ui-muted:{overrides['muted']}", f"--sdac-muted:{overrides['muted']}"]
+    declarations = "".join(f"{item} !important;" for item in variables)
+    return (
+        "<style id=\"sdac-theme-overrides\">"
+        f"html body.sdac-theme,html.sdac-dark body.sdac-theme{{{declarations}}}"
+        + "".join(rules)
+        + "</style>"
+    )
 
 
 def dashboard_theme_css(config_data=None):
@@ -14908,14 +14982,21 @@ def dashboard_theme_css(config_data=None):
         ".sdac-dashboard-grid{display:grid;gap:var(--sdac-layout-gap);grid-template-columns:repeat(auto-fit,minmax(var(--sdac-grid-min),1fr));margin:20px 0;}"
         ".sdac-range-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;}"
         "</style>"
+        + theme_override_css(theme.get("overrides"))
     )
 
 
 def update_dashboard_theme(form, uploaded_file=None):
     config_data = load_config()
     theme = dashboard_theme(config_data)
-    for key in ("primary", "secondary", "accent", "background", "surface", "sidebar", "text", "muted"):
-        theme[key] = sanitize_theme_color(form.get(key), theme[key])
+    theme.pop("overrides", None)
+    for key in THEME_COLOR_KEYS:
+        # Only ticked colours are saved; the rest follow the page's own
+        # light/dark colours.
+        if form.get(f"use_{key}"):
+            theme[key] = sanitize_theme_color(form.get(key), "")
+        else:
+            theme[key] = ""
     image_url = str(form.get("background_image", "")).strip()
     if image_url:
         theme["background_image"] = image_url

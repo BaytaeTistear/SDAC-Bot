@@ -1,3 +1,10 @@
+# Sana-Chan Version 4.5.5 Experimental
+
+Version 4.5.5 brings back the Theme page colours.
+
+- **Theme colours you set now replace the website's own colours**, in both light and dark mode. Each colour on the Theme page has a "Use this colour" tick box (picking a colour ticks it). Untick a colour to go back to the normal look for it. Theme presets other than Sana Default set their colours this way too.
+- Colours saved by older versions that were still at the old default count as not set, so updating doesn't change how your site looks unless you had picked your own colours.
+
 # Sana-Chan Version 4.5.4 Experimental
 
 Version 4.5.4 makes website accounts and roles simpler. Nothing to do when you update: existing roles move over automatically on the first start.
