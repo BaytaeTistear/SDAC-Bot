@@ -1267,7 +1267,64 @@ MIGRATIONS = (
 )
 
 
+def ensure_feature_module_tables(connection):
+    """Tables owned by feature modules, kept next to their code."""
+    from dashboard_password_reset import ensure_password_reset_schema
+    from dashboard_site_editor import ensure_site_editor_schema
+    from event_log import ensure_event_log_schema
+    from reaction_roles import ensure_reaction_role_schema
+
+    ensure_reaction_role_schema(connection)
+    ensure_event_log_schema(connection)
+    ensure_password_reset_schema(connection)
+    ensure_site_editor_schema(connection)
+
+
+def copy_legacy_server_scopes(connection):
+    """Accounts saved with the old per-account server list get matching
+    per-server access rows (INSERT OR IGNORE: existing rows are kept)."""
+    rows = connection.execute("""
+        SELECT username, role, guild_ids_json, updated_at
+        FROM dashboard_admin_users
+        WHERE COALESCE(guild_ids_json, '') NOT IN ('', '[]')
+    """).fetchall()
+    for row in rows:
+        try:
+            guild_ids = json.loads(row["guild_ids_json"] or "[]")
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(guild_ids, list):
+            continue
+        for guild_id in guild_ids:
+            guild_id = str(guild_id or "").strip()
+            if not guild_id:
+                continue
+            connection.execute("""
+                INSERT OR IGNORE INTO dashboard_user_server_access (
+                    username, guild_id, role, source, verified_at, updated_at
+                )
+                VALUES (?, ?, ?, 'legacy', ?, ?)
+            """, (row["username"], guild_id, row["role"], row["updated_at"], row["updated_at"]))
+
+
+def repair_legacy_rows(connection):
+    """Small data fixes that run on every start and only touch rows that need them."""
+    connection.execute("""
+        UPDATE submissions
+        SET status = 'posted'
+        WHERE status IS NULL OR status = ''
+    """)
+    copy_legacy_server_scopes(connection)
+
+
 def apply_database_migrations(connection):
+    """Build or update the whole database: every core table, column and index
+    from database_schema.py, the feature modules' tables, the numbered upgrade
+    steps below, and the small legacy data fixes."""
+    from database_schema import ensure_database_schema
+
+    ensure_database_schema(connection)
+    ensure_feature_module_tables(connection)
     version = current_schema_version(connection)
     for target_version, migration in MIGRATIONS:
         if version >= target_version:
@@ -1277,4 +1334,5 @@ def apply_database_migrations(connection):
         version = target_version
     if version < DATABASE_SCHEMA_VERSION:
         set_schema_version(connection, DATABASE_SCHEMA_VERSION)
+    repair_legacy_rows(connection)
     return DATABASE_SCHEMA_VERSION

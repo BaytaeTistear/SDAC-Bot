@@ -63,6 +63,8 @@ for file in \
     dashboard_event_log.py \
     dashboard_password_reset.py \
     dashboard_site_editor.py \
+    database_schema.py \
+    settings_store.py \
     config.py \
     database_migrations.py \
     observability.py \
@@ -152,6 +154,8 @@ install_optional_packages "$PYTHON" "$APP_DIR/requirements-optional.txt" "$ENV_F
     "$APP_DIR/dashboard_event_log.py" \
     "$APP_DIR/dashboard_password_reset.py" \
     "$APP_DIR/dashboard_site_editor.py" \
+    "$APP_DIR/database_schema.py" \
+    "$APP_DIR/settings_store.py" \
     "$APP_DIR/config.py" \
     "$APP_DIR/database_migrations.py" \
     "$APP_DIR/observability.py"

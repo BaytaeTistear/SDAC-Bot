@@ -1,6 +1,6 @@
 # Sana-Chan Bot
 
-Current official backend: **4.5.0**. Current experimental backend: **4.5.2**: no built-in owner username, and disabled accounts are signed out right away.
+Current official backend: **4.5.0**. Current experimental backend: **4.5.3**: settings are stored in the database, so the bot and the website no longer overwrite each other's changes.
 
 ## One-Line Linux Install
 
@@ -132,9 +132,11 @@ Sana-Chan Bot is a Discord media submission and guessing-game system with a web 
 - `bot.py` - Discord bot and slash commands
 - `dashboard.py` - Flask dashboard
 - `config.py` - environment loading
-- `database_migrations.py` - SQLite schema migrations
+- `database_schema.py` - every database table, column and index, in one place
+- `database_migrations.py` - numbered upgrade steps for existing databases
+- `settings_store.py` - server settings stored in the database (export/import from the command line)
 - `database_backend.py` - SQLite default backend plus experimental Postgres mode
-- `config.json` - Discord server/channel/category settings
+- `config.json` - read-only copy of the settings, rewritten after every change (imported into the database once when updating from 4.5.2 or older)
 - `sdac.db` - production SQLite database, not included in releases
 - `media/` - uploaded media, not included in releases
 - `scripts/` - install, update, backup, restore, and production helpers

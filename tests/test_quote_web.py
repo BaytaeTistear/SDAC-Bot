@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import dashboard
 from database_migrations import apply_database_migrations
+from tests.site_owner import ensure_site_owner
 
 
 class QuoteWebsiteTests(unittest.TestCase):
@@ -102,6 +103,7 @@ class QuoteWebsiteTests(unittest.TestCase):
                 "SELECT * FROM community_quotes WHERE guild_id = '111'"
             ).fetchone()
         self.assertEqual(row["submitter_email"], "quote-user@example.com")
+        ensure_site_owner(dashboard)
         with client.session_transaction() as session:
             session["sdac_admin"] = True
             session["sdac_admin_username"] = "baytae"

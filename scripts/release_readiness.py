@@ -36,6 +36,8 @@ CORE_PYTHON_FILES = [
     "dashboard_event_log.py",
     "dashboard_password_reset.py",
     "dashboard_site_editor.py",
+    "database_schema.py",
+    "settings_store.py",
     "scripts/archive_old_history.py",
     "scripts/export_sqlite_to_postgres.py",
     "scripts/migrate_database.py",
@@ -67,6 +69,8 @@ MIRRORED_FILES = [
     "dashboard_event_log.py",
     "dashboard_password_reset.py",
     "dashboard_site_editor.py",
+    "database_schema.py",
+    "settings_store.py",
     "scripts/archive_old_history.py",
     "scripts/backup_guild_offsite.sh",
     "scripts/backup_offsite.sh",
@@ -128,6 +132,7 @@ FOCUSED_TESTS = [
     "tests.test_recovery_bundle",
     "tests.test_submission_lifecycle",
     "tests.test_site_owner_and_sessions",
+    "tests.test_settings_store",
 ]
 
 

@@ -1,3 +1,11 @@
+# Sana-Chan Version 4.5.3 Experimental
+
+Version 4.5.3 changes how Sana stores its data. Nothing to do when you update: your settings move over automatically on the first start.
+
+- **Settings are now kept in the database.** Server settings (channels, categories, features, limits) used to live only in `config.json`, which the bot and the website each rewrote in full. A change saved on the website could be undone by the bot a moment later, because the bot kept an older copy in memory and saved that. Each setting is now its own database row, and a save only writes what actually changed, so the bot and the website no longer overwrite each other. The bot picks up website changes within 15 seconds, and straight away when someone runs a command.
+- **`config.json` is imported once, then kept as a read-only copy.** On the first start after updating, Sana copies your existing `config.json` into the database. After that the file is rewritten after every change so backups, recovery bundles and support tools keep working, but editing it by hand does nothing: change settings on the website or with slash commands. To load settings from a file on purpose: `venv/bin/python settings_store.py import FILE`; to print them: `venv/bin/python settings_store.py export`. "Restore latest config backup" on the website still works.
+- **One database layout.** Every table, column and index is now written down once, in `database_schema.py`, instead of being spread over the bot, the website and the upgrade steps. New installs and updated installs end up with the same database.
+
 # Sana-Chan Version 4.5.2 Experimental
 
 Version 4.5.2 closes two account security gaps.

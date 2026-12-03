@@ -199,7 +199,6 @@ assert any(rule.rule == "/account/anilist/export.json" for rule in dashboard.app
 
 
 community_now = dashboard.utc_now_iso()
-dashboard.ensure_community_posts_table()
 with dashboard.database() as connection:
     connection.execute(
         """

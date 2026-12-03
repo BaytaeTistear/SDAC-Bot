@@ -84,8 +84,18 @@ from mal_integration import (
     refresh_mal_token,
 )
 from reaction_roles import canonical_reaction_role_emoji, ensure_reaction_role_schema
-from event_log import ensure_event_log_schema
-from dashboard_password_reset import create_password_reset_blueprint, ensure_password_reset_schema
+from dashboard_password_reset import create_password_reset_blueprint
+from settings_store import (
+    has_unsaved_changes,
+    import_settings_file_once,
+    load_settings,
+    mark_saved,
+    read_settings,
+    refresh_in_place,
+    replace_settings_from_file,
+    save_settings,
+    write_settings_copy,
+)
 from anilist_integration import (
     anilist_authorization_url,
     anilist_configured,
@@ -4926,7 +4936,6 @@ PRIVACY_HTML = """
     </section>
 
 
-
     {% if can_purge_server %}
     <section class="panel">
         <h2>Server Owner Purge</h2>
@@ -5416,8 +5425,6 @@ RELEASES_HTML = """
 </body>
 </html>
 """
-
-
 
 
 GO_LIVE_CHECKLIST_HTML = """
@@ -7955,38 +7962,28 @@ def fill_nested_defaults(target, defaults):
 
 
 def load_config():
-    if not CONFIG_FILE.exists():
-        return {
-            "guilds": {},
-            "limits": dict(DEFAULT_LIMITS),
-            "offsite_backup": dict(DEFAULT_OFFSITE_BACKUP),
-        }
-    with CONFIG_FILE.open("r", encoding="utf-8") as file:
-        data = json.load(file)
+    """Settings from the database (config.json is imported once, then only
+    written as a read-only copy)."""
+    with database() as connection:
+        data = load_settings(connection, CONFIG_FILE)
+    data.setdefault("guilds", {})
     limits = data.setdefault("limits", {})
     offsite_backup = data.setdefault("offsite_backup", {})
-    changed = False
     for key, value in DEFAULT_LIMITS.items():
-        if key not in limits:
-            limits[key] = value
-            changed = True
-    if fill_nested_defaults(offsite_backup, DEFAULT_OFFSITE_BACKUP):
-        changed = True
+        limits.setdefault(key, value)
+    fill_nested_defaults(offsite_backup, DEFAULT_OFFSITE_BACKUP)
     for guild_config in (data.get("guilds") or {}).values():
         for key, value in DEFAULT_GUILD_FIELDS.items():
             if key not in guild_config:
                 guild_config[key] = json.loads(json.dumps(value))
-                changed = True
             elif isinstance(value, dict) and isinstance(guild_config.get(key), dict):
-                if fill_nested_defaults(guild_config[key], value):
-                    changed = True
+                fill_nested_defaults(guild_config[key], value)
         features = guild_config.setdefault("features", {})
         for key, value in DEFAULT_FEATURES.items():
-            if key not in features:
-                features[key] = value
-                changed = True
-    if changed:
-        save_config(data)
+            features.setdefault(key, value)
+    # Defaults are filled in memory only: loading settings never writes, so it
+    # is safe inside an open database transaction. They are stored the next
+    # time these settings are saved.
     return data
 
 
@@ -8019,16 +8016,13 @@ def backup_config_file(label="auto"):
 
 
 def save_config(data):
-    payload = json.dumps(data, indent=4) + "\n"
-    if CONFIG_FILE.exists():
-        try:
-            if CONFIG_FILE.read_text(encoding="utf-8") == payload:
-                return
-        except OSError:
-            pass
+    """Save settings to the database. Only settings changed since `data` was
+    loaded are written, merged with changes the bot made meanwhile."""
+    with database() as connection:
+        changed = save_settings(connection, data)
+    if changed:
         backup_config_file()
-    with CONFIG_FILE.open("w", encoding="utf-8", newline="\n") as file:
-        file.write(payload)
+        write_settings_copy(data, CONFIG_FILE)
     clear_runtime_caches()
 
 
@@ -9189,7 +9183,6 @@ def save_guess_library_zip_media(guild_id, archive, info, limits):
     }
 
 
-
 class LocalStoredUpload:
     def __init__(self, filename, path):
         self.filename = filename
@@ -9265,7 +9258,6 @@ def stage_guess_library_bulk_import_uploads(csv_upload, media_upload=None):
             "archive_size": archive_path.stat().st_size,
         })
     return payload
-
 
 
 class BackgroundJobCancelled(Exception):
@@ -9886,8 +9878,6 @@ def public_app_metadata():
     }
 
 
-
-
 def configured_public_url(prefer_request=False):
     public_url = (
         os.getenv("SANA_PUBLIC_URL")
@@ -10494,972 +10484,12 @@ def database():
 
 
 def initialize_database():
+    # Every table, column and index is defined once in database_schema.py;
+    # apply_database_migrations() builds or updates the database from it and
+    # then runs the numbered upgrade steps.
     with database() as connection:
-        ensure_reaction_role_schema(connection)
-        ensure_event_log_schema(connection)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS submissions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                guild_id TEXT,
-                original_message_id TEXT,
-                repost_message_id TEXT,
-                repost_channel_id TEXT,
-                approval_message_id TEXT,
-                approval_channel_id TEXT,
-                user_id TEXT,
-                username TEXT,
-                category TEXT,
-                message_text TEXT,
-                file_paths TEXT,
-                media_paths TEXT,
-                media_names TEXT,
-                media_types TEXT,
-                media_sizes TEXT,
-                media_metadata_json TEXT,
-                stars INTEGER DEFAULT 0,
-                voters TEXT DEFAULT '',
-                status TEXT DEFAULT 'posted',
-                submitted_at TEXT,
-                created_at TEXT,
-                approved_at TEXT,
-                daily_posted_at TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS moderation_history (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                guild_id TEXT,
-                submission_id INTEGER,
-                action TEXT,
-                actor_user_id TEXT,
-                actor_username TEXT,
-                details TEXT,
-                created_at TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS admin_audit_log (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                guild_id TEXT,
-                action TEXT,
-                actor_user_id TEXT,
-                actor_username TEXT,
-                target_type TEXT,
-                target_id TEXT,
-                details TEXT,
-                created_at TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS dashboard_oauth_states (
-                state TEXT PRIMARY KEY,
-                next_url TEXT,
-                created_at REAL NOT NULL,
-                expires_at REAL NOT NULL
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS background_jobs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                job_type TEXT,
-                guild_id TEXT,
-                status TEXT DEFAULT 'queued',
-                requested_by TEXT,
-                requested_by_name TEXT,
-                payload_json TEXT,
-                result_json TEXT,
-                error TEXT,
-                created_at TEXT,
-                started_at TEXT,
-                finished_at TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS dashboard_admin_users (
-                username TEXT PRIMARY KEY,
-                email TEXT,
-                display_name TEXT,
-                password_hash TEXT NOT NULL,
-                role TEXT NOT NULL DEFAULT 'moderator',
-                disabled INTEGER DEFAULT 0,
-                email_verified INTEGER DEFAULT 0,
-                notify_email INTEGER NOT NULL DEFAULT 0,
-                notify_discord INTEGER NOT NULL DEFAULT 1,
-                discord_user_id TEXT,
-                created_ip TEXT,
-                approved_by TEXT,
-                approved_at TEXT,
-                notes TEXT,
-                created_at TEXT,
-                updated_at TEXT,
-                last_login_at TEXT,
-                guild_ids_json TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS dashboard_user_server_access (
-                username TEXT NOT NULL,
-                guild_id TEXT NOT NULL,
-                role TEXT NOT NULL DEFAULT 'user',
-                source TEXT DEFAULT 'manual',
-                verified_at TEXT,
-                updated_at TEXT,
-                PRIMARY KEY (username, guild_id)
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS dashboard_account_auth_codes (
-                code TEXT PRIMARY KEY,
-                username TEXT NOT NULL,
-                guild_id TEXT NOT NULL,
-                role TEXT NOT NULL DEFAULT 'user',
-                created_by TEXT,
-                created_at TEXT,
-                expires_at TEXT,
-                used_at TEXT,
-                used_by TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS dashboard_bot_owners (
-                username TEXT PRIMARY KEY,
-                source TEXT DEFAULT 'manual',
-                created_at TEXT,
-                updated_at TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS user_restrictions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                guild_id TEXT DEFAULT '',
-                user_id TEXT NOT NULL,
-                username TEXT,
-                lock_games INTEGER DEFAULT 0,
-                lock_submissions INTEGER DEFAULT 0,
-                reason TEXT,
-                active INTEGER DEFAULT 1,
-                created_by TEXT,
-                created_by_name TEXT,
-                created_at TEXT,
-                updated_at TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS setup_test_runs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                guild_id TEXT,
-                actor_user_id TEXT,
-                actor_username TEXT,
-                status TEXT,
-                summary TEXT,
-                details_json TEXT,
-                created_at TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS admin_notifications (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                guild_id TEXT,
-                event_key TEXT,
-                channel_id TEXT,
-                enabled INTEGER DEFAULT 1,
-                created_at TEXT,
-                updated_at TEXT,
-                UNIQUE (guild_id, event_key)
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS email_delivery_log (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                related_type TEXT NOT NULL DEFAULT '',
-                related_id TEXT NOT NULL DEFAULT '',
-                guild_id TEXT NOT NULL DEFAULT '',
-                recipient TEXT NOT NULL DEFAULT '',
-                subject TEXT NOT NULL DEFAULT '',
-                status TEXT NOT NULL DEFAULT '',
-                detail TEXT NOT NULL DEFAULT '',
-                body_text TEXT NOT NULL DEFAULT '',
-                retry_of_id INTEGER,
-                retry_count INTEGER NOT NULL DEFAULT 0,
-                created_at TEXT NOT NULL
-            )
-        """)
-        ensure_password_reset_schema(connection)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS email_verification_tokens (
-                token_hash TEXT PRIMARY KEY,
-                username TEXT NOT NULL,
-                email TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                expires_at TEXT NOT NULL,
-                used_at TEXT NOT NULL DEFAULT ''
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS anime_profiles (
-                guild_id TEXT NOT NULL,
-                user_id TEXT NOT NULL,
-                username TEXT,
-                favorites TEXT,
-                watching TEXT,
-                manga_favorites TEXT,
-                manga_reading TEXT,
-                mal_profile_url TEXT,
-                anilist_profile_url TEXT,
-                anime_preview_images TEXT,
-                manga_preview_images TEXT,
-                anime_completed TEXT,
-                anime_planned TEXT,
-                anime_on_hold TEXT,
-                manga_completed TEXT,
-                manga_planned TEXT,
-                manga_on_hold TEXT,
-                mal_profile_json TEXT,
-                anilist_profile_json TEXT,
-                updated_at TEXT,
-                PRIMARY KEY (guild_id, user_id)
-            )
-        """)
-
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS polls (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                guild_id TEXT,
-                channel_id TEXT,
-                message_id TEXT,
-                question TEXT NOT NULL,
-                options_json TEXT NOT NULL,
-                status TEXT DEFAULT 'active',
-                created_by TEXT,
-                created_by_name TEXT,
-                created_at TEXT,
-                closes_at TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS poll_votes (
-                poll_id INTEGER,
-                user_id TEXT,
-                username TEXT,
-                option_index INTEGER,
-                created_at TEXT,
-                updated_at TEXT,
-                PRIMARY KEY (poll_id, user_id)
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS game_seasons (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                guild_id TEXT,
-                name TEXT,
-                starts_at TEXT,
-                ends_at TEXT,
-                status TEXT DEFAULT 'active',
-                winner_user_id TEXT,
-                winner_username TEXT,
-                winner_points INTEGER DEFAULT 0,
-                created_at TEXT,
-                updated_at TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS backup_integrity (
-                backup_name TEXT PRIMARY KEY,
-                sha256 TEXT,
-                size_bytes INTEGER DEFAULT 0,
-                restore_status TEXT,
-                restore_details TEXT,
-                checked_at TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS restore_test_runs (
-                run_key TEXT PRIMARY KEY,
-                backup_name TEXT,
-                status TEXT,
-                details TEXT,
-                created_at TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS guess_games (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                guild_id TEXT,
-                channel_id TEXT,
-                message_id TEXT,
-                starter_user_id TEXT,
-                starter_username TEXT,
-                answer TEXT,
-                answer_display TEXT,
-                prompt_text TEXT,
-                media_path TEXT,
-                media_name TEXT,
-                media_type TEXT,
-                media_size INTEGER DEFAULT 0,
-                media_metadata_json TEXT,
-                hint_text TEXT,
-                hint_revealed_at TEXT,
-                answer_aliases_json TEXT,
-                hints_json TEXT,
-                hint_level INTEGER DEFAULT 0,
-                next_hint_at TEXT,
-                auto_hint_minutes INTEGER DEFAULT 0,
-                hint_category TEXT,
-                library_item_id INTEGER,
-                status TEXT DEFAULT 'active',
-                winner_user_id TEXT,
-                winner_username TEXT,
-                started_at TEXT,
-                solved_at TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS guess_library_items (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                guild_id TEXT,
-                title TEXT,
-                answer TEXT,
-                answer_display TEXT,
-                answer_aliases_json TEXT,
-                prompt_text TEXT,
-                category TEXT,
-                hint_text TEXT,
-                auto_hint_minutes INTEGER DEFAULT 0,
-                media_path TEXT,
-                media_name TEXT,
-                media_type TEXT,
-                media_size INTEGER DEFAULT 0,
-                media_metadata_json TEXT,
-                status TEXT DEFAULT 'active',
-                times_used INTEGER DEFAULT 0,
-                last_used_at TEXT,
-                tags_json TEXT,
-                pack_name TEXT,
-                enabled INTEGER DEFAULT 1,
-                notes TEXT,
-                created_by TEXT,
-                created_at TEXT,
-                updated_at TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS guess_answer_history (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                guild_id TEXT,
-                channel_id TEXT,
-                game_id INTEGER,
-                library_item_id INTEGER,
-                answer TEXT,
-                answer_display TEXT,
-                category TEXT,
-                source TEXT,
-                started_by TEXT,
-                created_at TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS guess_points (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                guild_id TEXT,
-                channel_id TEXT,
-                user_id TEXT,
-                username TEXT,
-                month TEXT,
-                points INTEGER DEFAULT 0,
-                updated_at TEXT,
-                UNIQUE (guild_id, channel_id, user_id, month)
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS guess_correct_guesses (
-                game_id INTEGER,
-                guild_id TEXT,
-                channel_id TEXT,
-                user_id TEXT,
-                username TEXT,
-                guessed_at TEXT,
-                PRIMARY KEY (game_id, user_id)
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS guess_cooldowns (
-                guild_id TEXT,
-                channel_id TEXT,
-                user_id TEXT,
-                timeout_until TEXT,
-                PRIMARY KEY (guild_id, channel_id, user_id)
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS monthly_guess_runs (
-                guild_id TEXT,
-                channel_id TEXT,
-                month TEXT,
-                created_at TEXT,
-                PRIMARY KEY (guild_id, channel_id, month)
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS daily_guess_runs (
-                guild_id TEXT,
-                channel_id TEXT,
-                run_date TEXT,
-                created_at TEXT,
-                PRIMARY KEY (guild_id, channel_id, run_date)
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS monthly_submission_top (
-                month TEXT,
-                category TEXT,
-                rank INTEGER,
-                submission_id INTEGER,
-                guild_id TEXT,
-                original_message_id TEXT,
-                repost_message_id TEXT,
-                repost_channel_id TEXT,
-                user_id TEXT,
-                username TEXT,
-                message_text TEXT,
-                file_paths TEXT,
-                media_paths TEXT,
-                media_names TEXT,
-                media_types TEXT,
-                media_sizes TEXT,
-                media_metadata_json TEXT,
-                stars INTEGER DEFAULT 0,
-                voters TEXT DEFAULT '',
-                submitted_at TEXT,
-                created_at TEXT,
-                captured_at TEXT,
-                PRIMARY KEY (month, category, rank)
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS submission_reports (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                submission_id INTEGER,
-                guild_id TEXT,
-                reporter_name TEXT,
-                reason TEXT,
-                status TEXT DEFAULT 'open',
-                admin_notes TEXT,
-                created_at TEXT,
-                resolved_at TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS media_fingerprints (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                media_hash TEXT,
-                guild_id TEXT,
-                submission_id INTEGER,
-                media_path TEXT,
-                media_name TEXT,
-                size_bytes INTEGER DEFAULT 0,
-                created_at TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS privacy_actions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                guild_id TEXT,
-                user_id TEXT,
-                action TEXT,
-                actor_user_id TEXT,
-                actor_username TEXT,
-                details_json TEXT,
-                created_at TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS pending_admin_actions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                guild_id TEXT,
-                action_type TEXT,
-                target_type TEXT,
-                target_id TEXT,
-                payload_json TEXT,
-                requested_by TEXT,
-                requested_by_name TEXT,
-                approved_by TEXT,
-                approved_by_name TEXT,
-                status TEXT DEFAULT 'pending',
-                result_text TEXT,
-                created_at TEXT,
-                approved_at TEXT,
-                completed_at TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS media_quarantine (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                guild_id TEXT,
-                submission_id INTEGER,
-                original_path TEXT,
-                quarantine_path TEXT,
-                media_name TEXT,
-                reason TEXT,
-                status TEXT DEFAULT 'quarantined',
-                actor_user_id TEXT,
-                actor_username TEXT,
-                created_at TEXT,
-                resolved_at TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS monthly_digest_runs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                guild_id TEXT,
-                month TEXT,
-                status TEXT,
-                details_json TEXT,
-                posted_at TEXT,
-                created_at TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS scheduled_games (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                guild_id TEXT,
-                channel_id TEXT,
-                library_item_id INTEGER DEFAULT 0,
-                category TEXT,
-                random_item INTEGER DEFAULT 0,
-                starts_at TEXT,
-                close_after_minutes INTEGER DEFAULT 0,
-                status TEXT DEFAULT 'queued',
-                game_id INTEGER,
-                created_by TEXT,
-                created_by_name TEXT,
-                created_at TEXT,
-                updated_at TEXT,
-                last_error TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS user_streaks (
-                guild_id TEXT,
-                user_id TEXT,
-                username TEXT,
-                current_guess_streak INTEGER DEFAULT 0,
-                best_guess_streak INTEGER DEFAULT 0,
-                last_correct_game_id INTEGER,
-                updated_at TEXT,
-                PRIMARY KEY (guild_id, user_id)
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS user_achievements (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                guild_id TEXT,
-                user_id TEXT,
-                username TEXT,
-                achievement_key TEXT,
-                label TEXT,
-                details TEXT,
-                month TEXT,
-                awarded_at TEXT,
-                UNIQUE (guild_id, user_id, achievement_key, month)
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS backup_archives (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                guild_id TEXT,
-                archive_type TEXT,
-                file_path TEXT,
-                size_bytes INTEGER DEFAULT 0,
-                sha256 TEXT,
-                destination TEXT,
-                status TEXT DEFAULT 'created',
-                details TEXT,
-                created_by TEXT,
-                created_by_name TEXT,
-                created_at TEXT
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS schema_version (
-                id INTEGER PRIMARY KEY CHECK (id = 1),
-                version INTEGER NOT NULL,
-                updated_at TEXT NOT NULL
-            )
-        """)
-        columns = {
-            row["name"]
-            for row in connection.execute(
-                "PRAGMA table_info(submissions)"
-            ).fetchall()
-        }
-        for column, definition in {
-            "guild_id": "TEXT",
-            "approval_message_id": "TEXT",
-            "approval_channel_id": "TEXT",
-            "status": "TEXT DEFAULT 'posted'",
-            "approved_at": "TEXT",
-            "media_sizes": "TEXT",
-            "media_metadata_json": "TEXT",
-            "media_hashes": "TEXT",
-            "spam_score": "INTEGER DEFAULT 0",
-            "spam_reasons_json": "TEXT",
-        }.items():
-            if column not in columns:
-                connection.execute(
-                    f"ALTER TABLE submissions ADD COLUMN {column} {definition}"
-                )
-        guess_columns = {
-            row["name"]
-            for row in connection.execute(
-                "PRAGMA table_info(guess_games)"
-            ).fetchall()
-        }
-        for column, definition in {
-            "hint_text": "TEXT",
-            "hint_revealed_at": "TEXT",
-            "media_size": "INTEGER DEFAULT 0",
-            "media_metadata_json": "TEXT",
-            "answer_aliases_json": "TEXT",
-            "hints_json": "TEXT",
-            "hint_level": "INTEGER DEFAULT 0",
-            "next_hint_at": "TEXT",
-            "auto_hint_minutes": "INTEGER DEFAULT 0",
-            "hint_category": "TEXT",
-            "library_item_id": "INTEGER",
-        }.items():
-            if column not in guess_columns:
-                connection.execute(
-                    f"ALTER TABLE guess_games ADD COLUMN {column} {definition}"
-                )
-        library_columns = {
-            row["name"]
-            for row in connection.execute(
-                "PRAGMA table_info(guess_library_items)"
-            ).fetchall()
-        }
-        for column, definition in {
-            "guild_id": "TEXT",
-            "title": "TEXT",
-            "answer": "TEXT",
-            "answer_display": "TEXT",
-            "answer_aliases_json": "TEXT",
-            "prompt_text": "TEXT",
-            "category": "TEXT",
-            "hint_text": "TEXT",
-            "auto_hint_minutes": "INTEGER DEFAULT 0",
-            "media_path": "TEXT",
-            "media_name": "TEXT",
-            "media_type": "TEXT",
-            "media_size": "INTEGER DEFAULT 0",
-            "media_metadata_json": "TEXT",
-            "status": "TEXT DEFAULT 'active'",
-            "times_used": "INTEGER DEFAULT 0",
-            "last_used_at": "TEXT",
-            "tags_json": "TEXT",
-            "pack_name": "TEXT",
-            "enabled": "INTEGER DEFAULT 1",
-            "notes": "TEXT",
-            "created_by": "TEXT",
-            "created_at": "TEXT",
-            "updated_at": "TEXT",
-        }.items():
-            if column not in library_columns:
-                connection.execute(
-                    f"ALTER TABLE guess_library_items ADD COLUMN {column} {definition}"
-                )
-        dashboard_user_columns = {
-            row["name"]
-            for row in connection.execute(
-                "PRAGMA table_info(dashboard_admin_users)"
-            ).fetchall()
-        }
-        if "guild_ids_json" not in dashboard_user_columns:
-            connection.execute(
-                "ALTER TABLE dashboard_admin_users ADD COLUMN guild_ids_json TEXT"
-            )
-        for column, definition in {
-            "email": "TEXT",
-            "display_name": "TEXT",
-            "email_verified": "INTEGER DEFAULT 0",
-            "notify_email": "INTEGER NOT NULL DEFAULT 0",
-            "notify_discord": "INTEGER NOT NULL DEFAULT 1",
-            "discord_user_id": "TEXT",
-            "created_ip": "TEXT",
-            "approved_by": "TEXT",
-            "approved_at": "TEXT",
-            "notes": "TEXT",
-        }.items():
-            if column not in dashboard_user_columns:
-                connection.execute(
-                    f"ALTER TABLE dashboard_admin_users ADD COLUMN {column} {definition}"
-                )
-        connection.execute("""
-            UPDATE submissions
-            SET status = 'posted'
-            WHERE status IS NULL OR status = ''
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_monthly_submission_top_month
-            ON monthly_submission_top (month, category, rank)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_submissions_gallery
-            ON submissions (guild_id, status, category, created_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_submissions_search
-            ON submissions (guild_id, status, username, message_text, category)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_submissions_user_created
-            ON submissions (guild_id, user_id, created_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_submissions_status_created
-            ON submissions (status, created_at, id)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_submissions_user_status_created
-            ON submissions (user_id, status, created_at, id)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_submissions_created
-            ON submissions (created_at, id)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_background_jobs_status_created
-            ON background_jobs (status, created_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_background_jobs_guild_created
-            ON background_jobs (guild_id, created_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_media_fingerprints_guild_hash
-            ON media_fingerprints (guild_id, media_hash)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_privacy_actions_guild_user_created
-            ON privacy_actions (guild_id, user_id, created_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_pending_admin_actions_status_created
-            ON pending_admin_actions (status, created_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_pending_admin_actions_guild_status
-            ON pending_admin_actions (guild_id, status, created_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_media_quarantine_status_created
-            ON media_quarantine (status, created_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_media_quarantine_submission
-            ON media_quarantine (submission_id, status)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_monthly_digest_runs_guild_month
-            ON monthly_digest_runs (guild_id, month, created_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_scheduled_games_due
-            ON scheduled_games (status, starts_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_scheduled_games_guild_status
-            ON scheduled_games (guild_id, status, starts_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_user_streaks_best
-            ON user_streaks (guild_id, best_guess_streak)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_user_achievements_user
-            ON user_achievements (guild_id, user_id, awarded_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_user_achievements_key
-            ON user_achievements (guild_id, achievement_key, month)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_backup_archives_created
-            ON backup_archives (guild_id, created_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_backup_archives_status
-            ON backup_archives (status, created_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_guess_points_global_month
-            ON guess_points (month, user_id, points)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_guess_points_guild_user_month
-            ON guess_points (guild_id, user_id, month)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_guess_games_guild_status
-            ON guess_games (guild_id, status, started_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_guess_library_items_guild_status
-            ON guess_library_items (guild_id, status, id)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_guess_library_items_last_used
-            ON guess_library_items (guild_id, status, last_used_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_guess_answer_history_guild_answer
-            ON guess_answer_history (guild_id, answer, created_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_guess_answer_history_library
-            ON guess_answer_history (library_item_id, created_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_admin_audit_log_created
-            ON admin_audit_log (created_at, id)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_admin_audit_log_action
-            ON admin_audit_log (action, guild_id)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_dashboard_admin_users_role
-            ON dashboard_admin_users (role, disabled)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_dashboard_admin_users_email
-            ON dashboard_admin_users (email, disabled)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_dashboard_admin_users_discord_id
-            ON dashboard_admin_users (discord_user_id, disabled)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_dashboard_user_server_access_guild
-            ON dashboard_user_server_access (guild_id, role)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_dashboard_account_auth_codes_user
-            ON dashboard_account_auth_codes (username, expires_at, used_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_dashboard_account_auth_codes_guild
-            ON dashboard_account_auth_codes (guild_id, expires_at, used_at)
-        """)
-        connection.execute("""
-            INSERT OR IGNORE INTO dashboard_user_server_access (
-                username, guild_id, role, source, verified_at, updated_at
-            )
-            SELECT users.username, json_each.value, users.role,
-                   'legacy', users.updated_at, users.updated_at
-            FROM dashboard_admin_users AS users, json_each(COALESCE(NULLIF(users.guild_ids_json, ''), '[]'))
-            WHERE json_valid(COALESCE(NULLIF(users.guild_ids_json, ''), '[]'))
-        """)
-        connection.execute("""
-            CREATE UNIQUE INDEX IF NOT EXISTS idx_user_restrictions_guild_user
-            ON user_restrictions (guild_id, user_id)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_user_restrictions_active_scope
-            ON user_restrictions (active, guild_id, user_id)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_setup_test_runs_guild_created
-            ON setup_test_runs (guild_id, created_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_admin_notifications_guild_event
-            ON admin_notifications (guild_id, event_key, enabled)
-        """)
-        anime_profile_columns = {
-            row["name"]
-            for row in connection.execute(
-                "PRAGMA table_info(anime_profiles)"
-            ).fetchall()
-        }
-        for column, definition in {
-            "manga_favorites": "TEXT",
-            "manga_reading": "TEXT",
-            "mal_profile_url": "TEXT",
-            "anilist_profile_url": "TEXT",
-            "anime_preview_images": "TEXT",
-            "manga_preview_images": "TEXT",
-            "anime_completed": "TEXT",
-            "anime_planned": "TEXT",
-            "anime_on_hold": "TEXT",
-            "manga_completed": "TEXT",
-            "manga_planned": "TEXT",
-            "manga_on_hold": "TEXT",
-            "mal_profile_json": "TEXT",
-            "anilist_profile_json": "TEXT",
-        }.items():
-            if column not in anime_profile_columns:
-                connection.execute(
-                    f"ALTER TABLE anime_profiles ADD COLUMN {column} {definition}"
-                )
-
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_anime_profiles_updated
-            ON anime_profiles (guild_id, updated_at)
-        """)
-
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_polls_guild_status
-            ON polls (guild_id, status, created_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_poll_votes_poll
-            ON poll_votes (poll_id, option_index)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_game_seasons_guild_status
-            ON game_seasons (guild_id, status, starts_at, ends_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_backup_integrity_checked
-            ON backup_integrity (checked_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_restore_test_runs_created
-            ON restore_test_runs (created_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_submission_reports_status
-            ON submission_reports (status, created_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_submission_reports_submission
-            ON submission_reports (submission_id)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_submission_reports_guild_status_created
-            ON submission_reports (guild_id, status, created_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_admin_audit_log_guild_created
-            ON admin_audit_log (guild_id, created_at, id)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_moderation_history_guild_created
-            ON moderation_history (guild_id, created_at, id)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_media_quarantine_guild_status
-            ON media_quarantine (guild_id, status, created_at)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_submissions_guild_status_created_id
-            ON submissions (guild_id, status, created_at, id)
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_setup_test_runs_guild_created_id
-            ON setup_test_runs (guild_id, created_at, id)
-        """)
         apply_database_migrations(connection)
+        import_settings_file_once(connection, CONFIG_FILE)
 
 
 initialize_database()
@@ -12406,15 +11436,6 @@ def publish_community_rsvp_role_panels(post_row, role_id, actor_id):
     description = f"React with 🎟️ to get the {role['name']} role for {title}."
     with database() as connection:
         ensure_reaction_role_schema(connection)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS community_post_reaction_role_panels (
-                post_id INTEGER NOT NULL,
-                message_id TEXT PRIMARY KEY,
-                guild_id TEXT NOT NULL DEFAULT '',
-                channel_id TEXT NOT NULL DEFAULT '',
-                created_at TEXT NOT NULL DEFAULT ''
-            )
-        """)
 
     for route in routes:
         channel_id = str(route["channel_id"] or "")
@@ -15210,7 +14231,6 @@ def prune_user_server_access(connection, username, guild_ids):
     """, [username] + guild_ids)
 
 
-
 def set_user_server_role(connection, username, guild_id, role, source="manual"):
     username = normalize_account_username(username)
     guild_id = str(guild_id or "").strip()
@@ -15593,7 +14613,6 @@ def layout_items_for_editor(layout):
         item.update(properties.get(item_id) or {})
         rows.append(item)
     return rows
-
 
 
 def dashboard_safe_mode_enabled(config_data=None):
@@ -16237,7 +15256,10 @@ def restore_latest_config_backup():
     if backup_path is None:
         return None, False, "No config backup was found."
     backup_config_file("pre-restore")
-    shutil.copy2(backup_path, CONFIG_FILE)
+    with database() as connection:
+        replace_settings_from_file(connection, backup_path)
+        restored = read_settings(connection)
+    write_settings_copy(restored, CONFIG_FILE)
     clear_runtime_caches()
     return backup_path, True, f"Restored config backup {backup_path.name}."
 
@@ -16419,7 +15441,6 @@ def consume_oauth_state(state):
     if not row or float(row["expires_at"] or 0) < time.time():
         return None
     return safe_next_url(row["next_url"], url_for("account_home"))
-
 
 
 def app_login_serializer():
@@ -21684,8 +20705,6 @@ def admin_polls():
     )
 
 
-
-
 def go_live_checklist_rows():
     config_data = load_config()
     release = release_status()
@@ -21904,9 +20923,6 @@ def release_checklist_rows():
     add("Installed release", installed_version not in {"", "development", "unknown"}, f"Installed release: {installed_version}.", warning=installed_version == "development")
     add("Security warnings", not warnings, "No security warnings." if not warnings else "; ".join(warnings), warning=bool(warnings))
     return checklist
-
-
-
 
 
 def admin_command_actions():
@@ -22170,8 +21186,6 @@ def admin_moderator_workspace():
         selected = ""
     if selected == "all":
         selected = ""
-    ensure_community_posts_table()
-    ensure_community_quotes_table()
     with closing(connect_db()) as connection:
         summary = admin_dashboard_summary(connection, selected, visible, request.args.get("metric_range", "all"))
         quarantine_count = count_scoped_rows(connection, "media_quarantine", selected, visible, " AND status = ?", ["quarantined"])
@@ -22604,7 +21618,6 @@ def admin_activity_digest():
     <section class="panel"><h2>Recent Audit</h2><table><thead><tr><th>When</th><th>Action</th><th>Actor</th><th>Details</th></tr></thead><tbody>{% for row in recent %}<tr><td>{{ row.created_at }}</td><td><code>{{ row.action }}</code></td><td>{{ row.actor_username }}</td><td>{{ row.details }}</td></tr>{% else %}<tr><td colspan="4" class="muted">No recent audit rows.</td></tr>{% endfor %}</tbody></table></section>
     """
     return admin_tool_shell("Admin Activity Digest", "Recent submissions, reports, moderation, config changes, and jobs.", body, days=days, rows=rows, recent=recent)
-
 
 
 @app.route("/admin/oauth-diagnostics")
@@ -25840,8 +24853,6 @@ def health():
     })
 
 
-
-
 @app.route("/admin/ui-preview")
 def admin_ui_preview():
     login_response = require_admin_login("bot_owner")
@@ -26211,7 +25222,6 @@ def backup_download_rows(limit=20):
                 "modified": datetime.fromtimestamp(stat.st_mtime, timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
             })
     return rows
-
 
 
 COMMUNITY_TAGS = [
@@ -26712,116 +25722,6 @@ COMMUNITY_APPROVAL_BODY = """
 """
 
 
-def ensure_community_posts_table():
-    with database() as connection:
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS community_posts (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                post_type TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'pending',
-                title TEXT NOT NULL,
-                description TEXT NOT NULL DEFAULT '',
-                location TEXT NOT NULL DEFAULT '',
-                starts_at TEXT NOT NULL DEFAULT '',
-                ends_at TEXT NOT NULL DEFAULT '',
-                host_name TEXT NOT NULL DEFAULT '',
-                contact_url TEXT NOT NULL DEFAULT '',
-                guild_id TEXT NOT NULL DEFAULT '',
-                submitter_name TEXT NOT NULL DEFAULT '',
-                submitter_contact TEXT NOT NULL DEFAULT '',
-                submitter_user_id TEXT NOT NULL DEFAULT '',
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                reviewed_at TEXT NOT NULL DEFAULT '',
-                reviewed_by TEXT NOT NULL DEFAULT '',
-                review_notes TEXT NOT NULL DEFAULT '',
-                category TEXT NOT NULL DEFAULT '',
-                tags TEXT NOT NULL DEFAULT '',
-                is_featured INTEGER NOT NULL DEFAULT 0
-            )
-        """)
-        columns = {row["name"] for row in connection.execute("PRAGMA table_info(community_posts)").fetchall()}
-        if "category" not in columns:
-            connection.execute("ALTER TABLE community_posts ADD COLUMN category TEXT NOT NULL DEFAULT ''")
-        if "tags" not in columns:
-            connection.execute("ALTER TABLE community_posts ADD COLUMN tags TEXT NOT NULL DEFAULT ''")
-        if "is_featured" not in columns:
-            connection.execute("ALTER TABLE community_posts ADD COLUMN is_featured INTEGER NOT NULL DEFAULT 0")
-        if "submitter_user_id" not in columns:
-            connection.execute("ALTER TABLE community_posts ADD COLUMN submitter_user_id TEXT NOT NULL DEFAULT ''")
-        connection.execute("UPDATE community_posts SET category = 'Events' WHERE category = '' AND post_type = 'event'")
-        connection.execute("UPDATE community_posts SET category = 'Meetups' WHERE category = '' AND post_type = 'meetup'")
-        connection.execute("CREATE INDEX IF NOT EXISTS idx_community_posts_category_status ON community_posts(category, status, starts_at)")
-        connection.execute("CREATE INDEX IF NOT EXISTS idx_community_posts_tags_status ON community_posts(tags, status, starts_at)")
-        connection.execute("CREATE INDEX IF NOT EXISTS idx_community_posts_type_status ON community_posts(post_type, status, starts_at)")
-        connection.execute("CREATE INDEX IF NOT EXISTS idx_community_posts_guild_type_status ON community_posts(guild_id, post_type, status, starts_at)")
-        connection.execute("CREATE INDEX IF NOT EXISTS idx_community_posts_status_created ON community_posts(status, created_at)")
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS community_post_announcements (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                post_id INTEGER NOT NULL,
-                guild_id TEXT NOT NULL DEFAULT '',
-                channel_id TEXT NOT NULL DEFAULT '',
-                message_id TEXT NOT NULL UNIQUE,
-                poll_question TEXT NOT NULL DEFAULT '',
-                going_answer_id TEXT NOT NULL DEFAULT '',
-                not_going_answer_id TEXT NOT NULL DEFAULT '',
-                created_at TEXT NOT NULL
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS community_post_reaction_role_panels (
-                post_id INTEGER NOT NULL,
-                message_id TEXT PRIMARY KEY,
-                guild_id TEXT NOT NULL DEFAULT '',
-                channel_id TEXT NOT NULL DEFAULT '',
-                created_at TEXT NOT NULL DEFAULT ''
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS community_post_rsvps (
-                post_id INTEGER NOT NULL,
-                guild_id TEXT NOT NULL DEFAULT '',
-                user_id TEXT NOT NULL,
-                username TEXT NOT NULL DEFAULT '',
-                status TEXT NOT NULL DEFAULT 'going',
-                source_message_id TEXT NOT NULL DEFAULT '',
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                PRIMARY KEY (post_id, user_id)
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS community_post_announcement_preferences (
-                post_id INTEGER PRIMARY KEY,
-                repeat_times_json TEXT NOT NULL DEFAULT '[]',
-                created_at TEXT NOT NULL
-            )
-        """)
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS community_announcement_repeats (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                post_id INTEGER NOT NULL,
-                guild_id TEXT NOT NULL DEFAULT '',
-                channel_id TEXT NOT NULL DEFAULT '',
-                scheduled_at TEXT NOT NULL,
-                content TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'queued',
-                attempts INTEGER NOT NULL DEFAULT 0,
-                sent_message_id TEXT NOT NULL DEFAULT '',
-                last_error TEXT NOT NULL DEFAULT '',
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                UNIQUE(post_id, channel_id, scheduled_at)
-            )
-        """)
-        connection.execute("CREATE INDEX IF NOT EXISTS idx_community_announcement_repeats_due ON community_announcement_repeats(status, scheduled_at)")
-        connection.execute("CREATE INDEX IF NOT EXISTS idx_community_post_announcements_message ON community_post_announcements(message_id)")
-        connection.execute("CREATE INDEX IF NOT EXISTS idx_community_post_announcements_post ON community_post_announcements(post_id, guild_id)")
-        connection.execute("CREATE INDEX IF NOT EXISTS idx_community_post_rsvps_post_status ON community_post_rsvps(post_id, status, updated_at)")
-        seed_san_diego_anime_club_event(connection)
-
-
 def community_clean_text(value, limit=3000):
     return (value or "").replace("\x00", "").strip()[:limit]
 
@@ -27005,7 +25905,6 @@ def community_safety_findings(entity_type, entity_ids):
 
 
 def community_post_rows(post_type=None, status="approved", limit=100, tag="", when="all", guild_id="", allowed_guild_ids=None):
-    ensure_community_posts_table()
     clauses = []
     params = []
     if post_type and post_type != "all":
@@ -27173,7 +26072,6 @@ def save_community_post(post_type):
 
 def community_page(post_type):
     labels = COMMUNITY_POST_LABELS[post_type]
-    ensure_community_posts_table()
     notice = request.args.get("notice", "")
     error = request.args.get("error") == "1"
     selected_tag = community_clean_text(request.args.get("tag"), 60)
@@ -27437,37 +26335,10 @@ QUOTE_APPROVAL_BODY = """
 """
 
 
-def ensure_community_quotes_table():
-    with database() as connection:
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS community_quotes (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                guild_id TEXT NOT NULL,
-                quote_text TEXT NOT NULL,
-                speaker TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'pending',
-                submitter_user_id TEXT NOT NULL DEFAULT '',
-                submitter_name TEXT NOT NULL DEFAULT '',
-                submitter_email TEXT NOT NULL DEFAULT '',
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                reviewed_at TEXT NOT NULL DEFAULT '',
-                reviewed_by TEXT NOT NULL DEFAULT '',
-                review_notes TEXT NOT NULL DEFAULT '',
-                last_posted_at TEXT NOT NULL DEFAULT ''
-            )
-        """)
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_community_quotes_guild_status
-            ON community_quotes (guild_id, status, last_posted_at, id)
-        """)
-
-
 def community_quote_rows(
     guild_id="", status="approved", limit=100, allowed_guild_ids=None,
     submitter_user_id="",
 ):
-    ensure_community_quotes_table()
     clauses = []
     params = []
     guild_id = community_clean_text(guild_id, 32)
@@ -27600,7 +26471,6 @@ def save_community_quote():
 
 @app.route("/quotes", methods=["GET", "POST"])
 def community_quotes():
-    ensure_community_quotes_table()
     notice = request.args.get("notice", "")
     error = request.args.get("error") == "1"
     config_data = load_config()
@@ -27727,7 +26597,6 @@ def admin_quote_submissions():
     login_response = require_admin_login("moderator")
     if login_response:
         return login_response
-    ensure_community_quotes_table()
     selected_status = community_clean_text(request.args.get("status"), 20).casefold() or "pending"
     if selected_status not in {"pending", "quarantined", "approved", "rejected", "withdrawn", "all"}:
         selected_status = "pending"
@@ -27867,7 +26736,6 @@ def community_meetups():
 def community_calendar_ics(post_type, post_id):
     if post_type not in {"event", "meetup"}:
         abort(404)
-    ensure_community_posts_table()
     with closing(connect_db()) as connection:
         row = connection.execute(
             "SELECT * FROM community_posts WHERE id = ? AND post_type = ? AND status = 'approved'",
@@ -27925,7 +26793,6 @@ def admin_community_submissions():
         login_response = require_admin_login("moderator")
         if login_response:
             return login_response
-    ensure_community_posts_table()
     selected_status = request.args.get("status", "pending").strip().lower() or "pending"
     selected_type = request.args.get("post_type", "all").strip().lower() or "all"
     if selected_status not in {"pending", "quarantined", "approved", "rejected", "withdrawn", "all"}:
@@ -28745,8 +27612,6 @@ def download_backup(name):
     )
 
 
-
-
 APP_LOGIN_COMPLETE_HTML = """
 <!doctype html>
 <html lang="en">
@@ -29195,11 +28060,5 @@ app.register_blueprint(create_site_editor_blueprint({
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000)
-
-
-
-
-
-
 
 
