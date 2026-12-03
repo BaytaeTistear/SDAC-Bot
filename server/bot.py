@@ -340,6 +340,19 @@ ANIME_ACTIVITY_CATALOG = [
 ]
 
 
+BOT_INVITE_PERMISSIONS = "277025778880"
+# Invite links used this number before 4.5.6; .env files copied from the old
+# example still hold it, so it is treated as "not set".
+OLD_BOT_INVITE_PERMISSIONS = {"274878221376"}
+
+
+def bot_invite_permissions():
+    value = os.getenv("SDAC_BOT_PERMISSIONS", "").strip()
+    if not value or value in OLD_BOT_INVITE_PERMISSIONS:
+        return BOT_INVITE_PERMISSIONS
+    return value
+
+
 def anime_activity_catalog_lines(include_note=True):
     lines = []
     if include_note:
@@ -7665,7 +7678,7 @@ def bot_invite_url():
     )
     if not client_id:
         return ""
-    permissions = os.getenv("SDAC_BOT_PERMISSIONS", "274878221376")
+    permissions = bot_invite_permissions()
     return (
         "https://discord.com/api/oauth2/authorize"
         f"?client_id={client_id}"
@@ -11619,7 +11632,7 @@ async def repairpermissions(interaction):
     if not channel_ids and isinstance(interaction.channel, discord.TextChannel):
         channel_ids.append(interaction.channel.id)
 
-    required_permission_integer = os.getenv("SDAC_BOT_PERMISSIONS", "274878221376")
+    required_permission_integer = bot_invite_permissions()
     lines = [
         "**Sana-Chan Permission Repair Preview**",
         "This command does not change permissions by itself. It previews what SDAC needs.",

@@ -1,6 +1,6 @@
 # Sana-Chan Bot
 
-Current official backend: **4.5.0**. Current experimental backend: **4.5.5**: Theme page colours replace the website's own colours when set.
+Current official backend: **4.5.0**. Current experimental backend: **4.5.6**: the bot invite link asks for every permission Sana uses.
 
 ## One-Line Linux Install
 

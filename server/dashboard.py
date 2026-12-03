@@ -192,6 +192,19 @@ APP_LOGIN_DEEP_LINK_SCHEME = (
 BASE_DIR = Path(__file__).resolve().parent
 
 
+BOT_INVITE_PERMISSIONS = "277025778880"
+# Invite links used this number before 4.5.6; .env files copied from the old
+# example still hold it, so it is treated as "not set".
+OLD_BOT_INVITE_PERMISSIONS = {"274878221376"}
+
+
+def bot_invite_permissions():
+    value = os.getenv("SDAC_BOT_PERMISSIONS", "").strip()
+    if not value or value in OLD_BOT_INVITE_PERMISSIONS:
+        return BOT_INVITE_PERMISSIONS
+    return value
+
+
 def load_dashboard_secret_key(base_dir=BASE_DIR):
     configured_secret = os.getenv("SDAC_SECRET_KEY", "").strip()
     if configured_secret:
@@ -7712,7 +7725,7 @@ BOT_INVITE_HTML = """
             <ul>
                 <li>Client ID: <code>{{ app_info.client_id or "Not configured" }}</code></li>
                 <li>Scopes: <code>{{ "bot applications.commands" }}</code></li>
-                <li>Permissions: <code>{{ app_info.permissions or "274878221376" }}</code></li>
+                <li>Permissions: <code>{{ app_info.permissions }}</code></li>
             </ul>
         </div>
         <div class="panel">
@@ -9880,7 +9893,7 @@ def public_app_metadata():
         "terms_url": os.getenv("SDAC_TERMS_URL", "").strip() or (f"{public_url}/terms" if public_url else ""),
         "github_url": os.getenv("SDAC_GITHUB_URL", "https://github.com/BaytaeTistear/SDAC-Bot").strip(),
         "wiki_url": os.getenv("SDAC_WIKI_URL", "https://github.com/BaytaeTistear/SDAC-Bot/wiki").strip(),
-        "permissions": os.getenv("SDAC_BOT_PERMISSIONS", "274878221376").strip(),
+        "permissions": bot_invite_permissions(),
     }
 
 
@@ -9992,7 +10005,7 @@ def bot_invite_url(public_url=None):
     client_id = bot_client_id()
     if not client_id:
         return ""
-    permissions = os.getenv("SDAC_BOT_PERMISSIONS", "274878221376").strip() or "274878221376"
+    permissions = bot_invite_permissions()
     scopes = os.getenv("SDAC_BOT_SCOPES", "bot applications.commands").strip() or "bot applications.commands"
     params = {
         "client_id": client_id,
@@ -23638,7 +23651,7 @@ def bot_invite():
         {
             "label": "Required permissions",
             "state": "Ready" if app_info.get("permissions") else "Default",
-            "detail": f"Permissions integer: {app_info.get('permissions') or '274878221376'}.",
+            "detail": f"Permissions integer: {app_info.get('permissions') or BOT_INVITE_PERMISSIONS}.",
         },
         {
             "label": "Setup status",

@@ -1,3 +1,11 @@
+# Sana-Chan Version 4.5.6 Experimental
+
+Version 4.5.6 fixes the permissions Sana asks for when it is invited to a server.
+
+- **The "Invite Sana" link now asks for every permission Sana uses** (permissions number `277025778880`). The old link (`274878221376`) left out Manage Messages, Read Message History, View Audit Log and Use Slash Commands, so on servers invited with it Sana could not delete reposts, and the Event Log could not show who kicked, banned or timed out someone. `DISCORD_PERMISSIONS.md` now lists the same permissions as the link.
+- **Servers Sana is already in keep their old permissions.** Discord only applies permissions when the bot is invited. To fix an existing server, either open the new invite link again (re-inviting keeps all of Sana's settings and data) or give Sana's role Manage Messages, Read Message History and View Audit Log under Server Settings > Roles.
+- If your `.env` still has `SDAC_BOT_PERMISSIONS=274878221376` (copied from the old example file), Sana now uses the new number instead. Any other value you set is still used as it is.
+
 # Sana-Chan Version 4.5.5 Experimental
 
 Version 4.5.5 brings back the Theme page colours.

@@ -15,6 +15,9 @@ Recommended bot permissions for the current SDAC features:
 - Manage Messages
 - View Audit Log
 - Use Slash Commands / Application Commands
+- Add Reactions
+- Use External Emojis
+- Send Messages in Threads
 
 View Audit Log lets the server event log show who kicked, banned, unbanned or
 timed out a member, changed nicknames or roles, edited channels and roles, and
@@ -34,12 +37,14 @@ this when no eligible roles are available.
 Current permissions integer:
 
 ```text
-2147609728
+277025778880
 ```
 
-(The previous integer, `2147593216`, did not include View Audit Log or Embed
-Links. Servers that invited Sana with it can add those two permissions to Sana's
-role in Server Settings > Roles instead of re-inviting.)
+This is the number Sana's own invite links use (set `SDAC_BOT_PERMISSIONS` to
+change it). Before 4.5.6 the invite links used `274878221376`, which left out
+Manage Messages, Read Message History, View Audit Log and Use Slash Commands.
+Servers that invited Sana with it can add those permissions to Sana's role in
+Server Settings > Roles instead of re-inviting.
 
 The bot does not need Administrator for normal use. Server admins should only
 grant access to the channels where SDAC submissions, approvals, weekly posts,
