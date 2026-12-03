@@ -28818,29 +28818,32 @@ def pwa_icon():
 @app.route("/sw.js")
 def pwa_service_worker():
     script = """
-const SDAC_CACHE = 'sana-app-v435';
-const SDAC_CORE = ['/', '/app', '/manifest.webmanifest', '/app-icon.svg'];
-self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(SDAC_CACHE).then((cache) => cache.addAll(SDAC_CORE)).catch(() => undefined));
+// Sana never stores pages here: an old saved page could show the wrong account
+// (a guest home page in place of an admin page). When a page cannot load, Sana
+// tries once more and then shows a short "could not reach Sana" page.
+const SDAC_CACHE = 'sana-app-v4100';
+const SDAC_OFFLINE_HTML = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+  + '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Sana could not be reached</title>'
+  + '<style>body{font-family:system-ui,sans-serif;background:#f8f9fa;color:#212529;display:grid;place-items:center;min-height:100vh;margin:0}'
+  + 'main{background:#fff;border:1px solid #dee2e6;border-radius:8px;padding:28px;max-width:420px;text-align:center}'
+  + 'button{background:#0d6efd;color:#fff;border:0;border-radius:6px;padding:10px 18px;font-size:16px;cursor:pointer}'
+  + '@media (prefers-color-scheme: dark){body{background:#212529;color:#dee2e6}main{background:#2b3035;border-color:#495057}}</style></head>'
+  + '<body><main><h1>Sana could not be reached</h1><p>This page did not load. Check your connection, then try again.</p>'
+  + '<button onclick="location.reload()">Try again</button></main></body></html>';
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 self.addEventListener('activate', (event) => {
-  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== SDAC_CACHE).map((key) => caches.delete(key)))));
+  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key)))));
   self.clients.claim();
 });
 self.addEventListener('fetch', (event) => {
   const request = event.request;
-  if (request.method !== 'GET') return;
-  const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/media/') || url.pathname.startsWith('/admin/backup/')) return;
-  event.respondWith(fetch(request).then((response) => {
-    const copy = response.clone();
-    if (response.ok && (request.mode === 'navigate' || url.pathname === '/manifest.webmanifest' || url.pathname === '/app-icon.svg')) {
-      caches.open(SDAC_CACHE).then((cache) => cache.put(request, copy)).catch(() => undefined);
-    }
-    return response;
-  }).catch(() => caches.match(request).then((cached) => cached || caches.match('/'))));
+  if (request.mode !== 'navigate' || request.method !== 'GET') return;
+  event.respondWith(fetch(request).catch(() => fetch(request)).catch(() => new Response(SDAC_OFFLINE_HTML, {
+    status: 503,
+    headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'},
+  })));
 });
 """.strip() + "\n"
     return Response(

@@ -1,6 +1,6 @@
 # Sana-Chan Bot
 
-Current experimental backend: **4.4.99**. Shorter website menu, and optional packages are only installed when needed.
+Current experimental backend: **4.4.100**. Pages no longer turn into the guest home page when a load fails.
 
 ## One-Line Linux Install
 

@@ -1,3 +1,10 @@
+# Sana-Chan Version 4.4.100 Experimental
+
+Version 4.4.100 fixes pages that sometimes turned into the guest home page.
+
+- if a page failed to load (for example after pressing Filter on the Event Log), the installed-app helper showed an old saved copy of the public home page, so it looked like you had been signed out as a guest. It now tries the page again, and if it still fails it shows a "Sana could not be reached" page with a Try again button
+- the helper no longer saves copies of pages at all, and old saved copies are deleted the next time the site is opened, so no stale or admin pages are kept on the device
+
 # Sana-Chan Version 4.4.99 Experimental
 
 Version 4.4.99 shortens the website menu and makes Sana smaller to install.

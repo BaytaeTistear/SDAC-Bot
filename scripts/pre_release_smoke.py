@@ -95,6 +95,11 @@ class PreReleaseSmokeTests(unittest.TestCase):
         self.assertEqual(compressed_response.headers.get("Content-Encoding"), "gzip")
         self.assertIn("Accept-Encoding", compressed_response.headers.get("Vary", ""))
         self.assertIn("/sw.js", client.get("/account/login").get_data(as_text=True))
+        worker_script = client.get("/sw.js").get_data(as_text=True)
+        # A failed page load must never show an old saved page (it showed the guest home page).
+        self.assertNotIn("caches.match", worker_script)
+        self.assertNotIn("cache.put", worker_script)
+        self.assertIn("Sana could not be reached", worker_script)
         with client.session_transaction() as session:
             session["sdac_account_username"] = "baytae"
             session["sdac_account_role"] = "bot_owner"
