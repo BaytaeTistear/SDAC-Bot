@@ -426,7 +426,7 @@ try:
         SELECT COUNT(*)
         FROM dashboard_admin_users
         WHERE disabled = 0
-          AND role IN ('owner', 'admin')
+          AND role IN ('owner', 'admin', 'bot_owner')
     """).fetchone()
     print(row[0] if row else 0)
 finally:
@@ -434,10 +434,9 @@ finally:
 PY
 )"
     if [[ "${DASHBOARD_ACCOUNT_COUNT:-0}" == "0" ]]; then
-        if [[ -z "${ADMIN_USERNAME_INPUT:-}" ]]; then
-            read -r -p "Initial dashboard owner username [baytae]: " ADMIN_USERNAME_INPUT
-            ADMIN_USERNAME_INPUT="${ADMIN_USERNAME_INPUT:-baytae}"
-        fi
+        while [[ -z "${ADMIN_USERNAME_INPUT:-}" ]]; do
+            read -r -p "Site owner username (this account gets Full Site Access): " ADMIN_USERNAME_INPUT
+        done
         if [[ -z "${ADMIN_PASSWORD_INPUT:-}" ]]; then
             read -r -s -p "Initial dashboard owner password: " ADMIN_PASSWORD_INPUT
             echo
@@ -445,7 +444,7 @@ PY
         "$APP_DIR/venv/bin/python" "$APP_DIR/scripts/reset_admin_login.py" \
             --username "$ADMIN_USERNAME_INPUT" \
             --password "$ADMIN_PASSWORD_INPUT" \
-            --role owner
+            --primary-owner
     fi
 fi
 

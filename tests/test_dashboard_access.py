@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from tests.site_owner import ensure_site_owner
+
 
 class DashboardAccessTests(unittest.TestCase):
     @classmethod
@@ -62,6 +64,7 @@ class DashboardAccessTests(unittest.TestCase):
                 source="oauth",
                 preserve_existing_roles=False,
             )
+        ensure_site_owner(self.dashboard)
 
     def test_fallback_secret_key_is_reused_from_local_file(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -382,7 +385,8 @@ class DashboardAccessTests(unittest.TestCase):
         moderator = next(section for section in sections if section["label"] == "Moderator")
         self.assertIn("Review Queue", [link["label"] for link in moderator["links"]])
 
-    def test_baytae_override_gets_all_servers(self):
+    def test_site_owner_gets_all_servers(self):
+        ensure_site_owner(self.dashboard)
         with self.dashboard.app.test_request_context("/"):
             self.dashboard.session["sdac_account_username"] = "baytae"
             self.dashboard.session["sdac_account_role"] = "owner"

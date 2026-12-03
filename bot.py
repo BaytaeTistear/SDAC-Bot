@@ -12,7 +12,7 @@ import time
 import traceback
 import zipfile
 import xml.etree.ElementTree as ET
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
@@ -94,7 +94,6 @@ BOT_INSTANCE_ID = (
 )
 BACKUP_KEEP_COUNT = 30
 SCHEMA_VERSION = DATABASE_SCHEMA_VERSION
-OWNER_OVERRIDE_USERNAME = "baytae"
 ENABLE_ANIME_COMMANDS = os.getenv("SANA_ENABLE_ANIME_COMMANDS", os.getenv("SDAC_ENABLE_ANIME_COMMANDS", "1")).strip().casefold() not in {"0", "false", "no", "off"}
 SIMPLIFIED_SLASH_COMMANDS = os.getenv("SANA_SIMPLIFIED_COMMANDS", os.getenv("SDAC_SIMPLIFIED_COMMANDS", "1")).strip().casefold() not in {"0", "false", "no", "off"}
 CORE_SLASH_COMMANDS = {"sana", "submit", "mysubmissions", "guess", "hint", "createevent", "createmeetup", "eventlog"}
@@ -5730,23 +5729,15 @@ def initialize_database():
             CREATE INDEX IF NOT EXISTS idx_dashboard_account_auth_codes_guild
             ON dashboard_account_auth_codes (guild_id, expires_at, used_at)
         """)
-        now = datetime.now(timezone.utc).isoformat()
-        connection.execute("""
-            INSERT OR IGNORE INTO dashboard_bot_owners (
-                username, source, created_at, updated_at
-            )
-            VALUES (?, 'bootstrap', ?, ?)
-        """, (OWNER_OVERRIDE_USERNAME, now, now))
         connection.execute("""
             INSERT OR IGNORE INTO dashboard_user_server_access (
                 username, guild_id, role, source, verified_at, updated_at
             )
-            SELECT users.username, json_each.value,
-                   CASE WHEN users.username = ? THEN 'bot_owner' ELSE users.role END,
+            SELECT users.username, json_each.value, users.role,
                    'legacy', users.updated_at, users.updated_at
             FROM dashboard_admin_users AS users, json_each(COALESCE(NULLIF(users.guild_ids_json, ''), '[]'))
             WHERE json_valid(COALESCE(NULLIF(users.guild_ids_json, ''), '[]'))
-        """, (OWNER_OVERRIDE_USERNAME,))
+        """)
         connection.execute("""
             CREATE UNIQUE INDEX IF NOT EXISTS idx_user_restrictions_guild_user
             ON user_restrictions (guild_id, user_id)
@@ -8602,9 +8593,51 @@ def admin_only(interaction):
     return any(str(role.id) in allowed_role_ids for role in interaction.user.roles)
 
 
+def application_owner_ids(client):
+    application = getattr(client, "application", None)
+    if application is None:
+        return set()
+    owner_ids = set()
+    owner = getattr(application, "owner", None)
+    if owner is not None and getattr(owner, "id", None):
+        owner_ids.add(str(owner.id))
+    team = getattr(application, "team", None)
+    for member in getattr(team, "members", None) or []:
+        if getattr(member, "id", None):
+            owner_ids.add(str(member.id))
+    return owner_ids
+
+
+def discord_user_is_site_owner(discord_user_id):
+    discord_user_id = str(discord_user_id or "").strip()
+    if not discord_user_id:
+        return False
+    try:
+        with closing(connect_db()) as connection:
+            row = connection.execute("""
+                SELECT 1
+                FROM dashboard_admin_users AS users
+                LEFT JOIN dashboard_bot_owners AS owners
+                  ON lower(owners.username) = lower(users.username)
+                WHERE users.discord_user_id = ?
+                  AND COALESCE(users.disabled, 0) = 0
+                  AND (owners.username IS NOT NULL OR users.role = 'bot_owner')
+                LIMIT 1
+            """, (discord_user_id,)).fetchone()
+            return row is not None
+    except sqlite3.Error:
+        return False
+
+
 def bot_owner_only(interaction):
-    username = getattr(interaction.user, "name", "") or ""
-    return username.casefold() == OWNER_OVERRIDE_USERNAME.casefold()
+    """Bot-owner commands are for the bot application's owner (or team) and for
+    Full Site Access accounts linked to the Discord user, never a fixed username."""
+    user_id = str(getattr(interaction.user, "id", "") or "")
+    if not user_id:
+        return False
+    if user_id in application_owner_ids(interaction.client):
+        return True
+    return discord_user_is_site_owner(user_id)
 
 
 async def require_admin(interaction):

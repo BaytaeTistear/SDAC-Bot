@@ -107,7 +107,7 @@ from dashboard_account_templates import (
     LOGIN_HTML,
 )
 from dashboard_admin_roles import (
-    OWNER_OVERRIDE_USERNAME,
+    PRIMARY_OWNER_SOURCE,
     ROLE_LABELS,
     ROLE_LEVELS,
     normalize_role,
@@ -3196,7 +3196,7 @@ USERS_HTML = """
                                 <input type="hidden" name="username" value="{{ user.username }}">
                                 <button class="danger" type="submit">Ban</button>
                             </form>
-                        {% elif current_admin_is_baytae_owner() and user.role == 'owner' and user.username != owner_override_username %}
+                        {% elif current_admin_is_primary_owner() and user.role == 'owner' and user.username != primary_owner_username %}
                             <form method="post" class="stack">
                                 <input type="hidden" name="key" value="{{ admin_key }}">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -11350,23 +11350,15 @@ def initialize_database():
             CREATE INDEX IF NOT EXISTS idx_dashboard_account_auth_codes_guild
             ON dashboard_account_auth_codes (guild_id, expires_at, used_at)
         """)
-        now = utc_now_iso()
-        connection.execute("""
-            INSERT OR IGNORE INTO dashboard_bot_owners (
-                username, source, created_at, updated_at
-            )
-            VALUES (?, 'bootstrap', ?, ?)
-        """, (OWNER_OVERRIDE_USERNAME, now, now))
         connection.execute("""
             INSERT OR IGNORE INTO dashboard_user_server_access (
                 username, guild_id, role, source, verified_at, updated_at
             )
-            SELECT users.username, json_each.value,
-                   CASE WHEN users.username = ? THEN 'bot_owner' ELSE users.role END,
+            SELECT users.username, json_each.value, users.role,
                    'legacy', users.updated_at, users.updated_at
             FROM dashboard_admin_users AS users, json_each(COALESCE(NULLIF(users.guild_ids_json, ''), '[]'))
             WHERE json_valid(COALESCE(NULLIF(users.guild_ids_json, ''), '[]'))
-        """, (OWNER_OVERRIDE_USERNAME,))
+        """)
         connection.execute("""
             CREATE UNIQUE INDEX IF NOT EXISTS idx_user_restrictions_guild_user
             ON user_restrictions (guild_id, user_id)
@@ -14635,31 +14627,46 @@ def unique_account_username(connection, preferred):
     return candidate
 
 
+def primary_owner_username():
+    try:
+        with closing(connect_db()) as connection:
+            row = connection.execute("""
+                SELECT owners.username
+                FROM dashboard_bot_owners AS owners
+                JOIN dashboard_admin_users AS users
+                  ON lower(users.username) = lower(owners.username)
+                WHERE owners.source = ?
+                  AND COALESCE(users.disabled, 0) = 0
+                ORDER BY owners.username
+                LIMIT 1
+            """, (PRIMARY_OWNER_SOURCE,)).fetchone()
+    except sqlite3.Error:
+        return ""
+    return str(row["username"]).casefold() if row else ""
+
+
+def is_primary_owner_username(username):
+    username = str(username or "").strip().casefold()
+    return bool(username) and username == primary_owner_username()
+
+
 def is_bot_owner_username(username):
     username = str(username or "").strip().casefold()
     if not username:
         return False
-    if username == OWNER_OVERRIDE_USERNAME:
-        return True
     try:
         with closing(connect_db()) as connection:
             row = connection.execute("""
                 SELECT 1
-                FROM dashboard_bot_owners
-                WHERE lower(username) = ?
+                FROM dashboard_admin_users AS users
+                LEFT JOIN dashboard_bot_owners AS owners
+                  ON lower(owners.username) = lower(users.username)
+                WHERE lower(users.username) = ?
+                  AND COALESCE(users.disabled, 0) = 0
+                  AND (owners.username IS NOT NULL OR users.role = 'bot_owner')
                 LIMIT 1
             """, (username,)).fetchone()
-            if row:
-                return True
-            user = connection.execute("""
-                SELECT 1
-                FROM dashboard_admin_users
-                WHERE lower(username) = ?
-                  AND role = 'bot_owner'
-                  AND COALESCE(disabled, 0) = 0
-                LIMIT 1
-            """, (username,)).fetchone()
-            return user is not None
+            return row is not None
     except sqlite3.Error:
         return False
 
@@ -14799,8 +14806,8 @@ def can_assign_dashboard_role(role):
     return has_admin_role("admin")
 
 
-def current_admin_is_baytae_owner():
-    if current_admin_username().casefold() != OWNER_OVERRIDE_USERNAME:
+def current_admin_is_primary_owner():
+    if not is_primary_owner_username(current_admin_username()):
         return False
     if current_admin_role() not in {"owner", "bot_owner"}:
         return False
@@ -14884,8 +14891,8 @@ def can_ban_dashboard_user(target_role="user", target_username="", owner_code=""
         return True
     if (
         target_role in {"owner", "bot_owner"}
-        and current_admin_is_baytae_owner()
-        and target_username != OWNER_OVERRIDE_USERNAME
+        and current_admin_is_primary_owner()
+        and not is_primary_owner_username(target_username)
         and valid_owner_ban_code(target_username, owner_code)
     ):
         return True
@@ -14981,7 +14988,8 @@ def dashboard_user(username):
         return connection.execute("""
             SELECT username, email, display_name, discord_user_id,
                    password_hash, role, disabled, guild_ids_json, last_login_at,
-                   email_verified, notify_email, notify_discord
+                   email_verified, notify_email, notify_discord,
+                   COALESCE(password_changed_at, '') AS password_changed_at
             FROM dashboard_admin_users
             WHERE username = ?
             LIMIT 1
@@ -15039,8 +15047,8 @@ def merge_dashboard_users(connection, source_username, target_username, actor_us
     ).fetchone()
     if not source or not target:
         raise ValueError("Both dashboard users must exist before they can be merged.")
-    if source_username == OWNER_OVERRIDE_USERNAME:
-        raise ValueError("The protected owner account cannot be merged into another account.")
+    if is_primary_owner_username(source_username):
+        raise ValueError("The primary owner account cannot be merged into another account.")
     if not can_manage_dashboard_user(source["role"], source_username):
         abort(403)
     if not can_manage_dashboard_user(target["role"], target_username) and target_username != current_admin_username().casefold():
@@ -15111,11 +15119,11 @@ def merge_dashboard_users(connection, source_username, target_username, actor_us
             """
             INSERT INTO dashboard_bot_owners (username, source, created_at, updated_at)
             VALUES (?, 'merged', ?, ?)
-            ON CONFLICT(username) DO UPDATE SET source = 'merged', updated_at = excluded.updated_at
+            ON CONFLICT(username) DO UPDATE SET updated_at = excluded.updated_at
             """,
             (target_username, now, now),
         )
-    if source_username != OWNER_OVERRIDE_USERNAME:
+    if not is_primary_owner_username(source_username):
         connection.execute("DELETE FROM dashboard_bot_owners WHERE lower(username) = ?", (source_username,))
     source_notes = "\n".join(filter(None, [source["notes"] or "", f"Merged into {target_username} by {actor_username or 'dashboard'}. "]))[:1000]
     connection.execute(
@@ -16074,6 +16082,60 @@ def require_admin_login(required_role="moderator"):
     return redirect(url_for("account_login", next=request.full_path))
 
 
+# Signed-in sessions are checked against the database on every page load, so a
+# disabled, banned or deleted account (or one whose password was changed since
+# that sign-in) is signed out on its next click instead of staying signed in.
+SIGNED_IN_SESSION_KEYS = (
+    "sdac_account_username",
+    "sdac_account_role",
+    "sdac_account_guild_ids",
+    "sdac_admin",
+    "sdac_admin_username",
+    "sdac_admin_role",
+    "sdac_admin_auth",
+    "sdac_admin_guild_ids",
+    "sdac_discord_user_id",
+    "sdac_oauth_available_guild_ids",
+    "sdac_signed_in_at",
+)
+SESSION_CHECK_SKIPPED_PREFIXES = ("/media/", "/thumbnail/", "/static/")
+SESSION_CHECK_SKIPPED_PATHS = {"/sw.js", "/manifest.webmanifest", "/app-icon.svg", "/favicon.ico"}
+
+
+def clear_signed_in_session():
+    for key in SIGNED_IN_SESSION_KEYS:
+        session.pop(key, None)
+
+
+def signed_in_session_is_stale(user):
+    if user is None or int(user["disabled"] or 0):
+        return True
+    changed_at = str(user["password_changed_at"] or "")
+    signed_in_at = str(session.get("sdac_signed_in_at") or "")
+    return bool(changed_at and signed_in_at and changed_at > signed_in_at)
+
+
+@app.before_request
+def end_stale_signed_in_session():
+    if request.path in SESSION_CHECK_SKIPPED_PATHS or request.path.startswith(SESSION_CHECK_SKIPPED_PREFIXES):
+        return None
+    username = session.get("sdac_account_username") or (
+        session.get("sdac_admin_username") if session.get("sdac_admin") else ""
+    )
+    if not username:
+        return None
+    try:
+        user = dashboard_user(username)
+    except sqlite3.Error:
+        return None
+    if signed_in_session_is_stale(user):
+        clear_signed_in_session()
+        return None
+    if not session.get("sdac_signed_in_at"):
+        session["sdac_signed_in_at"] = utc_now_iso()
+    return None
+
+
 def positive_page(raw_value):
     try:
         return max(1, int(raw_value))
@@ -16750,9 +16812,9 @@ def admin_login():
                         )
                         connection.execute("""
                             UPDATE dashboard_admin_users
-                            SET last_login_at = ?, role = CASE WHEN username = ? THEN 'bot_owner' ELSE role END
+                            SET last_login_at = ?
                             WHERE username = ?
-                        """, (utc_now_iso(), OWNER_OVERRIDE_USERNAME, user["username"]))
+                        """, (utc_now_iso(), user["username"]))
                 with database() as connection:
                     add_admin_audit_log(
                         connection,
@@ -16933,9 +16995,9 @@ def account_login():
                     )
                     connection.execute("""
                         UPDATE dashboard_admin_users
-                        SET last_login_at = ?, role = CASE WHEN username = ? THEN 'bot_owner' ELSE role END
+                        SET last_login_at = ?
                         WHERE username = ?
-                    """, (utc_now_iso(), OWNER_OVERRIDE_USERNAME, account["username"]))
+                    """, (utc_now_iso(), account["username"]))
                     add_admin_audit_log(
                         connection,
                         None,
@@ -19001,7 +19063,7 @@ def admin_users():
                     """, (username,)).fetchone()
                     if not user or normalize_role(user["role"]) != "owner":
                         raise ValueError("Owner account was not found.")
-                    if not current_admin_is_baytae_owner() or username == OWNER_OVERRIDE_USERNAME:
+                    if not current_admin_is_primary_owner() or is_primary_owner_username(username):
                         abort(403)
                     code = issue_owner_ban_code(username)
                     notice = f"Owner-ban code for {username}: {code}. It expires in 10 minutes."
@@ -19060,10 +19122,9 @@ def admin_users():
                             )
                             VALUES (?, 'manual', ?, ?)
                             ON CONFLICT(username) DO UPDATE SET
-                                source = excluded.source,
                                 updated_at = excluded.updated_at
                         """, (username, now, now))
-                    elif username != OWNER_OVERRIDE_USERNAME:
+                    elif not is_primary_owner_username(username):
                         connection.execute("""
                             DELETE FROM dashboard_bot_owners
                             WHERE lower(username) = ?
@@ -19301,7 +19362,7 @@ def admin_users():
         USERS_HTML,
         admin_key=ADMIN_KEY,
         csrf_token=get_csrf_token(),
-        current_admin_is_baytae_owner=current_admin_is_baytae_owner,
+        current_admin_is_primary_owner=current_admin_is_primary_owner,
         can_ban_dashboard_user=can_ban_dashboard_user,
         can_promote_dashboard_user=can_promote_dashboard_user,
         access_by_user=access_by_user,
@@ -19317,7 +19378,7 @@ def admin_users():
         lockout_scope_labels=LOCKOUT_SCOPE_LABELS,
         matrix_role_labels=matrix_role_labels,
         notice=notice,
-        owner_override_username=OWNER_OVERRIDE_USERNAME,
+        primary_owner_username=primary_owner_username(),
         restrictions=dashboard_user_restrictions(),
         role_labels=ROLE_LABELS,
     )
@@ -19581,10 +19642,9 @@ def admin_settings():
                             )
                             VALUES (?, 'manual', ?, ?)
                             ON CONFLICT(username) DO UPDATE SET
-                                source = excluded.source,
                                 updated_at = excluded.updated_at
                         """, (username, now, now))
-                    elif username != OWNER_OVERRIDE_USERNAME:
+                    elif not is_primary_owner_username(username):
                         connection.execute("""
                             DELETE FROM dashboard_bot_owners
                             WHERE lower(username) = ?
@@ -19647,6 +19707,7 @@ def admin_settings():
                                 disabled = 0,
                                 approved_by = COALESCE(approved_by, ?),
                                 approved_at = COALESCE(approved_at, ?),
+                                password_changed_at = ?,
                                 updated_at = ?
                             WHERE username = ?
                         """, (
@@ -19657,6 +19718,7 @@ def admin_settings():
                             role,
                             guild_scope_json,
                             current_admin_username(),
+                            now,
                             now,
                             now,
                             username,
@@ -19697,10 +19759,9 @@ def admin_settings():
                             )
                             VALUES (?, 'manual', ?, ?)
                             ON CONFLICT(username) DO UPDATE SET
-                                source = excluded.source,
                                 updated_at = excluded.updated_at
                         """, (username, now, now))
-                    elif username != OWNER_OVERRIDE_USERNAME:
+                    elif not is_primary_owner_username(username):
                         connection.execute("""
                             DELETE FROM dashboard_bot_owners
                             WHERE lower(username) = ?

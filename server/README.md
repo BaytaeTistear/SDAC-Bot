@@ -1,6 +1,6 @@
 # Sana-Chan Bot
 
-Current official backend: **4.5.0**. Current experimental backend: **4.5.1**, which fixes Event Log filtering in desktop Chrome.
+Current official backend: **4.5.0**. Current experimental backend: **4.5.2**: no built-in owner username, and disabled accounts are signed out right away.
 
 ## One-Line Linux Install
 

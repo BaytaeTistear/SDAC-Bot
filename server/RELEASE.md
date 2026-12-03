@@ -1,3 +1,12 @@
+# Sana-Chan Version 4.5.2 Experimental
+
+Version 4.5.2 closes two account security gaps.
+
+- **No built-in owner name any more.** Older versions treated the username `baytae` as the site owner on every install, so on a new install whoever signed up with that name got Full Site Access. Owners are now only real accounts marked as owners. When you update, an existing owner account becomes the protected "primary owner" (an account named `baytae` if it exists, otherwise the oldest Full Site Access account), and the leftover built-in entry is removed.
+- **New installs ask for the owner's username** (no default) and create that account as the primary owner. To make an account the primary owner from the server shell: `venv/bin/python scripts/reset_admin_login.py --username NAME --no-password --primary-owner`
+- **Bot-owner Discord commands** now work for the bot application's owner (or its Developer Portal team) and for Discord accounts linked to a Full Site Access website account, instead of anyone whose Discord username is `baytae`.
+- **Accounts are checked on every page load.** Disabling, banning or deleting an account signs that person out on their next click, and changing a password (by the user, a password reset, an admin or the server shell) signs out that account's older sessions. Before, a session kept working for up to 30 days.
+
 # Sana-Chan Version 4.5.1 Experimental
 
 Version 4.5.1 fixes Event Log filtering in desktop Chrome.

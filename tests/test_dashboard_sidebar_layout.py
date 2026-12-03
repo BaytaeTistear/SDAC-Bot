@@ -3,10 +3,12 @@ import unittest
 from unittest import mock
 
 import dashboard
+from tests.site_owner import ensure_site_owner
 
 
 class DashboardSidebarLayoutTests(unittest.TestCase):
     def setUp(self):
+        ensure_site_owner(dashboard)
         self.client = dashboard.app.test_client()
         with self.client.session_transaction() as session:
             session["sdac_account_username"] = "baytae"

@@ -20,6 +20,7 @@ ROLE_LEVELS = {
     "moderator": 1,
     "admin": 2,
     "owner": 3,
+    "bot_owner": 4,
 }
 LEGACY_DEFAULT_USERS = ("owner", "admin", "web-admin")
 
@@ -97,6 +98,11 @@ def parse_args():
         "--delete-defaults",
         action="store_true",
         help="Delete legacy default usernames: owner, admin, and web-admin.",
+    )
+    parser.add_argument(
+        "--primary-owner",
+        action="store_true",
+        help="Make this account the protected primary site owner (implies --role bot_owner).",
     )
     parser.add_argument(
         "--no-password",
@@ -303,6 +309,8 @@ def main():
             FROM dashboard_admin_users
             WHERE username = ?
         """, (username,)).fetchone()
+        if args.primary_owner:
+            args.role = "bot_owner"
         password_hash = None
         if not args.no_password:
             password = args.password or prompt_password()
@@ -340,6 +348,7 @@ def main():
                     guild_ids_json = excluded.guild_ids_json,
                     approved_by = 'server shell',
                     approved_at = excluded.approved_at,
+                    password_changed_at = excluded.updated_at,
                     updated_at = excluded.updated_at
             """, (
                 username,
@@ -371,6 +380,19 @@ def main():
                 now,
                 username,
             ))
+        if args.role == "bot_owner":
+            if args.primary_owner:
+                connection.execute(
+                    "UPDATE dashboard_bot_owners SET source = 'manual', updated_at = ? WHERE source = 'primary'",
+                    (now,),
+                )
+            connection.execute("""
+                INSERT INTO dashboard_bot_owners (username, source, created_at, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(username) DO UPDATE SET
+                    source = CASE WHEN excluded.source = 'primary' THEN 'primary' ELSE dashboard_bot_owners.source END,
+                    updated_at = excluded.updated_at
+            """, (username, "primary" if args.primary_owner else "manual", now, now))
         audit(
             connection,
             "cli_save_dashboard_account",

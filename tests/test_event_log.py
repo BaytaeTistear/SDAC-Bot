@@ -10,6 +10,8 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest import mock
 
+from tests.site_owner import ensure_site_owner
+
 import discord
 
 import event_log
@@ -381,6 +383,7 @@ class BotAndDashboardIntegrationTests(unittest.TestCase):
                                    after_text="typo here", target_name="alice")
             event_log.record_event(connection, 111, "member_ban", target_name="spammer", actor_name="mod")
             event_log.record_event(connection, 999, "member_join", target_name="hidden-server-user")
+        ensure_site_owner(self.dashboard)
         with self.dashboard.app.test_client() as client:
             with client.session_transaction() as session:
                 session["sdac_admin"] = True

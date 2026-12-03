@@ -4,7 +4,7 @@ import sqlite3
 
 
 
-DATABASE_SCHEMA_VERSION = 36
+DATABASE_SCHEMA_VERSION = 37
 GOOGLE_PLAY_REVIEW_PASSWORD_HASH = "scrypt:32768:8:1$tpr2C1Lx7O3szQ0T$0f9b5ee8f0d5caaecaf4d69667ea93aff95365decc7108fd955590df4ef07c17680a64610805821aef23fcb86171de70c4bc0f577501ca920bb6b5bb80a4426b"
 
 
@@ -685,13 +685,6 @@ def migration_16_dashboard_access_and_bot_owners(connection):
             updated_at TEXT
         )
     """)
-    now = utc_now_iso()
-    connection.execute("""
-        INSERT OR IGNORE INTO dashboard_bot_owners (
-            username, source, created_at, updated_at
-        )
-        VALUES ('baytae', 'bootstrap', ?, ?)
-    """, (now, now))
     legacy_users = connection.execute("""
         SELECT users.username, users.role, users.guild_ids_json, users.updated_at,
                CASE WHEN owners.username IS NOT NULL THEN 1 ELSE 0 END AS is_bot_owner
@@ -1177,6 +1170,64 @@ def migration_36_password_reset_tokens(connection):
     ensure_password_reset_schema(connection)
 
 
+def migration_37_site_owner_without_built_in_name(connection):
+    """Stop treating the username "baytae" as the site owner on every install.
+
+    Older versions added a "baytae" owner row to every database, so whoever
+    signed up with that name got Full Site Access. The row is removed unless
+    that account already exists. One existing owner account is then marked as
+    the protected primary owner.
+    """
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS dashboard_bot_owners (
+            username TEXT PRIMARY KEY,
+            source TEXT DEFAULT 'manual',
+            created_at TEXT,
+            updated_at TEXT
+        )
+    """)
+    connection.execute("""
+        DELETE FROM dashboard_bot_owners
+        WHERE source = 'bootstrap'
+          AND lower(username) NOT IN (
+              SELECT lower(username)
+              FROM dashboard_admin_users
+              WHERE COALESCE(disabled, 0) = 0
+          )
+    """)
+    has_primary = connection.execute("""
+        SELECT 1 FROM dashboard_bot_owners WHERE source = 'primary' LIMIT 1
+    """).fetchone()
+    if has_primary:
+        return
+    candidate = connection.execute("""
+        SELECT users.username
+        FROM dashboard_bot_owners AS owners
+        JOIN dashboard_admin_users AS users
+          ON lower(users.username) = lower(owners.username)
+        WHERE COALESCE(users.disabled, 0) = 0
+        ORDER BY CASE WHEN owners.source = 'bootstrap' THEN 0 ELSE 1 END,
+                 COALESCE(users.created_at, ''), users.username
+        LIMIT 1
+    """).fetchone()
+    if not candidate:
+        candidate = connection.execute("""
+            SELECT username
+            FROM dashboard_admin_users
+            WHERE role = 'bot_owner' AND COALESCE(disabled, 0) = 0
+            ORDER BY COALESCE(created_at, ''), username
+            LIMIT 1
+        """).fetchone()
+    if not candidate:
+        return
+    now = utc_now_iso()
+    connection.execute("""
+        INSERT INTO dashboard_bot_owners (username, source, created_at, updated_at)
+        VALUES (?, 'primary', ?, ?)
+        ON CONFLICT(username) DO UPDATE SET source = 'primary', updated_at = excluded.updated_at
+    """, (candidate["username"], now, now))
+
+
 MIGRATIONS = (
     (3, migration_3_media_metadata_and_rate_limits),
     (4, migration_4_restore_test_runs),
@@ -1212,6 +1263,7 @@ MIGRATIONS = (
     (34, migration_34_community_announcement_repeats),
     (35, migration_35_discord_event_log),
     (36, migration_36_password_reset_tokens),
+    (37, migration_37_site_owner_without_built_in_name),
 )
 
 

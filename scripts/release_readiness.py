@@ -127,6 +127,7 @@ FOCUSED_TESTS = [
     "tests.test_professional_features",
     "tests.test_recovery_bundle",
     "tests.test_submission_lifecycle",
+    "tests.test_site_owner_and_sessions",
 ]
 
 

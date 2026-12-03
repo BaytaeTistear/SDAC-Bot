@@ -11,6 +11,17 @@ from pathlib import Path
 ANIME_SEED_CODE = r'''
 import dashboard
 
+with dashboard.database() as _owner_connection:
+    _owner_connection.execute("""
+        INSERT INTO dashboard_admin_users (username, password_hash, role, disabled, created_at, updated_at, guild_ids_json)
+        VALUES ('baytae', 'test-only', 'bot_owner', 0, '2026-01-01T00:00:00+00:00', '2026-01-01T00:00:00+00:00', '[]')
+        ON CONFLICT(username) DO UPDATE SET role = 'bot_owner', disabled = 0
+    """)
+    _owner_connection.execute("""
+        INSERT INTO dashboard_bot_owners (username, source, created_at, updated_at)
+        VALUES ('baytae', 'primary', '', '') ON CONFLICT(username) DO UPDATE SET source = 'primary'
+    """)
+
 client = dashboard.app.test_client()
 with client.session_transaction() as session:
     session["sdac_account_username"] = "baytae"

@@ -17,7 +17,7 @@ class BotStartupTests(unittest.TestCase):
         try:
             import bot
 
-            self.assertEqual(bot.OWNER_OVERRIDE_USERNAME, "baytae")
+            self.assertFalse(hasattr(bot, "OWNER_OVERRIDE_USERNAME"))
         finally:
             try:
                 os.unlink(tmp.name)

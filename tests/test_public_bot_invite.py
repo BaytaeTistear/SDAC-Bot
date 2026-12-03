@@ -4,6 +4,7 @@ from urllib.parse import parse_qs, urlparse
 from unittest import mock
 
 import dashboard
+from tests.site_owner import ensure_site_owner
 
 
 class PublicBotInviteTests(unittest.TestCase):
@@ -48,6 +49,7 @@ class PublicBotInviteTests(unittest.TestCase):
         self.assertNotIn("?key=", body)
 
     def test_sidebar_exposes_invite_bot_action(self):
+        ensure_site_owner(dashboard)
         with self.client.session_transaction() as session:
             session["sdac_account_username"] = "baytae"
             session["sdac_account_role"] = "bot_owner"

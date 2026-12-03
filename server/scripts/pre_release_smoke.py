@@ -43,7 +43,7 @@ class PreReleaseSmokeTests(unittest.TestCase):
         cls.workdir.cleanup()
 
     def test_bot_and_dashboard_imported(self):
-        self.assertEqual(self.bot.OWNER_OVERRIDE_USERNAME, "baytae")
+        self.assertFalse(hasattr(self.bot, "OWNER_OVERRIDE_USERNAME"))
         self.assertTrue(hasattr(self.dashboard, "app"))
         commands = {command.name for command in self.bot.tree.get_commands()}
         self.assertTrue({"createevent", "createmeetup"}.issubset(commands))
@@ -101,6 +101,21 @@ class PreReleaseSmokeTests(unittest.TestCase):
         self.assertNotIn("addEventListener('fetch'", worker_script)
         self.assertNotIn("caches.match", worker_script)
         self.assertIn("caches.delete", worker_script)
+        # Owners are real accounts now (no built-in username), and sessions are
+        # checked against the database, so the signed-in owner must exist.
+        with self.dashboard.database() as connection:
+            connection.execute("""
+                INSERT INTO dashboard_admin_users (
+                    username, password_hash, role, disabled, created_at, updated_at, guild_ids_json
+                )
+                VALUES ('baytae', 'smoke-test', 'bot_owner', 0, '', '', '[]')
+                ON CONFLICT(username) DO UPDATE SET role = 'bot_owner', disabled = 0
+            """)
+            connection.execute("""
+                INSERT INTO dashboard_bot_owners (username, source, created_at, updated_at)
+                VALUES ('baytae', 'primary', '', '')
+                ON CONFLICT(username) DO UPDATE SET source = 'primary'
+            """)
         with client.session_transaction() as session:
             session["sdac_account_username"] = "baytae"
             session["sdac_account_role"] = "bot_owner"

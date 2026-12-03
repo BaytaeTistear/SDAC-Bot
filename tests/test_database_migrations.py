@@ -120,8 +120,8 @@ class DatabaseMigrationTests(unittest.TestCase):
         self.assertEqual(
             [tuple(row) for row in rows],
             [
-                ("baytae", "100", "bot_owner"),
-                ("baytae", "200", "bot_owner"),
+                ("baytae", "100", "admin"),
+                ("baytae", "200", "admin"),
                 ("helper", "300", "moderator"),
             ],
         )

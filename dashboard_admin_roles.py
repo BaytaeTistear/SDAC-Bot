@@ -20,7 +20,10 @@ ROLE_LABELS = {
     "bot_owner": "Full Site Access",
 }
 
-OWNER_OVERRIDE_USERNAME = "baytae"
+# The site owner is no longer a built-in username. Owners are the accounts in
+# dashboard_bot_owners; the one marked "primary" is the protected main owner
+# (created by the installer, or with scripts/reset_admin_login.py --primary-owner).
+PRIMARY_OWNER_SOURCE = "primary"
 
 
 def normalize_role(role):
