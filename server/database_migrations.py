@@ -4,7 +4,7 @@ import sqlite3
 
 
 
-DATABASE_SCHEMA_VERSION = 37
+DATABASE_SCHEMA_VERSION = 38
 GOOGLE_PLAY_REVIEW_PASSWORD_HASH = "scrypt:32768:8:1$tpr2C1Lx7O3szQ0T$0f9b5ee8f0d5caaecaf4d69667ea93aff95365decc7108fd955590df4ef07c17680a64610805821aef23fcb86171de70c4bc0f577501ca920bb6b5bb80a4426b"
 
 
@@ -1228,6 +1228,65 @@ def migration_37_site_owner_without_built_in_name(connection):
     """, (candidate["username"], now, now))
 
 
+def migration_38_one_place_for_roles(connection):
+    """Keep every role in one place.
+
+    Server roles used to be stored three ways: per-server rows, a list of
+    server IDs on each account (guild_ids_json) that all shared the account's
+    one role, and copies kept in the signed-in session. Full Site Access was
+    either an owners-table row or role = 'bot_owner' on the account.
+
+    Now server roles are only dashboard_user_server_access rows, Full Site
+    Access is only a dashboard_bot_owners row, and dashboard_admin_users.role
+    is a summary (the highest role) that access checks never use.
+    """
+    from dashboard_admin_roles import summary_role
+
+    now = utc_now_iso()
+    # Full Site Access: every active role = 'bot_owner' account gets an owners row.
+    connection.execute("""
+        INSERT OR IGNORE INTO dashboard_bot_owners (username, source, created_at, updated_at)
+        SELECT username, 'migrated', ?, ?
+        FROM dashboard_admin_users
+        WHERE role = 'bot_owner' AND COALESCE(disabled, 0) = 0
+    """, (now, now))
+    # Server lists saved on the account become per-server rows, then go away.
+    copy_legacy_server_scopes(connection)
+    connection.execute("""
+        UPDATE dashboard_admin_users
+        SET guild_ids_json = '[]'
+        WHERE COALESCE(guild_ids_json, '') NOT IN ('', '[]')
+    """)
+    # Per-server "bot_owner" rows were copies of Full Site Access; per-server
+    # roles stop at Server Owner.
+    connection.execute("""
+        DELETE FROM dashboard_user_server_access
+        WHERE role = 'bot_owner'
+          AND lower(username) IN (SELECT lower(username) FROM dashboard_bot_owners)
+    """)
+    connection.execute("""
+        UPDATE dashboard_user_server_access SET role = 'owner' WHERE role = 'bot_owner'
+    """)
+    connection.execute("""
+        DELETE FROM dashboard_user_server_access WHERE role = 'not_added'
+    """)
+    owners = {
+        str(row["username"]).casefold()
+        for row in connection.execute("SELECT username FROM dashboard_bot_owners").fetchall()
+    }
+    server_roles = {}
+    for row in connection.execute("SELECT username, role FROM dashboard_user_server_access").fetchall():
+        server_roles.setdefault(str(row["username"]).casefold(), []).append(row["role"])
+    for row in connection.execute("SELECT username, role FROM dashboard_admin_users").fetchall():
+        key = str(row["username"]).casefold()
+        role = summary_role(key in owners, server_roles.get(key, []), row["role"])
+        if role != row["role"]:
+            connection.execute(
+                "UPDATE dashboard_admin_users SET role = ? WHERE username = ?",
+                (role, row["username"]),
+            )
+
+
 MIGRATIONS = (
     (3, migration_3_media_metadata_and_rate_limits),
     (4, migration_4_restore_test_runs),
@@ -1264,6 +1323,7 @@ MIGRATIONS = (
     (35, migration_35_discord_event_log),
     (36, migration_36_password_reset_tokens),
     (37, migration_37_site_owner_without_built_in_name),
+    (38, migration_38_one_place_for_roles),
 )
 
 
@@ -1282,7 +1342,8 @@ def ensure_feature_module_tables(connection):
 
 def copy_legacy_server_scopes(connection):
     """Accounts saved with the old per-account server list get matching
-    per-server access rows (INSERT OR IGNORE: existing rows are kept)."""
+    per-server access rows (INSERT OR IGNORE: existing rows are kept).
+    Used once by migration 38."""
     rows = connection.execute("""
         SELECT username, role, guild_ids_json, updated_at
         FROM dashboard_admin_users
@@ -1314,7 +1375,6 @@ def repair_legacy_rows(connection):
         SET status = 'posted'
         WHERE status IS NULL OR status = ''
     """)
-    copy_legacy_server_scopes(connection)
 
 
 def apply_database_migrations(connection):

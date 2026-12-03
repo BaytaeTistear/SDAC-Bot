@@ -105,6 +105,8 @@ class QuoteWebsiteTests(unittest.TestCase):
         self.assertEqual(row["submitter_email"], "quote-user@example.com")
         ensure_site_owner(dashboard)
         with client.session_transaction() as session:
+            # signing in as the owner replaces the earlier account sign-in
+            session["sdac_account_username"] = "baytae"
             session["sdac_admin"] = True
             session["sdac_admin_username"] = "baytae"
             session["sdac_admin_role"] = "bot_owner"

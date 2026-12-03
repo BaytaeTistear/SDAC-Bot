@@ -34,6 +34,7 @@ from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from flask import (
     Flask,
     abort,
+    g,
     jsonify,
     has_request_context,
     redirect,
@@ -120,8 +121,13 @@ from dashboard_admin_roles import (
     PRIMARY_OWNER_SOURCE,
     ROLE_LABELS,
     ROLE_LEVELS,
+    SERVER_ROLES,
+    highest_role,
     normalize_role,
+    normalize_server_role,
     role_at_least,
+    server_role_choices,
+    summary_role,
 )
 from dashboard_shell_assets import (
     COLOR_MODE_HEAD_HTML,
@@ -3111,7 +3117,7 @@ USERS_HTML = """
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Sana-Chan Admin Users</title>
+    <title>Sana-Chan Users</title>
     <style>
         :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
@@ -3121,15 +3127,22 @@ USERS_HTML = """
         .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
         th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
-        input, select, button, textarea { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 15px; padding: 9px 10px; }
+        input, select, button, textarea { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 15px; padding: 8px 10px; }
         textarea { min-height: 70px; width: min(100%, 520px); }
-        button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; margin-top: 6px; }
+        button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; }
+        button.secondary { background: transparent; color: var(--ui-text, #f4f5f7); }
         .danger { background: #e45d68; color: #19080b; }
-        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 0 auto 20px; padding: 12px; text-align: center; }
+        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 0 auto 20px; padding: 12px; text-align: center; overflow-wrap: anywhere; }
         .notice.error { border-color: #e45d68; }
         .muted { color: var(--ui-muted, #a8adb8); }
         code { color: var(--ui-text, #cdd7ff); }
         .stack { display: grid; gap: 8px; }
+        .row { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
+        .server-role { align-items: center; display: grid; gap: 6px; grid-template-columns: minmax(8rem, 1fr) auto auto; margin: 0 0 6px; }
+        .badge { border: 1px solid var(--ui-border, #30333b); border-radius: 999px; display: inline-block; font-size: 12px; margin-top: 4px; padding: 2px 8px; }
+        .badge.strong { border-color: var(--ui-primary, #7c9cff); color: var(--ui-primary, #7c9cff); }
+        details summary { cursor: pointer; color: var(--ui-link, #7c9cff); margin-top: 6px; }
+        .copy-field { min-width: 16rem; width: 100%; }
         @media (max-width: 760px) {
             body { padding: 12px; }
             input, select, button, textarea { box-sizing: border-box; width: 100%; }
@@ -3137,6 +3150,7 @@ USERS_HTML = """
             thead { display: none; }
             tr { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px 0; }
             th, td { border-bottom: 0; padding: 6px 0; }
+            .server-role { grid-template-columns: 1fr; }
         }
     </style>
 </head>
@@ -3145,200 +3159,216 @@ USERS_HTML = """
     <h1>Users</h1>
     {% if notice %}<div class="notice {{ 'error' if error else '' }}">{{ notice }}</div>{% endif %}
     <section class="panel">
-        <form class="filters" method="get">
-            <input type="search" name="q" value="{{ search_query }}" placeholder="Search users, display names, or Discord IDs">
-            <select name="role">
-                <option value="">All roles</option>
-                {% for option in role_options %}<option value="{{ option }}" {% if option == selected_role %}selected{% endif %}>{{ option.replace('_', ' ').title() }}</option>{% endfor %}
-            </select>
-            <button type="submit">Filter</button>
+        <p class="muted">Each account has one role per server. Pick <strong>Not Added</strong> to take a server away. <strong>Full Site Access</strong> covers every server and the whole website; only people who already have it can give it.</p>
+        <form class="row" method="get">
+            <input type="hidden" name="key" value="{{ admin_key }}">
+            <input type="search" name="q" value="{{ search }}" placeholder="Search by name, email or Discord ID" aria-label="Search accounts">
+            <button type="submit">Search</button>
+            {% if search %}<a href="{{ url_for('admin_users', key=admin_key) }}">Show all</a>{% endif %}
         </form>
     </section>
     <section class="panel">
-        <h2>Dashboard Accounts</h2>
-        <p class="muted"><strong>Full Site Access</strong> can view and change every website area, manage every server, administer users, and use global operations controls. Grant it only to people you trust with the entire installation.</p>
+        <h2>Accounts</h2>
+        <p class="muted">{{ accounts|length }} of {{ account_total }} account{{ '' if account_total == 1 else 's' }} shown.</p>
         <table>
-            <thead><tr><th>User</th><th>Discord</th><th>Role</th><th>Server Access</th><th>Status</th><th>Promote</th><th>Ban</th></tr></thead>
+            <thead><tr><th>Account</th><th>Server roles</th><th>Full Site Access</th><th>Sign-in</th></tr></thead>
             <tbody>
-            {% for user in dashboard_users %}
+            {% for account in accounts %}
                 <tr>
-                    <td><code>{{ user.username }}</code>{% if user.display_name %}<br><span class="muted">{{ user.display_name }}</span>{% endif %}</td>
-                    <td><code>{{ user.discord_user_id or '' }}</code></td>
-                    <td>{{ role_labels.get(user.role, user.role) }}</td>
-                    <td>{{ access_summary_by_user.get(user.username, 'Not Added') }}</td>
-                    <td>{{ 'Banned' if user.disabled else 'Active' }}</td>
                     <td>
-                        {% if user.role != 'bot_owner' and can_promote_dashboard_user(user.role, 'bot_owner', user.username) %}
-                            <form method="post" class="stack" onsubmit="return confirm('Grant {{ user.username }} full access to every website area, server, user account, and global control?');">
-                                <input type="hidden" name="key" value="{{ admin_key }}">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                <input type="hidden" name="action" value="promote_dashboard_user">
-                                <input type="hidden" name="username" value="{{ user.username }}">
-                                <input type="hidden" name="role" value="bot_owner">
-                                <button type="submit">Grant Full Site Access</button>
-                            </form>
-                        {% endif %}
-                        {% if can_promote_dashboard_user(user.role, 'moderator', user.username) or can_promote_dashboard_user(user.role, 'admin', user.username) or can_promote_dashboard_user(user.role, 'owner', user.username) or can_promote_dashboard_user(user.role, 'bot_owner', user.username) %}
-                            <form method="post" class="stack">
-                                <input type="hidden" name="key" value="{{ admin_key }}">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                <input type="hidden" name="action" value="promote_dashboard_user">
-                                <input type="hidden" name="username" value="{{ user.username }}">
-                                <select name="role">
-                                    {% for role_key, role_label in role_labels.items() %}
-                                        {% if can_promote_dashboard_user(user.role, role_key, user.username) %}
-                                            <option value="{{ role_key }}" {% if user.role == role_key %}selected{% endif %}>{{ role_label }}</option>
-                                        {% endif %}
-                                    {% endfor %}
-                                </select>
-                                <button type="submit">Save Role</button>
-                            </form>
-                        {% else %}
-                            <span class="muted">Not allowed</span>
+                        <code>{{ account.username }}</code>
+                        {% if account.display_name %}<br><span class="muted">{{ account.display_name }}</span>{% endif %}
+                        {% if account.discord_user_id %}<br><span class="muted">Discord {{ account.discord_user_id }}</span>{% endif %}
+                        {% if account.can_edit %}
+                            <details>
+                                <summary>Edit details</summary>
+                                <form method="post" class="stack">
+                                    <input type="hidden" name="key" value="{{ admin_key }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="action" value="update_dashboard_account">
+                                    <input type="hidden" name="username" value="{{ account.username }}">
+                                    <input name="display_name" value="{{ account.display_name }}" placeholder="Display name" aria-label="Display name">
+                                    <input name="email" type="email" value="{{ account.email }}" placeholder="Email (optional)" aria-label="Email">
+                                    <input name="discord_user_id" inputmode="numeric" value="{{ account.discord_user_id }}" placeholder="Discord user ID (optional)" aria-label="Discord user ID">
+                                    <input name="password" type="password" autocomplete="new-password" placeholder="New password (optional)" aria-label="New password">
+                                    <button type="submit">Save details</button>
+                                </form>
+                            </details>
                         {% endif %}
                     </td>
                     <td>
-                        {% if can_ban_dashboard_user(user.role, user.username) %}
-                            <form method="post">
+                        {% if account.site_access %}
+                            <span class="muted">Every server (Full Site Access)</span>
+                        {% else %}
+                            {% for server in account.servers %}
+                                {% if server.choices %}
+                                    <form method="post" class="server-role">
+                                        <input type="hidden" name="key" value="{{ admin_key }}">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                        <input type="hidden" name="action" value="set_dashboard_server_role">
+                                        <input type="hidden" name="username" value="{{ account.username }}">
+                                        <input type="hidden" name="guild_id" value="{{ server.id }}">
+                                        <span>{{ server.name }}</span>
+                                        <select name="role" aria-label="{{ account.username }}'s role on {{ server.name }}" data-autosubmit>
+                                            {% for role_key in server.choices %}
+                                                <option value="{{ role_key }}" {% if role_key == server.role %}selected{% endif %}>{{ role_labels.get(role_key, role_key) }}</option>
+                                            {% endfor %}
+                                        </select>
+                                        <button type="submit" class="secondary">Save</button>
+                                    </form>
+                                {% elif server.role != 'not_added' %}
+                                    <div class="server-role"><span>{{ server.name }}</span><span class="muted">{{ role_labels.get(server.role, server.role) }}</span></div>
+                                {% endif %}
+                            {% endfor %}
+                            {% if account.hidden_server_count %}<span class="muted">+ {{ account.hidden_server_count }} server{{ '' if account.hidden_server_count == 1 else 's' }} you don't manage</span>{% endif %}
+                            {% if not account.servers %}<span class="muted">No servers you manage.</span>{% endif %}
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if account.site_access %}<span class="badge strong">Full Site Access</span>{% if account.is_primary %}<br><span class="badge">Primary owner</span>{% endif %}{% else %}<span class="muted">No</span>{% endif %}
+                        {% if account.can_toggle_site_access %}
+                            <form method="post" class="stack" {% if not account.site_access %}onsubmit="return confirm('Give {{ account.username }} Full Site Access? They will be able to change every server, every account and every setting.');"{% endif %}>
+                                <input type="hidden" name="key" value="{{ admin_key }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="action" value="set_site_access">
+                                <input type="hidden" name="username" value="{{ account.username }}">
+                                <input type="hidden" name="enabled" value="{{ '0' if account.site_access else '1' }}">
+                                <button type="submit" class="{{ 'secondary' if account.site_access else '' }}">{{ 'Remove Full Site Access' if account.site_access else 'Grant Full Site Access' }}</button>
+                            </form>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {{ 'Banned' if account.disabled else 'Active' }}<br>
+                        <span class="muted">Last sign-in: {{ account.last_login_at or 'never' }}</span>
+                        {% if account.can_ban %}
+                            <form method="post" onsubmit="return confirm('Ban {{ account.username }}? They are signed out straight away.');">
                                 <input type="hidden" name="key" value="{{ admin_key }}">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                 <input type="hidden" name="action" value="ban_dashboard_user">
-                                <input type="hidden" name="username" value="{{ user.username }}">
+                                <input type="hidden" name="username" value="{{ account.username }}">
                                 <button class="danger" type="submit">Ban</button>
                             </form>
-                        {% elif current_admin_is_primary_owner() and user.role == 'owner' and user.username != primary_owner_username %}
+                        {% elif account.can_owner_code %}
                             <form method="post" class="stack">
                                 <input type="hidden" name="key" value="{{ admin_key }}">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                 <input type="hidden" name="action" value="request_owner_ban_code">
-                                <input type="hidden" name="username" value="{{ user.username }}">
-                                <button type="submit">Get Code</button>
+                                <input type="hidden" name="username" value="{{ account.username }}">
+                                <button type="submit" class="secondary">Get owner-ban code</button>
                             </form>
                             <form method="post" class="stack">
                                 <input type="hidden" name="key" value="{{ admin_key }}">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                 <input type="hidden" name="action" value="ban_dashboard_user">
-                                <input type="hidden" name="username" value="{{ user.username }}">
-                                <input name="owner_code" inputmode="numeric" placeholder="Owner-ban code">
-                                <button class="danger" type="submit">Ban Owner</button>
+                                <input type="hidden" name="username" value="{{ account.username }}">
+                                <input name="owner_code" inputmode="numeric" placeholder="Owner-ban code" aria-label="Owner-ban code">
+                                <button class="danger" type="submit">Ban owner</button>
                             </form>
-                        {% else %}
-                            <span class="muted">Not allowed</span>
+                        {% elif account.can_unban %}
+                            <form method="post">
+                                <input type="hidden" name="key" value="{{ admin_key }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="action" value="unban_dashboard_user">
+                                <input type="hidden" name="username" value="{{ account.username }}">
+                                <button type="submit" class="secondary">Unban</button>
+                            </form>
                         {% endif %}
                     </td>
                 </tr>
             {% else %}
-                <tr><td colspan="7" class="muted">No dashboard accounts yet.</td></tr>
+                <tr><td colspan="4" class="muted">{{ 'No accounts match that search.' if search else 'No accounts yet.' }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </section>
+    {% if invite_servers %}
+    <section class="panel">
+        <h2>Invite links</h2>
+        <p class="muted">Send someone a link: they sign in (or create an account, or use Discord) and get the role on that server. An invite never lowers a role someone already has.</p>
+        <form method="post" class="row">
+            <input type="hidden" name="key" value="{{ admin_key }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="create_invite">
+            <select name="guild_id" aria-label="Server">
+                {% for server in invite_servers %}<option value="{{ server.id }}">{{ server.name }}</option>{% endfor %}
+            </select>
+            <select name="role" aria-label="Role the invite gives">
+                {% for role_key in invite_roles %}<option value="{{ role_key }}" {% if role_key == 'user' %}selected{% endif %}>{{ role_labels.get(role_key, role_key) }}</option>{% endfor %}
+            </select>
+            <select name="expires_days" aria-label="Link works for">
+                {% for days, label in expiry_choices.items() %}<option value="{{ days }}" {% if days == '7' %}selected{% endif %}>Works for {{ label|lower if days != '0' else 'ever' }}</option>{% endfor %}
+            </select>
+            <input name="max_uses" inputmode="numeric" placeholder="Max uses (blank = no limit)" aria-label="Max uses">
+            <button type="submit">Create invite link</button>
+        </form>
+        <table>
+            <thead><tr><th>Link</th><th>Server</th><th>Role</th><th>Used</th><th>Expires</th><th></th></tr></thead>
+            <tbody>
+            {% for invite in invites %}
+                <tr>
+                    <td><input class="copy-field" readonly value="{{ invite.url }}" aria-label="Invite link" onclick="this.select()"></td>
+                    <td>{{ invite.server }}</td>
+                    <td>{{ role_labels.get(invite.role, invite.role) }}</td>
+                    <td>{{ invite.uses }}{% if invite.max_uses %} / {{ invite.max_uses }}{% endif %}</td>
+                    <td>{{ invite.expires_at[:16].replace('T', ' ') if invite.expires_at else 'Never' }}</td>
+                    <td>
+                        <form method="post">
+                            <input type="hidden" name="key" value="{{ admin_key }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="action" value="revoke_invite">
+                            <input type="hidden" name="code" value="{{ invite.code }}">
+                            <button type="submit" class="secondary">Turn off</button>
+                        </form>
+                    </td>
+                </tr>
+            {% else %}
+                <tr><td colspan="6" class="muted">No active invite links.</td></tr>
             {% endfor %}
             </tbody>
         </table>
     </section>
     <section class="panel">
-        <h2>Per-Server Role Matrix</h2>
-        <p class="muted">Use this when a person should have different access on different servers. The server dropdown only shows servers already linked to that user.</p>
-        <table>
-            <thead><tr><th>User</th><th>Current Servers</th><th>Update Existing Server</th><th>Add Server / Issue Code</th></tr></thead>
-            <tbody>
-            {% for user in dashboard_users %}
-                {% set user_rows = access_rows_by_user.get(user.username, []) %}
-                {% set addable_guilds = addable_guilds_by_user.get(user.username, []) %}
-                <tr>
-                    <td><code>{{ user.username }}</code><br><span class="muted">Default: {{ role_labels.get(user.role, user.role) }}</span></td>
-                    <td>
-                        {% if user_rows %}
-                            {% for row in user_rows %}
-                                <div>{{ row.name }}<br><code>{{ row.id }}</code><br><span class="muted">{{ role_labels.get(row.role, row.role) }} via {{ row.source }}</span></div>
-                                {% if not loop.last %}<hr>{% endif %}
-                            {% endfor %}
-                        {% else %}
-                            <span class="muted">Not Added</span>
-                        {% endif %}
-                    </td>
-                    <td>
-                        {% if user_rows %}
-                            <form method="post" class="stack" data-role-matrix-form>
-                                <input type="hidden" name="key" value="{{ admin_key }}">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                <input type="hidden" name="action" value="set_dashboard_server_role">
-                                <input type="hidden" name="username" value="{{ user.username }}">
-                                <select name="guild_id" aria-label="Existing server for {{ user.username }}">
-                                    {% for row in user_rows %}
-                                        <option value="{{ row.id }}" data-role="{{ row.role }}">{{ row.name }} ({{ role_labels.get(row.role, row.role) }})</option>
-                                    {% endfor %}
-                                </select>
-                                <select name="role" aria-label="Role for selected server">
-                                    {% for role_key, role_label in matrix_role_labels.items() %}
-                                        <option value="{{ role_key }}" {% if user_rows and user_rows[0].role == role_key %}selected{% endif %}>{{ role_label }}</option>
-                                    {% endfor %}
-                                </select>
-                                <button type="submit">Save Server Role</button>
-                            </form>
-                        {% else %}
-                            <span class="muted">Add the user to a server first.</span>
-                        {% endif %}
-                    </td>
-                    <td>
-                        {% if addable_guilds %}
-                            <form method="post" class="stack">
-                                <input type="hidden" name="key" value="{{ admin_key }}">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                <input type="hidden" name="action" value="add_dashboard_user_to_server">
-                                <input type="hidden" name="username" value="{{ user.username }}">
-                                <select name="guild_id" aria-label="Server to add {{ user.username }}">
-                                    {% for guild in addable_guilds %}
-                                        <option value="{{ guild.id }}">{{ guild.name }} ({{ guild.id }})</option>
-                                    {% endfor %}
-                                </select>
-                                <select name="role" aria-label="Initial server role">
-                                    {% for role_key, role_label in assignable_role_labels.items() %}
-                                        <option value="{{ role_key }}">{{ role_label }}</option>
-                                    {% endfor %}
-                                </select>
-                                <button type="submit">Add User To Server</button>
-                            </form>
-                            <form method="post" class="stack">
-                                <input type="hidden" name="key" value="{{ admin_key }}">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                <input type="hidden" name="action" value="issue_dashboard_auth_code">
-                                <input type="hidden" name="username" value="{{ user.username }}">
-                                <select name="guild_id" aria-label="Server code for {{ user.username }}">
-                                    {% for guild in addable_guilds %}
-                                        <option value="{{ guild.id }}">{{ guild.name }} ({{ guild.id }})</option>
-                                    {% endfor %}
-                                </select>
-                                <select name="role" aria-label="Role granted by code">
-                                    {% for role_key, role_label in assignable_role_labels.items() %}
-                                        <option value="{{ role_key }}">{{ role_label }}</option>
-                                    {% endfor %}
-                                </select>
-                                <button type="submit">Create Auth Code</button>
-                            </form>
-                        {% else %}
-                            <span class="muted">All accessible servers already linked.</span>
-                        {% endif %}
-                    </td>
-                </tr>
-            {% else %}
-                <tr><td colspan="4" class="muted">No dashboard accounts yet.</td></tr>
-            {% endfor %}
-            </tbody>
-        </table>
-        <script>
-        (() => {
-            document.querySelectorAll('[data-role-matrix-form]').forEach((form) => {
-                const server = form.querySelector('select[name="guild_id"]');
-                const role = form.querySelector('select[name="role"]');
-                if (!server || !role) return;
-                const syncRole = () => {
-                    const selectedRole = server.selectedOptions[0]?.dataset.role || 'not_added';
-                    role.value = selectedRole;
-                };
-                server.addEventListener('change', syncRole);
-                syncRole();
-            });
-        })();
-        </script>
+        <h2>Add an account</h2>
+        <p class="muted">For someone who can't use an invite link. They can change the password after signing in.</p>
+        <form method="post" class="stack">
+            <input type="hidden" name="key" value="{{ admin_key }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="create_dashboard_user">
+            <div class="row">
+                <input name="username" required placeholder="Username" aria-label="Username">
+                <input name="display_name" placeholder="Display name (optional)" aria-label="Display name">
+                <input name="email" type="email" placeholder="Email (optional)" aria-label="Email">
+                <input name="discord_user_id" inputmode="numeric" placeholder="Discord user ID (optional)" aria-label="Discord user ID">
+                <input name="password" type="password" required minlength="10" autocomplete="new-password" placeholder="Password (10+ characters)" aria-label="Password">
+            </div>
+            <div class="row">
+                <select name="guild_id" aria-label="Server">
+                    {% for server in invite_servers %}<option value="{{ server.id }}">{{ server.name }}</option>{% endfor %}
+                </select>
+                <select name="role" aria-label="Role on that server">
+                    {% for role_key in invite_roles %}<option value="{{ role_key }}" {% if role_key == 'user' %}selected{% endif %}>{{ role_labels.get(role_key, role_key) }}</option>{% endfor %}
+                </select>
+                <button type="submit">Add account</button>
+            </div>
+        </form>
     </section>
+    {% endif %}
+    {% if can_merge %}
+    <section class="panel">
+        <h2>Merge two accounts</h2>
+        <p class="muted">For one person with two accounts. Server roles are combined (the higher role wins) and the first account is turned off. Discord history stays with each Discord ID.</p>
+        <form method="post" class="row" onsubmit="return confirm('Merge these accounts? The first account will be turned off.');">
+            <input type="hidden" name="key" value="{{ admin_key }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="merge_dashboard_users">
+            <select name="source_username" required aria-label="Account to merge and turn off">{% for user in all_accounts %}<option value="{{ user.username }}">{{ user.username }}</option>{% endfor %}</select>
+            <span class="muted">into</span>
+            <select name="target_username" required aria-label="Account to keep">{% for user in all_accounts %}<option value="{{ user.username }}">{{ user.username }}</option>{% endfor %}</select>
+            <input name="confirm_merge" placeholder="Type MERGE" required aria-label="Type MERGE to confirm">
+            <button type="submit">Merge</button>
+        </form>
+    </section>
+    {% endif %}
     <section class="panel">
         <h2>User Lockouts</h2>
         <form method="post" class="stack">
@@ -3400,6 +3430,64 @@ USERS_HTML = """
             </tbody>
         </table>
     </section>
+    <script>
+    (() => {
+        document.querySelectorAll('select[data-autosubmit]').forEach((select) => {
+            const button = select.form && select.form.querySelector('button[type="submit"]');
+            if (button) button.hidden = true;
+            select.addEventListener('change', () => select.form.requestSubmit ? select.form.requestSubmit() : select.form.submit());
+        });
+    })();
+    </script>
+</main>
+</body>
+</html>
+"""
+
+
+INVITE_HTML = """
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sana-Chan Invite</title>
+    <style>
+        :root { color-scheme: dark; }
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+        main { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 12px; margin: 60px auto; padding: 24px; width: min(100%, 520px); box-sizing: border-box; }
+        h1 { text-align: center; }
+        a { color: var(--ui-link, #7c9cff); }
+        .button, button { background: var(--ui-primary, #7c9cff); border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; color: var(--ui-on-primary, #0b1020); cursor: pointer; display: block; font-size: 16px; font-weight: bold; margin-top: 12px; padding: 10px 12px; text-align: center; text-decoration: none; width: 100%; }
+        .button.secondary { background: transparent; color: var(--ui-text, #f4f5f7); }
+        .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-bottom: 16px; padding: 10px; text-align: center; }
+        .error { border-color: #e45d68; }
+        .muted { color: var(--ui-muted, #a8adb8); }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Server invite</h1>
+    {% if notice %}<div class="notice {{ 'error' if error else '' }}">{{ notice }}</div>{% endif %}
+    {% if problem %}
+        <p>{{ problem }}</p>
+        <p class="muted">Ask whoever sent it for a new link.</p>
+        <a class="button secondary" href="{{ url_for('index') }}">Go to Sana-Chan</a>
+    {% else %}
+        <p>You're invited to <strong>{{ server }}</strong> as <strong>{{ role_label }}</strong>.</p>
+        {% if signed_in %}
+            <p class="muted">Signed in as <code>{{ username }}</code>. <a href="{{ url_for('account_logout') }}">Not you?</a></p>
+            <form method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit">Accept invite</button>
+            </form>
+        {% else %}
+            <p class="muted">Sign in or create a Sana-Chan account to accept it.</p>
+            {% if oauth_enabled %}<a class="button" href="{{ url_for('account_oauth_start', next=invite_path) }}">Continue with Discord</a>{% endif %}
+            <a class="button {{ 'secondary' if oauth_enabled else '' }}" href="{{ url_for('account_login', next=invite_path) }}">Sign in</a>
+            <a class="button secondary" href="{{ url_for('account_register') }}">Create an account</a>
+        {% endif %}
+    {% endif %}
 </main>
 </body>
 </html>
@@ -3582,105 +3670,11 @@ SETTINGS_HTML = """
 
     <section class="panel">
         <h2>Dashboard Access</h2>
-        <p class="muted"><strong>Full Site Access</strong> is the highest website role. It can change all servers, settings, users, moderation data, releases, maintenance controls, privacy tools, and operational configuration.</p>
         <p>
-            Logged in as <code>{{ current_admin_username }}</code>
+            Signed in as <code>{{ current_admin_username }}</code>
             with <code>{{ current_admin_role }}</code> access.
         </p>
-        {% if can_manage_users %}
-            <form method="post">
-                <input type="hidden" name="key" value="{{ admin_key }}">
-                <input type="hidden" name="action" value="create_dashboard_user">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <table>
-                    <tbody>
-                        <tr><th>Username</th><td><input name="username" placeholder="moderator-name"></td></tr>
-                        <tr><th>Email</th><td><input name="email" type="email" placeholder="optional@example.com"></td></tr>
-                        <tr><th>Display name</th><td><input name="display_name" placeholder="Optional display name"></td></tr>
-                        <tr><th>Discord user ID</th><td><input name="discord_user_id" inputmode="numeric" placeholder="Optional, links My Submissions"></td></tr>
-                        <tr><th>Password</th><td><input name="password" type="password"></td></tr>
-                        <tr><th>Role</th><td>
-                            <select name="role">
-                                {% for role_key, role_label in admin_role_choices.items() %}
-                                    <option value="{{ role_key }}">{{ role_label }}</option>
-                                {% endfor %}
-                            </select>
-                        </td></tr>
-                        <tr><th>Server scope</th><td><input name="guild_ids" placeholder="Blank = all servers; otherwise IDs separated by spaces"></td></tr>
-                    </tbody>
-                </table>
-                <button type="submit">Create / Replace Dashboard User</button>
-            </form>
-        {% else %}
-            <p class="muted">Only admins can create, promote, update, or disable dashboard users.</p>
-        {% endif %}
-        {% if can_merge_users and dashboard_users|length >= 2 %}
-            <form method="post" onsubmit="return confirm('Merge the source dashboard account into the target account? The source account will be disabled.');">
-                <input type="hidden" name="key" value="{{ admin_key }}">
-                <input type="hidden" name="action" value="merge_dashboard_users">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <table>
-                    <tbody>
-                        <tr><th>Source user</th><td><select name="source_username" required>{% for user in dashboard_users %}<option value="{{ user.username }}">{{ user.username }} - {{ role_labels.get(user.role, user.role) }}</option>{% endfor %}</select></td></tr>
-                        <tr><th>Target user</th><td><select name="target_username" required>{% for user in dashboard_users %}<option value="{{ user.username }}">{{ user.username }} - {{ role_labels.get(user.role, user.role) }}</option>{% endfor %}</select></td></tr>
-                        <tr><th>Confirm</th><td><input name="confirm_merge" placeholder="Type MERGE" required></td></tr>
-                    </tbody>
-                </table>
-                <p class="muted">This combines dashboard account details, server access, auth codes, and bot-owner flags. Discord submission and game history stay attached to the original Discord user IDs.</p>
-                <button type="submit">Merge Dashboard Users</button>
-            </form>
-        {% endif %}
-        <table>
-            <thead><tr><th>User</th><th>Email</th><th>Discord ID</th><th>Role</th><th>Scope</th><th>Status</th><th>Last Login</th><th>Actions</th></tr></thead>
-            <tbody>
-                {% for user in dashboard_users %}
-                    <tr>
-                        <td><code>{{ user.username }}</code></td>
-                        <td>{{ user.email or "" }}{% if user.display_name %}<br><span class="muted">{{ user.display_name }}</span>{% endif %}</td>
-                        <td><code>{{ user.discord_user_id or "" }}</code></td>
-                        <td>{{ role_labels.get(user.role, user.role) }}</td>
-                        <td>
-                            {% set scope = parse_guild_scope(user.guild_ids_json) %}
-                            {{ scope|join(", ") if scope else "All servers" }}
-                        </td>
-                        <td>{{ "Disabled" if user.disabled else "Active" }}</td>
-                        <td>{{ user.last_login_at or "Never" }}</td>
-                        <td>
-                            {% if can_manage_users %}
-                                <form method="post">
-                                    <input type="hidden" name="key" value="{{ admin_key }}">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                    <input type="hidden" name="action" value="update_dashboard_user">
-                                    <input type="hidden" name="username" value="{{ user.username }}">
-                                    <select name="role">
-                                        {% for role_key, role_label in admin_role_choices.items() %}
-                                            <option value="{{ role_key }}" {% if user.role == role_key %}selected{% endif %}>{{ role_label }}</option>
-                                        {% endfor %}
-                                    </select>
-                                    <input name="email" type="email" value="{{ user.email or '' }}" placeholder="Email optional">
-                                    <input name="display_name" value="{{ user.display_name or '' }}" placeholder="Display name">
-                                    <input name="discord_user_id" value="{{ user.discord_user_id or '' }}" placeholder="Discord user ID">
-                                    <input name="guild_ids" value="{{ parse_guild_scope(user.guild_ids_json)|join(' ') }}" placeholder="Server IDs or blank for all">
-                                    <input name="password" type="password" placeholder="New password optional">
-                                    <button type="submit">Update</button>
-                                </form>
-                                <form method="post">
-                                    <input type="hidden" name="key" value="{{ admin_key }}">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                    <input type="hidden" name="action" value="disable_dashboard_user">
-                                    <input type="hidden" name="username" value="{{ user.username }}">
-                                    <button type="submit">Disable</button>
-                                </form>
-                            {% else %}
-                                <span class="muted">Admin only</span>
-                            {% endif %}
-                        </td>
-                    </tr>
-                {% else %}
-                    <tr><td colspan="8" class="muted">No dashboard accounts yet. Create the first full-access owner with <code>python scripts/reset_admin_login.py --username baytae --role bot_owner</code>.</td></tr>
-                {% endfor %}
-            </tbody>
-        </table>
+        <p class="muted">Accounts, server roles, Full Site Access and invite links are managed on the <a href="{{ url_for('admin_users', key=admin_key) }}">Users page</a>.</p>
     </section>
 
     <section class="panel">
@@ -9834,11 +9828,8 @@ def guild_name_map(config_data=None):
 
 def sidebar_server_options(config_data=None):
     config_data = config_data or load_config()
-    allowed_ids = set()
-    if has_request_context() and is_admin_logged_in():
-        allowed_ids = current_admin_allowed_guild_ids(config_data)
-    elif has_request_context() and is_account_logged_in():
-        allowed_ids = current_account_allowed_guild_ids(config_data)
+    # every server the signed-in account belongs to (any role)
+    allowed_ids = current_account_allowed_guild_ids(config_data) if signed_in_username() else set()
     options = []
     for guild_id, guild_config in sorted(
         (config_data.get("guilds") or {}).items(),
@@ -11772,17 +11763,12 @@ def send_sana_email(
 
 def dashboard_user_can_receive_guild_notice(user, access_map, guild_id):
     username = str(user["username"] or "").casefold()
-    if is_bot_owner_username(username) or normalize_role(user["role"]) == "bot_owner":
+    if is_bot_owner_username(username):
         return True
     guild_id = str(guild_id or "").strip()
-    if guild_id and guild_id in access_map:
-        return ROLE_LEVELS[normalize_role(access_map[guild_id])] >= ROLE_LEVELS["moderator"]
-    scoped_ids = set(parse_guild_scope(user["guild_ids_json"]))
-    if guild_id and guild_id in scoped_ids:
-        return ROLE_LEVELS[normalize_role(user["role"])] >= ROLE_LEVELS["moderator"]
-    if not guild_id and ROLE_LEVELS[normalize_role(user["role"])] >= ROLE_LEVELS["moderator"]:
-        return True
-    return False
+    if guild_id:
+        return role_at_least(access_map.get(guild_id, "not_added"), "moderator")
+    return role_at_least(highest_role(access_map.values(), default="not_added"), "moderator")
 
 
 def community_admin_notice_targets(guild_id):
@@ -11793,7 +11779,7 @@ def community_admin_notice_targets(guild_id):
         users = connection.execute(
             """
             SELECT username, email, display_name, discord_user_id, role, disabled,
-                   guild_ids_json, email_verified, notify_email, notify_discord
+                   email_verified, notify_email, notify_discord
             FROM dashboard_admin_users
             WHERE disabled = 0
               AND (COALESCE(email, '') != '' OR COALESCE(discord_user_id, '') != '')
@@ -12936,20 +12922,39 @@ def purge_server_public_data(guild_id, actor_id, actor_name):
         connection.execute("DELETE FROM guess_correct_guesses WHERE guild_id = ?", (guild_id,))
         connection.execute("DELETE FROM guess_cooldowns WHERE guild_id = ?", (guild_id,))
         connection.execute("DELETE FROM user_restrictions WHERE guild_id = ?", (guild_id,))
+        # Accounts whose only access was a User or Trusted role on this
+        # server are deleted; everyone loses their role on this server.
         users = connection.execute("""
-            SELECT username, guild_ids_json
-            FROM dashboard_admin_users
-            WHERE role IN ('user', 'trusted')
-        """).fetchall()
+            SELECT access.username
+            FROM dashboard_user_server_access AS access
+            JOIN dashboard_admin_users AS users ON users.username = access.username
+            WHERE access.guild_id = ?
+              AND access.role IN ('user', 'trusted')
+              AND users.role IN ('user', 'trusted')
+              AND NOT EXISTS (
+                  SELECT 1 FROM dashboard_user_server_access AS other
+                  WHERE other.username = access.username AND other.guild_id != access.guild_id
+              )
+              AND lower(access.username) NOT IN (SELECT lower(username) FROM dashboard_bot_owners)
+        """, (guild_id,)).fetchall()
         purged_users = 0
         for user in users:
-            scope = set(parse_guild_scope(user["guild_ids_json"]))
-            if guild_id in scope:
-                connection.execute(
-                    "DELETE FROM dashboard_admin_users WHERE username = ? AND role IN ('user', 'trusted')",
-                    (user["username"],),
-                )
-                purged_users += 1
+            connection.execute(
+                "DELETE FROM dashboard_admin_users WHERE username = ?",
+                (user["username"],),
+            )
+            purged_users += 1
+        affected = [
+            row["username"]
+            for row in connection.execute(
+                "SELECT username FROM dashboard_user_server_access WHERE guild_id = ?",
+                (guild_id,),
+            ).fetchall()
+        ]
+        connection.execute("DELETE FROM dashboard_user_server_access WHERE guild_id = ?", (guild_id,))
+        connection.execute("UPDATE dashboard_invites SET revoked_at = ? WHERE guild_id = ? AND COALESCE(revoked_at, '') = ''", (utc_now_iso(), guild_id))
+        for username in affected:
+            sync_account_role(connection, username)
         details = {
             "submissions_deleted": len(submissions),
             "non_admin_users_deleted": purged_users,
@@ -13672,6 +13677,7 @@ def is_primary_owner_username(username):
 
 
 def is_bot_owner_username(username):
+    """Full Site Access: an active account with a dashboard_bot_owners row."""
     username = str(username or "").strip().casefold()
     if not username:
         return False
@@ -13680,11 +13686,10 @@ def is_bot_owner_username(username):
             row = connection.execute("""
                 SELECT 1
                 FROM dashboard_admin_users AS users
-                LEFT JOIN dashboard_bot_owners AS owners
+                JOIN dashboard_bot_owners AS owners
                   ON lower(owners.username) = lower(users.username)
                 WHERE lower(users.username) = ?
                   AND COALESCE(users.disabled, 0) = 0
-                  AND (owners.username IS NOT NULL OR users.role = 'bot_owner')
                 LIMIT 1
             """, (username,)).fetchone()
             return row is not None
@@ -13697,8 +13702,72 @@ def remember_dashboard_session():
     session.modified = True
 
 
+def signed_in_username():
+    """The account this browser is signed in as ("" when signed out).
+
+    The session only remembers who signed in. Roles are always read from the
+    database (dashboard_user_server_access and dashboard_bot_owners), so a
+    role change applies on the person's next click.
+    """
+    if not has_request_context():
+        return ""
+    username = session.get("sdac_account_username") or ""
+    if not username and session.get("sdac_admin"):
+        # sessions signed in before 4.5.4 kept the name here
+        username = session.get("sdac_admin_username") or ""
+    return str(username).strip()
+
+
+def _request_access_cache():
+    if not has_request_context():
+        return None
+    cache = getattr(g, "sdac_access_cache", None)
+    if cache is None:
+        cache = {}
+        g.sdac_access_cache = cache
+    return cache
+
+
+def forget_access_cache():
+    if has_request_context():
+        g.pop("sdac_access_cache", None)
+
+
+def account_has_staff_access(username):
+    """Moderator or higher on at least one server, or Full Site Access."""
+    username = str(username or "").strip().casefold()
+    if not username:
+        return False
+    cache = _request_access_cache()
+    key = ("staff", username)
+    if cache is not None and key in cache:
+        return cache[key]
+    result = is_bot_owner_username(username) or role_at_least(
+        highest_role(dashboard_user_server_access_map(username).values()),
+        "moderator",
+    )
+    if cache is not None:
+        cache[key] = result
+    return result
+
+
 def is_admin_logged_in():
-    return bool(session.get("sdac_admin"))
+    return account_has_staff_access(signed_in_username())
+
+
+def current_account_role():
+    """The signed-in account's highest role ("bot_owner" = Full Site Access)."""
+    username = signed_in_username()
+    if not username:
+        return "not_added"
+    if is_bot_owner_username(username):
+        return "bot_owner"
+    account = dashboard_user(username)
+    return summary_role(
+        False,
+        dashboard_user_server_access_map(username).values(),
+        account["role"] if account else "not_added",
+    )
 
 
 def is_account_logged_in():
@@ -13721,23 +13790,16 @@ def current_requested_guild_id():
 def current_account_allowed_guild_ids(config_data=None):
     config_data = config_data or load_config()
     all_ids = {str(guild_id) for guild_id in (config_data.get("guilds") or {})}
-    if is_bot_owner_username(current_account_username()):
+    username = signed_in_username()
+    if not username:
+        return set()
+    if is_bot_owner_username(username):
         return all_ids
-    if is_admin_logged_in():
-        return current_admin_allowed_guild_ids(config_data, "user")
-    access_ids = set(dashboard_user_server_access_map(current_account_username()))
-    if access_ids:
-        return all_ids & access_ids
-    scoped_ids = set(parse_guild_scope(session.get("sdac_account_guild_ids", [])))
-    if not scoped_ids and is_account_logged_in():
-        account = dashboard_user(current_account_username())
-        scoped_ids = set(parse_guild_scope(account["guild_ids_json"] if account else []))
-        session["sdac_account_guild_ids"] = sorted(scoped_ids)
-    return all_ids & scoped_ids
+    return all_ids & set(dashboard_user_server_access_map(username))
 
 
 def current_admin_username():
-    return session.get("sdac_admin_username") or "web-admin"
+    return signed_in_username() or "web-admin"
 
 
 def current_admin_explicit_guild_id():
@@ -13749,49 +13811,94 @@ def current_admin_explicit_guild_id():
     return requested
 
 
-def current_admin_legacy_scoped_ids(config_data=None):
-    config_data = config_data or load_config()
-    all_ids = {str(guild_id) for guild_id in (config_data.get("guilds") or {})}
-    scoped_ids = set(parse_guild_scope(session.get("sdac_admin_guild_ids", [])))
-    if not scoped_ids:
-        user = dashboard_user(current_admin_username())
-        scoped_ids = set(parse_guild_scope(user["guild_ids_json"] if user else []))
-        session["sdac_admin_guild_ids"] = sorted(scoped_ids)
-    return all_ids & scoped_ids
+def sync_account_role(connection, username):
+    """Recalculate the summary role kept on the account (the highest role it
+    holds anywhere; see dashboard_admin_roles). Returns that role."""
+    username = normalize_account_username(username)
+    account = connection.execute(
+        "SELECT username, role FROM dashboard_admin_users WHERE username = ?",
+        (username,),
+    ).fetchone()
+    if not account:
+        return ""
+    owner = connection.execute(
+        "SELECT 1 FROM dashboard_bot_owners WHERE lower(username) = ? LIMIT 1",
+        (username,),
+    ).fetchone()
+    server_roles = [
+        row["role"]
+        for row in connection.execute(
+            "SELECT role FROM dashboard_user_server_access WHERE username = ?",
+            (username,),
+        ).fetchall()
+    ]
+    role = summary_role(owner is not None, server_roles, account["role"])
+    if role != account["role"]:
+        connection.execute(
+            "UPDATE dashboard_admin_users SET role = ?, updated_at = ? WHERE username = ?",
+            (role, utc_now_iso(), username),
+        )
+    forget_access_cache()
+    return role
+
+
+def set_site_access(connection, username, enabled, source="manual"):
+    """Give or take away Full Site Access (a dashboard_bot_owners row)."""
+    username = normalize_account_username(username)
+    now = utc_now_iso()
+    if enabled:
+        connection.execute("""
+            INSERT INTO dashboard_bot_owners (username, source, created_at, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(username) DO UPDATE SET updated_at = excluded.updated_at
+        """, (username, source, now, now))
+    else:
+        if is_primary_owner_username(username):
+            raise ValueError("The primary owner always keeps Full Site Access.")
+        connection.execute(
+            "DELETE FROM dashboard_bot_owners WHERE lower(username) = ?",
+            (username,),
+        )
+    return sync_account_role(connection, username)
+
+
+def start_signed_in_session(account, method, discord_user_id="", oauth_guild_ids=None):
+    """Sign this browser in as `account`. Every way of signing in (password,
+    Discord, the app, a new account) goes through here. The session keeps
+    only who signed in and how; roles are read from the database."""
+    username = str(account["username"])
+    clear_signed_in_session()
+    remember_dashboard_session()
+    session["sdac_account_username"] = username
+    session["sdac_discord_user_id"] = str(discord_user_id or account["discord_user_id"] or "")
+    session["sdac_admin_auth"] = method
+    session["sdac_signed_in_at"] = utc_now_iso()
+    if oauth_guild_ids is not None:
+        session["sdac_oauth_available_guild_ids"] = sorted(str(item) for item in oauth_guild_ids)
+    forget_access_cache()
 
 
 def current_admin_role_for_guild(guild_id, config_data=None):
     guild_id = str(guild_id or "").strip()
-    if is_bot_owner_username(current_admin_username()):
+    username = current_admin_username()
+    if is_bot_owner_username(username):
         return "bot_owner"
     if not guild_id:
         return current_admin_max_scoped_role(config_data)
-    role_map = dashboard_user_server_access_map(current_admin_username())
-    if guild_id in role_map:
-        return normalize_role(role_map[guild_id])
-    if guild_id in current_admin_legacy_scoped_ids(config_data):
-        return normalize_role(session.get("sdac_admin_role") or "user")
-    return "user"
+    return dashboard_user_server_access_map(username).get(guild_id, "user")
 
 
 def current_admin_max_scoped_role(config_data=None):
-    if is_bot_owner_username(current_admin_username()):
+    username = current_admin_username()
+    if is_bot_owner_username(username):
         return "bot_owner"
     config_data = config_data or load_config()
     all_ids = {str(guild_id) for guild_id in (config_data.get("guilds") or {})}
-    max_role = "user"
-    for guild_id, role in dashboard_user_server_access_map(current_admin_username()).items():
-        if guild_id in all_ids and ROLE_LEVELS[normalize_role(role)] > ROLE_LEVELS[max_role]:
-            max_role = normalize_role(role)
-    account = dashboard_user(current_admin_username())
-    stored_role = normalize_role(account["role"] if account else "user")
-    legacy_role = normalize_role(session.get("sdac_admin_role") or stored_role or "user")
-    if ROLE_LEVELS[stored_role] > ROLE_LEVELS[max_role]:
-        max_role = stored_role
-    for guild_id in current_admin_legacy_scoped_ids(config_data):
-        if ROLE_LEVELS[legacy_role] > ROLE_LEVELS[max_role]:
-            max_role = legacy_role
-    return max_role
+    return highest_role(
+        role
+        for guild_id, role in dashboard_user_server_access_map(username).items()
+        if guild_id in all_ids
+    )
 
 
 def current_admin_role():
@@ -13980,17 +14087,11 @@ def current_admin_allowed_guild_ids(config_data=None, minimum_role="moderator"):
     }
     if is_bot_owner_username(current_admin_username()):
         return all_ids
-    access_map = dashboard_user_server_access_map(current_admin_username())
-    allowed_ids = {
+    return {
         guild_id
-        for guild_id, role in access_map.items()
-        if guild_id in all_ids
-        and ROLE_LEVELS[normalize_role(role)] >= ROLE_LEVELS[minimum_role]
+        for guild_id, role in dashboard_user_server_access_map(current_admin_username()).items()
+        if guild_id in all_ids and role_at_least(role, minimum_role)
     }
-    legacy_role = normalize_role(session.get("sdac_admin_role") or "user")
-    if ROLE_LEVELS[legacy_role] >= ROLE_LEVELS[minimum_role]:
-        allowed_ids |= current_admin_legacy_scoped_ids(config_data)
-    return all_ids & allowed_ids
 
 
 def can_admin_access_guild(guild_id, config_data=None, minimum_role="moderator"):
@@ -14074,20 +14175,10 @@ def merge_dashboard_users(connection, source_username, target_username, actor_us
         abort(403)
     if not can_manage_dashboard_user(target["role"], target_username) and target_username != current_admin_username().casefold():
         abort(403)
-    source_level = ROLE_LEVELS[normalize_role(source["role"])]
-    target_level = ROLE_LEVELS[normalize_role(target["role"])]
-    merged_role = normalize_role(source["role"] if source_level > target_level else target["role"])
     merged_email = target["email"] or source["email"] or ""
     merged_display_name = target["display_name"] or source["display_name"] or target_username
     merged_discord_user_id = target["discord_user_id"] or source["discord_user_id"] or ""
-    if source["discord_user_id"] and target["discord_user_id"] and source["discord_user_id"] != target["discord_user_id"]:
-        merged_discord_user_id = target["discord_user_id"]
-    source_scope = set(parse_guild_scope(source["guild_ids_json"]))
-    target_scope = set(parse_guild_scope(target["guild_ids_json"]))
-    source_access = connection.execute(
-        "SELECT guild_id, role, source FROM dashboard_user_server_access WHERE username = ?",
-        (source_username,),
-    ).fetchall()
+    now = utc_now_iso()
     target_access = {
         str(row["guild_id"]): normalize_role(row["role"])
         for row in connection.execute(
@@ -14095,13 +14186,16 @@ def merge_dashboard_users(connection, source_username, target_username, actor_us
             (target_username,),
         ).fetchall()
     }
-    for row in source_access:
+    for row in connection.execute(
+        "SELECT guild_id, role FROM dashboard_user_server_access WHERE username = ?",
+        (source_username,),
+    ).fetchall():
         guild_id = str(row["guild_id"])
-        existing_role = target_access.get(guild_id, "not_added")
-        incoming_role = normalize_role(row["role"])
-        merged_access_role = incoming_role if ROLE_LEVELS[incoming_role] > ROLE_LEVELS[existing_role] else existing_role
-        connection.execute(
-            """
+        merged_role = highest_role(
+            [target_access.get(guild_id, "not_added"), normalize_server_role(row["role"])],
+            default="not_added",
+        )
+        connection.execute("""
             INSERT INTO dashboard_user_server_access (
                 username, guild_id, role, source, verified_at, updated_at
             ) VALUES (?, ?, ?, 'merged', ?, ?)
@@ -14109,52 +14203,34 @@ def merge_dashboard_users(connection, source_username, target_username, actor_us
                 role = excluded.role,
                 source = 'merged',
                 updated_at = excluded.updated_at
-            """,
-            (target_username, guild_id, merged_access_role, utc_now_iso(), utc_now_iso()),
-        )
-        target_scope.add(guild_id)
-    target_scope |= source_scope
-    merged_scope_json = json.dumps(sorted(target_scope), separators=(",", ":"))
+        """, (target_username, guild_id, merged_role, now, now))
+    connection.execute("DELETE FROM dashboard_user_server_access WHERE username = ?", (source_username,))
     notes = "\n".join(filter(None, [target["notes"] or "", f"Merged dashboard user {source_username} into this account."]))[:1000]
-    now = utc_now_iso()
-    connection.execute(
-        """
+    connection.execute("""
         UPDATE dashboard_admin_users
-        SET email = ?, display_name = ?, discord_user_id = ?, role = ?,
-            disabled = 0, guild_ids_json = ?, notes = ?, updated_at = ?
+        SET email = ?, display_name = ?, discord_user_id = ?,
+            disabled = 0, notes = ?, updated_at = ?
         WHERE username = ?
-        """,
-        (merged_email, merged_display_name, merged_discord_user_id, merged_role, merged_scope_json, notes, now, target_username),
-    )
+    """, (merged_email, merged_display_name, merged_discord_user_id, notes, now, target_username))
     connection.execute(
         "UPDATE dashboard_account_auth_codes SET username = ? WHERE username = ?",
         (target_username, source_username),
     )
-    connection.execute(
-        "UPDATE dashboard_user_server_access SET username = ? WHERE username = ? AND guild_id NOT IN (SELECT guild_id FROM dashboard_user_server_access WHERE username = ?)",
-        (target_username, source_username, target_username),
-    )
-    connection.execute("DELETE FROM dashboard_user_server_access WHERE username = ?", (source_username,))
-    if is_bot_owner_username(source_username) or normalize_role(source["role"]) == "bot_owner":
-        connection.execute(
-            """
+    if is_bot_owner_username(source_username):
+        connection.execute("""
             INSERT INTO dashboard_bot_owners (username, source, created_at, updated_at)
             VALUES (?, 'merged', ?, ?)
             ON CONFLICT(username) DO UPDATE SET updated_at = excluded.updated_at
-            """,
-            (target_username, now, now),
-        )
-    if not is_primary_owner_username(source_username):
-        connection.execute("DELETE FROM dashboard_bot_owners WHERE lower(username) = ?", (source_username,))
+        """, (target_username, now, now))
+    connection.execute("DELETE FROM dashboard_bot_owners WHERE lower(username) = ?", (source_username,))
     source_notes = "\n".join(filter(None, [source["notes"] or "", f"Merged into {target_username} by {actor_username or 'dashboard'}. "]))[:1000]
-    connection.execute(
-        """
+    connection.execute("""
         UPDATE dashboard_admin_users
         SET disabled = 1, email = '', discord_user_id = '', guild_ids_json = '[]', notes = ?, updated_at = ?
         WHERE username = ?
-        """,
-        (source_notes, now, source_username),
-    )
+    """, (source_notes, now, source_username))
+    sync_account_role(connection, target_username)
+    sync_account_role(connection, source_username)
     return f"Merged {source_username} into {target_username}. Source account was disabled."
 
 
@@ -14180,8 +14256,12 @@ def dashboard_user_server_access_map(username=""):
 
 
 def upsert_user_server_access(connection, username, guild_ids, role="user", source="manual", preserve_existing_roles=True):
+    """Give an account `role` on each server (keeping roles it already has
+    there unless preserve_existing_roles is False)."""
     username = normalize_account_username(username)
-    role = normalize_role(role)
+    role = normalize_server_role(role)
+    if role == "not_added":
+        return []
     now = utc_now_iso()
     rows = []
     for guild_id in sorted({str(item).strip() for item in guild_ids if str(item).strip()}):
@@ -14190,7 +14270,7 @@ def upsert_user_server_access(connection, username, guild_ids, role="user", sour
             FROM dashboard_user_server_access
             WHERE username = ? AND guild_id = ?
         """, (username, guild_id)).fetchone()
-        row_role = normalize_role(existing["role"]) if existing and preserve_existing_roles else role
+        row_role = normalize_server_role(existing["role"]) if existing and preserve_existing_roles else role
         connection.execute("""
             INSERT INTO dashboard_user_server_access (
                 username, guild_id, role, source, verified_at, updated_at
@@ -14211,6 +14291,7 @@ def upsert_user_server_access(connection, username, guild_ids, role="user", sour
             row_role,
         ))
         rows.append(guild_id)
+    sync_account_role(connection, username)
     return rows
 
 
@@ -14222,21 +14303,26 @@ def prune_user_server_access(connection, username, guild_ids):
             "DELETE FROM dashboard_user_server_access WHERE username = ?",
             (username,),
         )
-        return
-    placeholders = ", ".join("?" for _ in guild_ids)
-    connection.execute(f"""
-        DELETE FROM dashboard_user_server_access
-        WHERE username = ?
-          AND guild_id NOT IN ({placeholders})
-    """, [username] + guild_ids)
+    else:
+        placeholders = ", ".join("?" for _ in guild_ids)
+        connection.execute(f"""
+            DELETE FROM dashboard_user_server_access
+            WHERE username = ?
+              AND guild_id NOT IN ({placeholders})
+        """, [username] + guild_ids)
+    sync_account_role(connection, username)
 
 
 def set_user_server_role(connection, username, guild_id, role, source="manual"):
+    """Set an account's role on one server ("not_added" removes it).
+    Returns the account's new summary role."""
     username = normalize_account_username(username)
     guild_id = str(guild_id or "").strip()
-    role = normalize_role(role)
+    role = normalize_server_role(role)
     if not username or not guild_id:
         raise ValueError("A user and server are required.")
+    if role == "not_added":
+        return remove_user_server_role(connection, username, guild_id)
     now = utc_now_iso()
     connection.execute("""
         INSERT INTO dashboard_user_server_access (
@@ -14248,6 +14334,7 @@ def set_user_server_role(connection, username, guild_id, role, source="manual"):
             source = excluded.source,
             updated_at = excluded.updated_at
     """, (username, guild_id, role, source, now, now))
+    return sync_account_role(connection, username)
 
 
 def remove_user_server_role(connection, username, guild_id):
@@ -14259,19 +14346,7 @@ def remove_user_server_role(connection, username, guild_id):
         "DELETE FROM dashboard_user_server_access WHERE username = ? AND guild_id = ?",
         (username, guild_id),
     )
-    user = connection.execute("""
-        SELECT guild_ids_json
-        FROM dashboard_admin_users
-        WHERE username = ?
-    """, (username,)).fetchone()
-    if user:
-        new_scope = sorted(set(parse_guild_scope(user["guild_ids_json"])) - {guild_id})
-        connection.execute("""
-            UPDATE dashboard_admin_users
-            SET guild_ids_json = ?, updated_at = ?
-            WHERE username = ?
-        """, (json.dumps(new_scope, separators=(",", ":")), utc_now_iso(), username))
-    return True
+    return sync_account_role(connection, username)
 
 
 def dashboard_user_access_rows(user, config_data=None):
@@ -14280,35 +14355,22 @@ def dashboard_user_access_rows(user, config_data=None):
     username = normalize_account_username(user["username"] if user else "")
     if not username:
         return []
-    if is_bot_owner_username(username) or normalize_role(user["role"] if user else "") == "bot_owner":
+    ordered = sorted(configured.items(), key=lambda item: (item[1].get("guild_name") or item[0]).casefold())
+
+    def server_name(guild_id, guild_config):
+        return guild_config.get("brand_name") or guild_config.get("guild_name") or f"Discord {guild_id}"
+
+    if is_bot_owner_username(username):
         return [
-            {
-                "id": str(guild_id),
-                "name": guild_config.get("brand_name") or guild_config.get("guild_name") or f"Discord {guild_id}",
-                "role": "bot_owner",
-                "source": "bot owner",
-            }
-            for guild_id, guild_config in sorted(configured.items(), key=lambda item: (item[1].get("guild_name") or item[0]).casefold())
+            {"id": str(guild_id), "name": server_name(guild_id, guild_config), "role": "bot_owner", "source": "Full Site Access"}
+            for guild_id, guild_config in ordered
         ]
     access_map = dashboard_user_server_access_map(username)
-    legacy_scope = set(parse_guild_scope(user["guild_ids_json"] if user else []))
-    rows = []
-    for guild_id, guild_config in sorted(configured.items(), key=lambda item: (item[1].get("guild_name") or item[0]).casefold()):
-        guild_id = str(guild_id)
-        role = access_map.get(guild_id)
-        source = "per-server access"
-        if not role and guild_id in legacy_scope:
-            role = normalize_role(user["role"] if user else "user")
-            source = "legacy scope"
-        if not role:
-            continue
-        rows.append({
-            "id": guild_id,
-            "name": guild_config.get("brand_name") or guild_config.get("guild_name") or f"Discord {guild_id}",
-            "role": normalize_role(role),
-            "source": source,
-        })
-    return rows
+    return [
+        {"id": str(guild_id), "name": server_name(guild_id, guild_config), "role": access_map[str(guild_id)], "source": "per-server access"}
+        for guild_id, guild_config in ordered
+        if str(guild_id) in access_map
+    ]
 
 
 def dashboard_user_access_summary(user, config_data=None):
@@ -14384,44 +14446,166 @@ def redeem_dashboard_auth_code(connection, username, code, config_data=None):
     guild_id = str(row["guild_id"] or "")
     if guild_id not in (config_data.get("guilds") or {}):
         raise ValueError("That authentication code is for an unknown server.")
-    role = normalize_role(row["role"])
+    role = normalize_server_role(row["role"])
     if role == "not_added":
         raise ValueError("That authentication code does not grant server access.")
-    account = connection.execute("""
-        SELECT username, role, guild_ids_json
-        FROM dashboard_admin_users
-        WHERE username = ?
-    """, (username,)).fetchone()
-    if not account:
+    if not connection.execute(
+        "SELECT 1 FROM dashboard_admin_users WHERE username = ?", (username,)
+    ).fetchone():
         raise ValueError("Account was not found.")
-    set_user_server_role(connection, username, guild_id, role, source="code")
-    new_scope = sorted(set(parse_guild_scope(account["guild_ids_json"])) | {guild_id})
-    account_role = normalize_role(account["role"])
-    new_account_role = "user" if account_role == "not_added" else account_role
+    account_role = set_user_server_role(connection, username, guild_id, role, source="code")
     now = utc_now_iso()
-    connection.execute("""
-        UPDATE dashboard_admin_users
-        SET role = ?, guild_ids_json = ?, updated_at = ?
-        WHERE username = ?
-    """, (new_account_role, json.dumps(new_scope, separators=(",", ":")), now, username))
     connection.execute("""
         UPDATE dashboard_account_auth_codes
         SET used_at = ?, used_by = ?
         WHERE code = ?
     """, (now, username, code))
-    return guild_id, role, new_scope, new_account_role
+    scope = sorted(
+        str(item["guild_id"])
+        for item in connection.execute(
+            "SELECT guild_id FROM dashboard_user_server_access WHERE username = ?",
+            (username,),
+        ).fetchall()
+    )
+    return guild_id, role, scope, account_role
+
+
+INVITE_EXPIRY_CHOICES = {"1": "1 day", "7": "7 days", "30": "30 days", "0": "Never"}
+
+
+def dashboard_invite(code):
+    code = str(code or "").strip()
+    if not code:
+        return None
+    with closing(connect_db()) as connection:
+        return connection.execute(
+            "SELECT * FROM dashboard_invites WHERE code = ? LIMIT 1",
+            (code,),
+        ).fetchone()
+
+
+def dashboard_invite_problem(invite, config_data=None):
+    """Why an invite link cannot be used right now ("" when it can)."""
+    config_data = config_data or load_config()
+    if not invite:
+        return "This invite link is not valid."
+    if invite["revoked_at"]:
+        return "This invite link was turned off."
+    expires_at = parse_database_datetime(invite["expires_at"]) if invite["expires_at"] else None
+    if expires_at and expires_at < datetime.now(timezone.utc):
+        return "This invite link has expired."
+    if int(invite["max_uses"] or 0) and int(invite["uses"] or 0) >= int(invite["max_uses"] or 0):
+        return "This invite link has been used up."
+    if str(invite["guild_id"]) not in (config_data.get("guilds") or {}):
+        return "The server for this invite link is no longer set up."
+    return ""
+
+
+def dashboard_invite_url(code):
+    base_url = configured_public_url(prefer_request=True).rstrip("/")
+    path = url_for("accept_invite", code=code) if has_request_context() else f"/join/{code}"
+    return f"{base_url}{path}" if base_url else path
+
+
+def create_dashboard_invite(connection, guild_id, role, created_by, expires_days=7, max_uses=0):
+    role = normalize_server_role(role)
+    if role == "not_added":
+        raise ValueError("Choose the role the invite gives.")
+    now_dt = datetime.now(timezone.utc)
+    expires_days = int(expires_days or 0)
+    expires_at = (now_dt + timedelta(days=expires_days)).isoformat() if expires_days > 0 else ""
+    max_uses = max(0, int(max_uses or 0))
+    for _ in range(10):
+        code = secrets.token_urlsafe(9)
+        if connection.execute("SELECT 1 FROM dashboard_invites WHERE code = ?", (code,)).fetchone():
+            continue
+        connection.execute("""
+            INSERT INTO dashboard_invites (
+                code, guild_id, role, created_by, created_at, expires_at, max_uses, uses, revoked_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, 0, '')
+        """, (code, str(guild_id), role, str(created_by or ""), now_dt.isoformat(), expires_at, max_uses))
+        return code
+    raise ValueError("Could not create a unique invite link. Try again.")
+
+
+def redeem_dashboard_invite(connection, code, username, config_data=None):
+    """Give `username` the invite's role on its server (never lowers a role
+    the account already has). Returns a message for the person."""
+    config_data = config_data or load_config()
+    username = normalize_account_username(username)
+    invite = connection.execute(
+        "SELECT * FROM dashboard_invites WHERE code = ? LIMIT 1",
+        (str(code or "").strip(),),
+    ).fetchone()
+    problem = dashboard_invite_problem(invite, config_data)
+    if problem:
+        raise ValueError(problem)
+    guild_id = str(invite["guild_id"])
+    server = guild_name_map(config_data).get(guild_id, guild_id)
+    role = normalize_server_role(invite["role"])
+    if is_bot_owner_username(username):
+        message = f"You already have Full Site Access, which covers {server}."
+    else:
+        current = dashboard_user_server_access_map(username).get(guild_id, "not_added")
+        if ROLE_LEVELS[role] > ROLE_LEVELS[normalize_role(current)]:
+            set_user_server_role(connection, username, guild_id, role, source="invite")
+            message = f"You now have {ROLE_LABELS[role]} access on {server}."
+        else:
+            message = f"You already have {ROLE_LABELS[normalize_role(current)]} access on {server}."
+    already_used = connection.execute(
+        "SELECT 1 FROM dashboard_invite_uses WHERE code = ? AND username = ?",
+        (invite["code"], username),
+    ).fetchone()
+    if not already_used:
+        connection.execute(
+            "INSERT INTO dashboard_invite_uses (code, username, used_at) VALUES (?, ?, ?)",
+            (invite["code"], username, utc_now_iso()),
+        )
+        connection.execute(
+            "UPDATE dashboard_invites SET uses = uses + 1 WHERE code = ?",
+            (invite["code"],),
+        )
+    return message
+
+
+def active_dashboard_invites(guild_ids, config_data=None):
+    config_data = config_data or load_config()
+    guild_ids = {str(item) for item in guild_ids}
+    names = guild_name_map(config_data)
+    with closing(connect_db()) as connection:
+        rows = connection.execute("""
+            SELECT *
+            FROM dashboard_invites
+            WHERE COALESCE(revoked_at, '') = ''
+            ORDER BY created_at DESC
+        """).fetchall()
+    invites = []
+    for row in rows:
+        if str(row["guild_id"]) not in guild_ids or dashboard_invite_problem(row, config_data):
+            continue
+        invites.append({
+            "code": row["code"],
+            "guild_id": str(row["guild_id"]),
+            "server": names.get(str(row["guild_id"]), str(row["guild_id"])),
+            "role": normalize_role(row["role"]),
+            "uses": int(row["uses"] or 0),
+            "max_uses": int(row["max_uses"] or 0),
+            "expires_at": row["expires_at"] or "",
+            "created_by": row["created_by"] or "",
+            "url": dashboard_invite_url(row["code"]),
+        })
+    return invites
 
 
 def dashboard_user_max_role(username, fallback_role="user"):
     username = normalize_account_username(username)
     if is_bot_owner_username(username):
         return "bot_owner"
-    max_role = normalize_role(fallback_role)
-    for row in dashboard_user_server_access(username):
-        row_role = normalize_role(row["role"])
-        if ROLE_LEVELS[row_role] > ROLE_LEVELS[max_role]:
-            max_role = row_role
-    return max_role
+    return highest_role(
+        dashboard_user_server_access_map(username).values(),
+        default=fallback_role if normalize_role(fallback_role) != "bot_owner" else "user",
+    )
 
 
 def dashboard_user_by_discord_id(connection, user_id):
@@ -15478,24 +15662,11 @@ def apply_app_login_ticket(payload):
     account = dashboard_user_by_login(username)
     if not account or int(account["disabled"] or 0):
         return False, "That dashboard account is not available."
-    config_data = load_config()
-    role = "bot_owner" if is_bot_owner_username(account["username"]) else normalize_role(account["role"] or payload.get("role") or "user")
-    login_role = dashboard_user_max_role(account["username"], role)
-    scope_ids = parse_guild_scope(payload.get("guild_ids") or account["guild_ids_json"])
-    if role == "bot_owner":
-        scope_ids = sorted(str(guild_id) for guild_id in (config_data.get("guilds") or {}))
-    remember_dashboard_session()
-    session["sdac_account_username"] = account["username"]
-    session["sdac_account_role"] = role
-    session["sdac_account_guild_ids"] = scope_ids
-    session["sdac_oauth_available_guild_ids"] = scope_ids
-    session["sdac_discord_user_id"] = account["discord_user_id"] or payload.get("discord_user_id") or ""
-    if ROLE_LEVELS.get(login_role, 0) >= ROLE_LEVELS["moderator"]:
-        session["sdac_admin"] = True
-        session["sdac_admin_username"] = account["username"]
-        session["sdac_admin_role"] = login_role
-        session["sdac_admin_auth"] = "app-ticket"
-        session["sdac_admin_guild_ids"] = scope_ids
+    start_signed_in_session(
+        account,
+        "app-ticket",
+        discord_user_id=account["discord_user_id"] or payload.get("discord_user_id") or "",
+    )
     return True, "Signed in."
 
 
@@ -15799,50 +15970,26 @@ def admin_login():
             error = "Too many failed login attempts. Try again in a few minutes."
         else:
             user = dashboard_user_by_login(username)
-            role = ""
-            login_ok = False
-            if user and not int(user["disabled"] or 0):
-                login_ok = check_password_hash(user["password_hash"], password)
-                role = "bot_owner" if is_bot_owner_username(user["username"]) else normalize_role(user["role"])
-                role = dashboard_user_max_role(user["username"], role)
-
-            if login_ok and ROLE_LEVELS.get(role, 0) >= ROLE_LEVELS["moderator"]:
+            login_ok = bool(
+                user
+                and not int(user["disabled"] or 0)
+                and check_password_hash(user["password_hash"], password)
+            )
+            if login_ok and account_has_staff_access(user["username"]):
                 clear_login_failures(remote_key)
-                remember_dashboard_session()
-                session["sdac_admin"] = True
-                session["sdac_admin_username"] = user["username"]
-                session["sdac_admin_role"] = role
-                session["sdac_admin_auth"] = "password"
-                session["sdac_account_username"] = user["username"]
-                session["sdac_account_role"] = role
-                session["sdac_account_guild_ids"] = parse_guild_scope(user["guild_ids_json"])
-                session["sdac_discord_user_id"] = user["discord_user_id"] or ""
-                session["sdac_admin_guild_ids"] = (
-                    parse_guild_scope(user["guild_ids_json"])
-                    if user
-                    else []
-                )
-                if user:
-                    with database() as connection:
-                        upsert_user_server_access(
-                            connection,
-                            user["username"],
-                            parse_guild_scope(user["guild_ids_json"]),
-                            role=normalize_role(user["role"]),
-                            source="legacy",
-                        )
-                        connection.execute("""
-                            UPDATE dashboard_admin_users
-                            SET last_login_at = ?
-                            WHERE username = ?
-                        """, (utc_now_iso(), user["username"]))
+                start_signed_in_session(user, "password")
                 with database() as connection:
+                    connection.execute("""
+                        UPDATE dashboard_admin_users
+                        SET last_login_at = ?
+                        WHERE username = ?
+                    """, (utc_now_iso(), user["username"]))
                     add_admin_audit_log(
                         connection,
                         None,
                         "dashboard_login_success",
                         user["username"],
-                        f"{user['username']} ({role})",
+                        f"{user['username']} ({ROLE_LABELS.get(normalize_role(user['role']), user['role'])})",
                         "dashboard",
                         "admin_login",
                         "Admin login succeeded.",
@@ -15955,10 +16102,10 @@ def account_register():
                     account_username,
                     f"User account registered with email {normalized_email}.",
                 )
-            remember_dashboard_session()
-            session["sdac_account_username"] = account_username
-            session["sdac_account_role"] = "not_added"
-            session["sdac_discord_user_id"] = normalized_discord_user_id
+            start_signed_in_session(dashboard_user(account_username), "register")
+            pending_invite = session.pop("sdac_pending_invite", "")
+            if pending_invite:
+                return redirect(url_for("accept_invite", code=pending_invite))
             return redirect(url_for(
                 "account_home",
                 notice="Account created.",
@@ -15999,21 +16146,8 @@ def account_login():
                 and check_password_hash(account["password_hash"], password)
             ):
                 clear_login_failures(remote_key)
-                remember_dashboard_session()
-                session["sdac_account_username"] = account["username"]
-                account_role = "bot_owner" if is_bot_owner_username(account["username"]) else normalize_role(account["role"])
-                login_role = dashboard_user_max_role(account["username"], account_role)
-                session["sdac_account_role"] = account_role
-                session["sdac_account_guild_ids"] = parse_guild_scope(account["guild_ids_json"])
-                session["sdac_discord_user_id"] = account["discord_user_id"] or ""
+                start_signed_in_session(account, "account")
                 with database() as connection:
-                    upsert_user_server_access(
-                        connection,
-                        account["username"],
-                        parse_guild_scope(account["guild_ids_json"]),
-                        role=account_role,
-                        source="legacy",
-                    )
                     connection.execute("""
                         UPDATE dashboard_admin_users
                         SET last_login_at = ?
@@ -16028,14 +16162,6 @@ def account_login():
                         "dashboard_user",
                         account["username"],
                         "User account login succeeded.",
-                    )
-                if ROLE_LEVELS.get(login_role, 0) >= ROLE_LEVELS["moderator"]:
-                    session["sdac_admin"] = True
-                    session["sdac_admin_username"] = account["username"]
-                    session["sdac_admin_role"] = login_role
-                    session["sdac_admin_auth"] = "account"
-                    session["sdac_admin_guild_ids"] = parse_guild_scope(
-                        account["guild_ids_json"]
                     )
                 return redirect(next_url)
             record_login_failure(remote_key)
@@ -16119,7 +16245,7 @@ def account_oauth_callback():
                     password_hash, role, disabled, email_verified,
                     created_ip, created_at, updated_at, guild_ids_json
                 )
-                VALUES (?, '', ?, ?, ?, 'user', 0, 1, ?, ?, ?, ?)
+                VALUES (?, '', ?, ?, ?, 'user', 0, 1, ?, ?, ?, '[]')
             """, (
                 account_username,
                 username or account_username,
@@ -16128,29 +16254,25 @@ def account_oauth_callback():
                 request.remote_addr or "",
                 now,
                 now,
-                json.dumps(oauth_guild_ids, separators=(",", ":")),
             ))
             account = dashboard_user_by_discord_id(connection, user_id)
         elif int(account["disabled"] or 0):
             return redirect(url_for("account_login", notice="That account is disabled.", error=1))
-        role = "bot_owner" if is_bot_owner_username(account["username"]) else normalize_role(account["role"])
-        scope_ids = sorted((set(config_data.get("guilds") or {}) if role == "bot_owner" else set(oauth_guild_ids)))
+        # Servers Discord says this person is in get User access (roles they
+        # already have there are kept).
         upsert_user_server_access(
             connection,
             account["username"],
-            scope_ids,
-            role=role if role == "bot_owner" else "user",
+            oauth_guild_ids,
+            role="user",
             source="oauth",
         )
-        login_role = dashboard_user_max_role(account["username"], role)
         connection.execute("""
             UPDATE dashboard_admin_users
             SET last_login_at = ?, updated_at = ?,
-                display_name = COALESCE(NULLIF(display_name, ''), ?),
-                role = ?,
-                guild_ids_json = ?
+                display_name = COALESCE(NULLIF(display_name, ''), ?)
             WHERE username = ?
-        """, (now, now, username, role, json.dumps(scope_ids, separators=(",", ":")), account["username"]))
+        """, (now, now, username, account["username"]))
         add_admin_audit_log(
             connection,
             None,
@@ -16161,20 +16283,10 @@ def account_oauth_callback():
             account["username"],
             "User account Discord OAuth login succeeded.",
         )
-    remember_dashboard_session()
-    session["sdac_account_username"] = account["username"]
-    session["sdac_account_role"] = role
-    session["sdac_account_guild_ids"] = scope_ids
-    session["sdac_oauth_available_guild_ids"] = oauth_guild_ids
-    session["sdac_discord_user_id"] = user_id
-    if ROLE_LEVELS.get(login_role, 0) >= ROLE_LEVELS["moderator"]:
-        session["sdac_admin"] = True
-        session["sdac_admin_username"] = account["username"]
-        session["sdac_admin_role"] = login_role
-        session["sdac_admin_auth"] = "discord"
-        session["sdac_admin_guild_ids"] = scope_ids
+    start_signed_in_session(account, "discord", discord_user_id=user_id, oauth_guild_ids=oauth_guild_ids)
     session.pop("sdac_account_oauth_state", None)
     next_url = stored_next_url or safe_next_url(session.pop("sdac_account_oauth_next", None), url_for("account_home"))
+    scope_ids = current_account_allowed_guild_ids(config_data)
     if not scope_ids or (new_account and len(scope_ids) != 1):
         return redirect(url_for("account_server", next=next_url, notice="Choose the Discord server you are joining from."))
     return redirect(next_url)
@@ -16218,29 +16330,15 @@ def account_server():
                 error=1,
             ))
         session["sdac_guild_id"] = guild_id
-        existing_scope = current_account_allowed_guild_ids(config_data)
-        if guild_id not in existing_scope:
-            new_scope = sorted(existing_scope | {guild_id})
+        if guild_id not in current_account_allowed_guild_ids(config_data):
             with database() as connection:
                 upsert_user_server_access(
                     connection,
                     current_account_username(),
                     [guild_id],
-                    role=normalize_role(session.get("sdac_account_role")),
+                    role="user",
                     source="selected",
                 )
-                connection.execute("""
-                    UPDATE dashboard_admin_users
-                    SET guild_ids_json = ?, updated_at = ?
-                    WHERE username = ?
-                """, (
-                    json.dumps(new_scope, separators=(",", ":")),
-                    utc_now_iso(),
-                    current_account_username(),
-                ))
-            session["sdac_account_guild_ids"] = new_scope
-            if is_admin_logged_in() and current_admin_role() != "bot_owner":
-                session["sdac_admin_guild_ids"] = new_scope
         return redirect(next_url)
     return render_template_string(
         ACCOUNT_SERVER_HTML,
@@ -16372,7 +16470,7 @@ def account_access_debug():
 </body>
 </html>
 """,
-        account_role=normalize_role(account["role"] if account else session.get("sdac_account_role")),
+        account_role=normalize_role(account["role"] if account else current_account_role()),
         admin_role=current_admin_role() if is_admin_logged_in() else "not-admin",
         allowed_ids=allowed_ids,
         current_account_username=current_account_username(),
@@ -17054,7 +17152,7 @@ def account_auth_code():
     config_data = load_config()
     try:
         with database() as connection:
-            guild_id, role, new_scope, new_account_role = redeem_dashboard_auth_code(
+            guild_id, role, _scope, _account_role = redeem_dashboard_auth_code(
                 connection,
                 current_account_username(),
                 code,
@@ -17070,14 +17168,6 @@ def account_auth_code():
                 current_account_username(),
                 f"Redeemed account authentication code for {guild_id} as {role}.",
             )
-        session["sdac_account_guild_ids"] = new_scope
-        session["sdac_account_role"] = new_account_role
-        if ROLE_LEVELS.get(role, -1) >= ROLE_LEVELS["moderator"]:
-            session["sdac_admin"] = True
-            session["sdac_admin_username"] = current_account_username()
-            session["sdac_admin_role"] = dashboard_user_max_role(current_account_username(), new_account_role)
-            session["sdac_admin_auth"] = "code"
-            session["sdac_admin_guild_ids"] = new_scope
         guild_label = guild_name_map(config_data).get(guild_id, guild_id)
         return redirect(url_for("account_home", notice=f"Server access authenticated for {guild_label}."))
     except ValueError as error:
@@ -17086,19 +17176,16 @@ def account_auth_code():
 
 @app.route("/account/logout")
 def account_logout():
-    session.pop("sdac_account_username", None)
-    session.pop("sdac_account_role", None)
-    session.pop("sdac_account_guild_ids", None)
-    session.pop("sdac_admin", None)
-    session.pop("sdac_admin_username", None)
-    session.pop("sdac_admin_role", None)
-    session.pop("sdac_admin_auth", None)
-    session.pop("sdac_admin_guild_ids", None)
-    session.pop("sdac_mal_oauth_state", None)
-    session.pop("sdac_mal_oauth_verifier", None)
-    session.pop("sdac_mal_oauth_username", None)
-    session.pop("sdac_anilist_oauth_state", None)
-    session.pop("sdac_anilist_oauth_username", None)
+    clear_signed_in_session()
+    for key in (
+        "sdac_mal_oauth_state",
+        "sdac_mal_oauth_verifier",
+        "sdac_mal_oauth_username",
+        "sdac_anilist_oauth_state",
+        "sdac_anilist_oauth_username",
+        "sdac_pending_invite",
+    ):
+        session.pop(key, None)
     return redirect(url_for("index"))
 
 
@@ -17111,22 +17198,18 @@ def account_home():
         ))
     account = dashboard_user(current_account_username())
     if not account or int(account["disabled"] or 0):
-        session.pop("sdac_account_username", None)
-        session.pop("sdac_account_role", None)
-        session.pop("sdac_discord_user_id", None)
+        clear_signed_in_session()
         return redirect(url_for(
             "account_login",
             notice="Please log in again.",
             error=1,
         ))
-    role = normalize_role(account["role"])
-    max_role = dashboard_user_max_role(account["username"], role)
     return render_template_string(
         ACCOUNT_HOME_HTML,
         account=account,
         access_summary=dashboard_user_access_summary(account, load_config()),
         admin_key=ADMIN_KEY,
-        can_open_admin=ROLE_LEVELS.get(max_role, -1) >= ROLE_LEVELS["moderator"],
+        can_open_admin=account_has_staff_access(account["username"]),
         csrf_token=get_csrf_token(),
         error=request.args.get("error") == "1",
         anilist_callback_url=anilist_redirect_uri(configured_public_url(prefer_request=True)),
@@ -17155,12 +17238,8 @@ def admin_logout():
                 "admin_logout",
                 "Admin logged out.",
             )
-    session.pop("sdac_admin", None)
-    session.pop("sdac_admin_username", None)
-    session.pop("sdac_admin_role", None)
-    session.pop("sdac_admin_auth", None)
-    session.pop("sdac_admin_guild_ids", None)
-    session.pop("sdac_discord_user_id", None)
+    # One sign-in: signing out of the admin pages signs the account out too.
+    clear_signed_in_session()
     return redirect(url_for("index"))
 
 
@@ -18067,8 +18146,50 @@ def admin_users():
     notice = request.args.get("notice", "")
     error = request.args.get("error") == "1"
     config_data = load_config()
+    configured_ids = {str(guild_id) for guild_id in (config_data.get("guilds") or {})}
     guild_names = guild_name_map(config_data)
     actor_id, actor_name = web_actor()
+    actor_username = current_admin_username().casefold()
+    actor_has_site_access = is_bot_owner_username(actor_username)
+
+    def actor_role_on(guild_id):
+        return current_admin_role_for_guild(str(guild_id), config_data)
+
+    def load_account(connection, username):
+        user = connection.execute("""
+            SELECT username, role, disabled
+            FROM dashboard_admin_users
+            WHERE username = ?
+        """, (username,)).fetchone()
+        if not user:
+            raise ValueError("Dashboard user was not found.")
+        return user
+
+    def audit(connection, guild_id, action_name, target, details):
+        add_admin_audit_log(
+            connection,
+            guild_id,
+            action_name,
+            actor_id,
+            actor_name,
+            "dashboard_user",
+            target,
+            details,
+        )
+
+    def check_unique_contact(connection, username, email, discord_user_id):
+        if email and connection.execute("""
+            SELECT 1 FROM dashboard_admin_users
+            WHERE lower(COALESCE(email, '')) = ? AND username != ?
+            LIMIT 1
+        """, (email, username)).fetchone():
+            raise ValueError("That email address already belongs to another account.")
+        if discord_user_id and connection.execute("""
+            SELECT 1 FROM dashboard_admin_users
+            WHERE discord_user_id = ? AND username != ?
+            LIMIT 1
+        """, (discord_user_id, username)).fetchone():
+            raise ValueError("That Discord user ID already belongs to another account.")
 
     if request.method == "POST":
         require_csrf_token()
@@ -18077,12 +18198,8 @@ def admin_users():
             with database() as connection:
                 if action == "request_owner_ban_code":
                     username = normalize_account_username(request.form.get("username", ""))
-                    user = connection.execute("""
-                        SELECT username, role, disabled
-                        FROM dashboard_admin_users
-                        WHERE username = ?
-                    """, (username,)).fetchone()
-                    if not user or normalize_role(user["role"]) != "owner":
+                    user = load_account(connection, username)
+                    if normalize_role(user["role"]) != "owner":
                         raise ValueError("Owner account was not found.")
                     if not current_admin_is_primary_owner() or is_primary_owner_username(username):
                         abort(403)
@@ -18090,151 +18207,83 @@ def admin_users():
                     notice = f"Owner-ban code for {username}: {code}. It expires in 10 minutes."
                 elif action == "ban_dashboard_user":
                     username = normalize_account_username(request.form.get("username", ""))
-                    owner_code = request.form.get("owner_code", "")
-                    user = connection.execute("""
-                        SELECT username, role, disabled
-                        FROM dashboard_admin_users
-                        WHERE username = ?
-                    """, (username,)).fetchone()
-                    if not user:
-                        raise ValueError("Dashboard user was not found.")
-                    if not can_ban_dashboard_user(user["role"], username, owner_code):
+                    user = load_account(connection, username)
+                    if not can_ban_dashboard_user(user["role"], username, request.form.get("owner_code", "")):
                         abort(403)
-                    now = utc_now_iso()
                     connection.execute("""
                         UPDATE dashboard_admin_users
                         SET disabled = 1, updated_at = ?
                         WHERE username = ?
-                    """, (now, username))
-                    add_admin_audit_log(
-                        connection,
-                        None,
-                        "dashboard_ban_user",
-                        actor_id,
-                        actor_name,
-                        "dashboard_user",
-                        username,
-                        f"Banned dashboard user {username}.",
-                    )
+                    """, (utc_now_iso(), username))
+                    audit(connection, None, "dashboard_ban_user", username, f"Banned dashboard user {username}.")
                     notice = f"Dashboard user {username} banned."
-                elif action == "promote_dashboard_user":
+                elif action == "unban_dashboard_user":
                     username = normalize_account_username(request.form.get("username", ""))
-                    new_role = normalize_role(request.form.get("role", "user"))
-                    user = connection.execute("""
-                        SELECT username, role, disabled
-                        FROM dashboard_admin_users
-                        WHERE username = ?
-                    """, (username,)).fetchone()
-                    if not user:
-                        raise ValueError("Dashboard user was not found.")
-                    if not can_promote_dashboard_user(user["role"], new_role, username):
+                    user = load_account(connection, username)
+                    if not can_manage_dashboard_user(user["role"], username):
                         abort(403)
-                    now = utc_now_iso()
                     connection.execute("""
                         UPDATE dashboard_admin_users
-                        SET role = ?, disabled = 0, approved_by = COALESCE(approved_by, ?),
-                            approved_at = COALESCE(approved_at, ?), updated_at = ?
+                        SET disabled = 0, updated_at = ?
                         WHERE username = ?
-                    """, (new_role, current_admin_username(), now, now, username))
-                    if new_role == "bot_owner":
-                        connection.execute("""
-                            INSERT INTO dashboard_bot_owners (
-                                username, source, created_at, updated_at
-                            )
-                            VALUES (?, 'manual', ?, ?)
-                            ON CONFLICT(username) DO UPDATE SET
-                                updated_at = excluded.updated_at
-                        """, (username, now, now))
-                    elif not is_primary_owner_username(username):
-                        connection.execute("""
-                            DELETE FROM dashboard_bot_owners
-                            WHERE lower(username) = ?
-                        """, (username,))
-                    if username == current_admin_username().casefold():
-                        session["sdac_admin_role"] = new_role
-                    add_admin_audit_log(
+                    """, (utc_now_iso(), username))
+                    audit(connection, None, "dashboard_unban_user", username, f"Unbanned dashboard user {username}.")
+                    notice = f"Dashboard user {username} can sign in again."
+                elif action in {"set_site_access", "promote_dashboard_user"}:
+                    username = normalize_account_username(request.form.get("username", ""))
+                    if action == "set_site_access":
+                        enabled = request.form.get("enabled") == "1"
+                    else:
+                        enabled = normalize_role(request.form.get("role", "user")) == "bot_owner"
+                    load_account(connection, username)
+                    if not actor_has_site_access or username == actor_username:
+                        abort(403)
+                    set_site_access(connection, username, enabled)
+                    audit(
                         connection,
                         None,
-                        "dashboard_promote_user",
-                        actor_id,
-                        actor_name,
-                        "dashboard_user",
+                        "dashboard_set_site_access",
                         username,
-                        f"Set dashboard user {username} role to {new_role}.",
+                        f"{'Granted' if enabled else 'Removed'} Full Site Access for {username}.",
                     )
-                    notice = f"Dashboard user {username} role saved as {new_role}."
+                    notice = (
+                        f"{username} now has Full Site Access."
+                        if enabled
+                        else f"{username} no longer has Full Site Access."
+                    )
                 elif action in {"set_dashboard_server_role", "add_dashboard_user_to_server"}:
                     username = normalize_account_username(request.form.get("username", ""))
                     guild_id = request.form.get("guild_id", "").strip()
                     new_role = normalize_role(request.form.get("role", "user"))
-                    if guild_id not in (config_data.get("guilds") or {}):
+                    if guild_id not in configured_ids:
                         raise ValueError("Unknown server selected.")
-                    if not can_admin_access_guild(guild_id, config_data):
+                    load_account(connection, username)
+                    if is_bot_owner_username(username):
+                        raise ValueError(f"{username} has Full Site Access, which already covers every server.")
+                    current_role = dashboard_user_server_access_map(username).get(guild_id, "not_added")
+                    choices = server_role_choices(actor_role_on(guild_id), current_role, username == actor_username)
+                    if new_role not in choices:
                         abort(403)
-                    user = connection.execute("""
-                        SELECT username, role, disabled, guild_ids_json
-                        FROM dashboard_admin_users
-                        WHERE username = ?
-                    """, (username,)).fetchone()
-                    if not user:
-                        raise ValueError("Dashboard user was not found.")
-                    access_map = dashboard_user_server_access_map(username)
-                    if action == "set_dashboard_server_role" and guild_id not in access_map and normalize_role(user["role"]) != "bot_owner":
-                        raise ValueError("That user is not linked to the selected server yet.")
-                    current_target_role = access_map.get(guild_id, "not_added" if action == "add_dashboard_user_to_server" else normalize_role(user["role"]))
-                    if not can_promote_dashboard_user(current_target_role, new_role, username):
-                        abort(403)
-                    if new_role == "not_added":
-                        remove_user_server_role(connection, username, guild_id)
-                        new_scope = sorted(set(parse_guild_scope(user["guild_ids_json"])) - {guild_id})
-                        audit_details = f"Removed dashboard user {username} from {guild_id}."
-                        notice = f"Removed {username} from that server."
+                    server = guild_names.get(guild_id, guild_id)
+                    if new_role == current_role:
+                        notice = f"{username} already has that role on {server}."
                     else:
                         set_user_server_role(connection, username, guild_id, new_role)
-                        new_scope = sorted(set(parse_guild_scope(user["guild_ids_json"])) | {guild_id})
-                        new_account_role = "user" if normalize_role(user["role"]) == "not_added" else normalize_role(user["role"])
-                        connection.execute("""
-                            UPDATE dashboard_admin_users
-                            SET role = ?, guild_ids_json = ?, updated_at = ?
-                            WHERE username = ?
-                        """, (
-                            new_account_role,
-                            json.dumps(new_scope, separators=(",", ":")),
-                            utc_now_iso(),
-                            username,
-                        ))
-                        audit_details = f"Set dashboard user {username} role to {new_role} on {guild_id}."
-                        notice = f"Server role saved for {username}."
-                    if username == current_admin_username().casefold():
-                        session["sdac_admin_guild_ids"] = new_scope
-                    if username == current_account_username().casefold():
-                        session["sdac_account_guild_ids"] = new_scope
-                    add_admin_audit_log(
-                        connection,
-                        guild_id,
-                        "dashboard_set_server_role",
-                        actor_id,
-                        actor_name,
-                        "dashboard_user",
-                        username,
-                        audit_details,
-                    )
+                        if new_role == "not_added":
+                            details = f"Removed dashboard user {username} from {guild_id}."
+                            notice = f"Removed {username} from {server}."
+                        else:
+                            details = f"Set dashboard user {username} role to {new_role} on {guild_id}."
+                            notice = f"{username} is now {ROLE_LABELS[new_role]} on {server}."
+                        audit(connection, guild_id, "dashboard_set_server_role", username, details)
                 elif action == "issue_dashboard_auth_code":
                     username = normalize_account_username(request.form.get("username", ""))
                     guild_id = request.form.get("guild_id", "").strip()
                     role = normalize_role(request.form.get("role", "user"))
-                    if guild_id not in (config_data.get("guilds") or {}):
+                    if guild_id not in configured_ids:
                         raise ValueError("Unknown server selected.")
-                    if not can_admin_access_guild(guild_id, config_data):
-                        abort(403)
-                    user = connection.execute("""
-                        SELECT username, role, disabled
-                        FROM dashboard_admin_users
-                        WHERE username = ?
-                    """, (username,)).fetchone()
-                    if not user:
-                        raise ValueError("Dashboard user was not found.")
-                    if not can_promote_dashboard_user("not_added", role, username):
+                    load_account(connection, username)
+                    if role == "not_added" or role not in server_role_choices(actor_role_on(guild_id), "not_added"):
                         abort(403)
                     code, expires_at = issue_dashboard_auth_code(
                         connection,
@@ -18243,18 +18292,166 @@ def admin_users():
                         role,
                         current_admin_username(),
                     )
-                    add_admin_audit_log(
+                    audit(
                         connection,
                         guild_id,
                         "dashboard_issue_auth_code",
-                        actor_id,
-                        actor_name,
-                        "dashboard_user",
                         username,
                         f"Issued account authentication code for {username} on {guild_id} as {role}.",
                     )
-                    guild_label = guild_names.get(guild_id, guild_id)
-                    notice = f"Auth code for {username} on {guild_label}: {code}. It expires at {expires_at}."
+                    notice = f"Auth code for {username} on {guild_names.get(guild_id, guild_id)}: {code}. It expires at {expires_at}."
+                elif action == "create_invite":
+                    guild_id = request.form.get("guild_id", "").strip()
+                    role = normalize_role(request.form.get("role", "user"))
+                    expires_days = request.form.get("expires_days", "7").strip()
+                    if expires_days not in INVITE_EXPIRY_CHOICES:
+                        raise ValueError("Choose how long the invite link works.")
+                    try:
+                        max_uses = int(request.form.get("max_uses", "").strip() or 0)
+                    except ValueError:
+                        raise ValueError("Max uses must be a whole number (blank for no limit).")
+                    if max_uses < 0:
+                        raise ValueError("Max uses must be a whole number (blank for no limit).")
+                    if guild_id not in configured_ids:
+                        raise ValueError("Unknown server selected.")
+                    if role == "not_added" or role not in server_role_choices(actor_role_on(guild_id), "not_added"):
+                        abort(403)
+                    code = create_dashboard_invite(
+                        connection,
+                        guild_id,
+                        role,
+                        current_admin_username(),
+                        int(expires_days),
+                        max_uses,
+                    )
+                    add_admin_audit_log(
+                        connection,
+                        guild_id,
+                        "dashboard_create_invite",
+                        actor_id,
+                        actor_name,
+                        "dashboard_invite",
+                        code,
+                        f"Created an invite link for {ROLE_LABELS[role]} on {guild_id}.",
+                    )
+                    notice = f"Invite link created: {dashboard_invite_url(code)}"
+                elif action == "revoke_invite":
+                    code = request.form.get("code", "").strip()
+                    invite = connection.execute(
+                        "SELECT guild_id FROM dashboard_invites WHERE code = ?",
+                        (code,),
+                    ).fetchone()
+                    if not invite:
+                        raise ValueError("Invite link was not found.")
+                    if not role_at_least(actor_role_on(invite["guild_id"]), "admin"):
+                        abort(403)
+                    connection.execute(
+                        "UPDATE dashboard_invites SET revoked_at = ? WHERE code = ?",
+                        (utc_now_iso(), code),
+                    )
+                    add_admin_audit_log(
+                        connection,
+                        str(invite["guild_id"]),
+                        "dashboard_revoke_invite",
+                        actor_id,
+                        actor_name,
+                        "dashboard_invite",
+                        code,
+                        "Turned off an invite link.",
+                    )
+                    notice = "Invite link turned off."
+                elif action == "create_dashboard_user":
+                    email = normalize_email(request.form.get("email", "")) if request.form.get("email", "").strip() else ""
+                    discord_user_id = normalize_discord_user_id(request.form.get("discord_user_id", ""))
+                    username = normalize_account_username(request.form.get("username", ""), email)
+                    display_name = request.form.get("display_name", "").strip()[:120]
+                    password = request.form.get("password", "")
+                    guild_id = request.form.get("guild_id", "").strip()
+                    role = normalize_role(request.form.get("role", "user"))
+                    if len(password) < 10:
+                        raise ValueError("Password must be at least 10 characters.")
+                    if guild_id:
+                        if guild_id not in configured_ids:
+                            raise ValueError("Unknown server selected.")
+                        if role == "not_added" or role not in server_role_choices(actor_role_on(guild_id), "not_added"):
+                            abort(403)
+                    elif not has_sidebar_admin_role("admin"):
+                        abort(403)
+                    if connection.execute(
+                        "SELECT 1 FROM dashboard_admin_users WHERE username = ?",
+                        (username,),
+                    ).fetchone():
+                        raise ValueError("That username is already taken.")
+                    check_unique_contact(connection, username, email, discord_user_id)
+                    now = utc_now_iso()
+                    connection.execute("""
+                        INSERT INTO dashboard_admin_users (
+                            username, email, display_name, discord_user_id,
+                            password_hash, role, disabled, created_at,
+                            updated_at, guild_ids_json, approved_by, approved_at
+                        )
+                        VALUES (?, ?, ?, ?, ?, 'not_added', 0, ?, ?, '[]', ?, ?)
+                    """, (
+                        username,
+                        email,
+                        display_name,
+                        discord_user_id,
+                        generate_password_hash(password),
+                        now,
+                        now,
+                        current_admin_username(),
+                        now,
+                    ))
+                    if guild_id:
+                        set_user_server_role(connection, username, guild_id, role)
+                        notice = f"Account {username} created as {ROLE_LABELS[role]} on {guild_names.get(guild_id, guild_id)}."
+                    else:
+                        notice = f"Account {username} created without server access."
+                    audit(connection, guild_id or None, "dashboard_create_dashboard_user", username, notice)
+                elif action == "update_dashboard_account":
+                    username = normalize_account_username(request.form.get("username", ""))
+                    user = load_account(connection, username)
+                    if not can_manage_dashboard_user(user["role"], username):
+                        abort(403)
+                    email = normalize_email(request.form.get("email", "")) if request.form.get("email", "").strip() else ""
+                    discord_user_id = normalize_discord_user_id(request.form.get("discord_user_id", ""))
+                    display_name = request.form.get("display_name", "").strip()[:120]
+                    password = request.form.get("password", "")
+                    if password and len(password) < 10:
+                        raise ValueError("Password must be at least 10 characters.")
+                    check_unique_contact(connection, username, email, discord_user_id)
+                    now = utc_now_iso()
+                    connection.execute("""
+                        UPDATE dashboard_admin_users
+                        SET email = ?, display_name = ?, discord_user_id = ?, updated_at = ?
+                        WHERE username = ?
+                    """, (email, display_name, discord_user_id, now, username))
+                    if password:
+                        connection.execute("""
+                            UPDATE dashboard_admin_users
+                            SET password_hash = ?, password_changed_at = ?
+                            WHERE username = ?
+                        """, (generate_password_hash(password), now, username))
+                    audit(connection, None, "dashboard_update_dashboard_user", username, f"Updated account details for {username}.")
+                    notice = f"Account {username} updated."
+                elif action == "merge_dashboard_users":
+                    if not has_sidebar_admin_role("admin"):
+                        abort(403)
+                    if request.form.get("confirm_merge", "").strip() != "MERGE":
+                        raise ValueError("Type MERGE to confirm the user merge.")
+                    notice = merge_dashboard_users(
+                        connection,
+                        request.form.get("source_username", ""),
+                        request.form.get("target_username", ""),
+                        actor_name,
+                    )
+                    audit(
+                        connection,
+                        None,
+                        "dashboard_merge_users",
+                        request.form.get("target_username", ""),
+                        notice,
+                    )
                 elif action == "set_user_lockout":
                     user_id = normalize_discord_user_id(request.form.get("user_id", ""))
                     if not user_id:
@@ -18356,52 +18553,145 @@ def admin_users():
             ))
         return redirect(url_for("admin_users", key=ADMIN_KEY, notice=notice))
 
-    dashboard_user_rows = dashboard_users()
-    access_by_user = {
-        user["username"]: dashboard_user_server_access_map(user["username"])
-        for user in dashboard_user_rows
-    }
-    access_rows_by_user = {
-        user["username"]: dashboard_user_access_rows(user, config_data)
-        for user in dashboard_user_rows
-    }
-    access_summary_by_user = {
-        user["username"]: dashboard_user_access_summary(user, config_data)
-        for user in dashboard_user_rows
-    }
-    addable_guilds_by_user = {
-        user["username"]: dashboard_user_addable_guilds(user, config_data)
-        for user in dashboard_user_rows
-    }
-    matrix_role_labels = ROLE_LABELS
-    assignable_role_labels = {
-        key: label
-        for key, label in ROLE_LABELS.items()
-        if key != "not_added"
-    }
+    search = request.args.get("q", "").strip()
+    search_key = search.casefold()
+    servers = guild_options(config_data)
+    actor_roles = {str(server["id"]): actor_role_on(server["id"]) for server in servers}
+    with closing(connect_db()) as connection:
+        access_rows = connection.execute(
+            "SELECT username, guild_id, role FROM dashboard_user_server_access"
+        ).fetchall()
+        owner_names = {
+            str(row["username"]).casefold()
+            for row in connection.execute("SELECT username FROM dashboard_bot_owners").fetchall()
+        }
+    access = {}
+    for row in access_rows:
+        access.setdefault(str(row["username"]).casefold(), {})[str(row["guild_id"])] = normalize_role(row["role"])
+    primary_owner = primary_owner_username()
+    actor_is_primary = current_admin_is_primary_owner()
+    all_accounts = dashboard_users()
+    accounts = []
+    for user in all_accounts:
+        username = str(user["username"])
+        key = username.casefold()
+        haystack = " ".join([
+            username,
+            user["display_name"] or "",
+            user["email"] or "",
+            user["discord_user_id"] or "",
+        ]).casefold()
+        if search_key and search_key not in haystack:
+            continue
+        role = normalize_role(user["role"])
+        disabled = bool(int(user["disabled"] or 0))
+        site_access = key in owner_names
+        user_access = access.get(key, {})
+        server_cells = []
+        for server in servers:
+            guild_id = str(server["id"])
+            current = user_access.get(guild_id, "not_added")
+            choices = [] if site_access else server_role_choices(actor_roles[guild_id], current, key == actor_username)
+            server_cells.append({
+                "id": guild_id,
+                "name": server["name"],
+                "role": current,
+                "choices": choices,
+            })
+        accounts.append({
+            "username": username,
+            "display_name": user["display_name"] or "",
+            "email": user["email"] or "",
+            "discord_user_id": user["discord_user_id"] or "",
+            "last_login_at": user["last_login_at"] or "",
+            "role": role,
+            "disabled": disabled,
+            "site_access": site_access,
+            "is_primary": key == primary_owner,
+            "servers": server_cells,
+            "hidden_server_count": len([guild_id for guild_id in user_access if guild_id not in actor_roles]),
+            "can_toggle_site_access": actor_has_site_access and key != actor_username and not (site_access and key == primary_owner),
+            "can_ban": not disabled and can_ban_dashboard_user(role, username),
+            "can_owner_code": (not disabled) and actor_is_primary and role == "owner" and key != primary_owner,
+            "can_unban": disabled and can_manage_dashboard_user(role, username),
+            "can_edit": can_manage_dashboard_user(role, username),
+        })
+    invite_servers = [server for server in servers if role_at_least(actor_roles[str(server["id"])], "admin")]
+    invite_roles = [
+        role
+        for role in SERVER_ROLES
+        if any(role in server_role_choices(actor_roles[str(server["id"])], "not_added") for server in invite_servers)
+    ]
     return render_template_string(
         USERS_HTML,
+        accounts=accounts,
+        account_total=len(all_accounts),
+        actor_has_site_access=actor_has_site_access,
         admin_key=ADMIN_KEY,
+        all_accounts=all_accounts,
+        can_merge=has_sidebar_admin_role("admin") and len(all_accounts) >= 2,
         csrf_token=get_csrf_token(),
-        current_admin_is_primary_owner=current_admin_is_primary_owner,
-        can_ban_dashboard_user=can_ban_dashboard_user,
-        can_promote_dashboard_user=can_promote_dashboard_user,
-        access_by_user=access_by_user,
-        access_rows_by_user=access_rows_by_user,
-        access_summary_by_user=access_summary_by_user,
-        addable_guilds_by_user=addable_guilds_by_user,
-        assignable_role_labels=assignable_role_labels,
-        dashboard_users=dashboard_user_rows,
         error=error,
+        expiry_choices=INVITE_EXPIRY_CHOICES,
         guild_names=guild_names,
-        guilds=guild_options(config_data),
+        guilds=servers,
+        invite_roles=invite_roles,
+        invite_servers=invite_servers,
+        invites=active_dashboard_invites([server["id"] for server in invite_servers], config_data),
         known_users=known_discord_users(),
         lockout_scope_labels=LOCKOUT_SCOPE_LABELS,
-        matrix_role_labels=matrix_role_labels,
         notice=notice,
-        primary_owner_username=primary_owner_username(),
         restrictions=dashboard_user_restrictions(),
         role_labels=ROLE_LABELS,
+        search=search,
+        servers=servers,
+    )
+
+
+@app.route("/join/<code>", methods=["GET", "POST"])
+def accept_invite(code):
+    code = str(code or "").strip()[:64]
+    config_data = load_config()
+    invite = dashboard_invite(code)
+    problem = dashboard_invite_problem(invite, config_data)
+    invite_path = url_for("accept_invite", code=code)
+    if request.method == "POST":
+        require_csrf_token()
+        if not is_account_logged_in():
+            return redirect(url_for("account_login", next=invite_path))
+        try:
+            with database() as connection:
+                message = redeem_dashboard_invite(connection, code, current_account_username(), config_data)
+                add_admin_audit_log(
+                    connection,
+                    str(invite["guild_id"]) if invite else None,
+                    "dashboard_invite_used",
+                    current_account_username(),
+                    current_account_username(),
+                    "dashboard_invite",
+                    code,
+                    message,
+                )
+        except ValueError as form_error:
+            return redirect(url_for("accept_invite", code=code, notice=str(form_error), error=1))
+        session.pop("sdac_pending_invite", None)
+        session["sdac_guild_id"] = str(invite["guild_id"])
+        return redirect(url_for("account_home", notice=message))
+    if not problem and not is_account_logged_in():
+        # remembered so that creating an account comes back here
+        session["sdac_pending_invite"] = code
+    return render_template_string(
+        INVITE_HTML,
+        csrf_token=get_csrf_token(),
+        error=request.args.get("error") == "1",
+        invite_path=invite_path,
+        notice=request.args.get("notice", ""),
+        oauth_enabled=oauth_enabled(),
+        problem=problem,
+        role_label=ROLE_LABELS.get(normalize_role(invite["role"]), "User") if invite else "",
+        server=guild_name_map(config_data).get(str(invite["guild_id"]), str(invite["guild_id"])) if invite else "",
+        signed_in=is_account_logged_in(),
+        username=current_account_username(),
     )
 
 
@@ -18421,12 +18711,13 @@ def admin_preview_as():
         guild_id = str(guild_options_rows[0]["id"])
     user = dashboard_user(username)
     access_map = dashboard_user_server_access_map(username)
-    role = "bot_owner" if is_bot_owner_username(username) else normalize_role(user["role"] if user else "user")
-    if guild_id and guild_id in access_map:
-        role = access_map[guild_id]
+    if is_bot_owner_username(username):
+        role = "bot_owner"
+    elif guild_id:
+        role = access_map.get(guild_id, "not_added")
+    else:
+        role = highest_role(access_map.values(), default="not_added")
     allowed_ids = set(config_data.get("guilds") or {}) if is_bot_owner_username(username) else set(access_map)
-    if not allowed_ids and user:
-        allowed_ids = set(parse_guild_scope(user["guild_ids_json"]))
     visible_sections = []
     for label, required_role in [
         ("User", "user"),
@@ -18542,333 +18833,13 @@ def admin_settings():
             "create_dashboard_user",
             "update_dashboard_user",
             "disable_dashboard_user",
+            "merge_dashboard_users",
         }:
-            if not has_admin_role("admin"):
-                abort(403)
-            raw_username = request.form.get("username", "")
-            raw_email = request.form.get("email", "")
-            raw_discord_user_id = request.form.get("discord_user_id", "")
-            display_name = request.form.get("display_name", "").strip()[:120]
-            role = normalize_role(request.form.get("role", "user"))
-            password = request.form.get("password", "")
-            try:
-                email = normalize_email(raw_email)
-                discord_user_id = normalize_discord_user_id(raw_discord_user_id)
-                username = normalize_account_username(raw_username, email)
-                guild_scope = parse_guild_scope(request.form.get("guild_ids", ""))
-            except ValueError as form_error:
-                return redirect(url_for(
-                    "admin_settings",
-                    key=ADMIN_KEY,
-                    notice=str(form_error),
-                    error=1,
-                ))
-            if not can_assign_dashboard_role(role):
-                abort(403)
-            if role != "bot_owner":
-                assignment_role = "owner" if role in {"admin", "owner"} else "admin"
-                allowed_assignment_ids = current_admin_allowed_guild_ids(
-                    config_data,
-                    assignment_role,
-                )
-                if any(guild_id not in allowed_assignment_ids for guild_id in guild_scope):
-                    abort(403)
-            guild_scope_json = json.dumps(guild_scope, separators=(",", ":"))
-            now = utc_now_iso()
-            with database() as connection:
-                if action == "create_dashboard_user":
-                    if not password:
-                        return redirect(url_for(
-                            "admin_settings",
-                            key=ADMIN_KEY,
-                            notice="Password is required for new dashboard users.",
-                            error=1,
-                        ))
-                    existing_email = None
-                    if email:
-                        existing_email = connection.execute("""
-                            SELECT username
-                            FROM dashboard_admin_users
-                            WHERE lower(COALESCE(email, '')) = ?
-                              AND username != ?
-                            LIMIT 1
-                        """, (email, username)).fetchone()
-                    if existing_email:
-                        return redirect(url_for(
-                            "admin_settings",
-                            key=ADMIN_KEY,
-                            notice="That email address already belongs to another account.",
-                            error=1,
-                        ))
-                    existing_discord_id = None
-                    if discord_user_id:
-                        existing_discord_id = connection.execute("""
-                            SELECT username
-                            FROM dashboard_admin_users
-                            WHERE discord_user_id = ?
-                              AND username != ?
-                            LIMIT 1
-                        """, (discord_user_id, username)).fetchone()
-                    if existing_discord_id:
-                        return redirect(url_for(
-                            "admin_settings",
-                            key=ADMIN_KEY,
-                            notice="That Discord user ID already belongs to another account.",
-                            error=1,
-                        ))
-                    connection.execute("""
-                        INSERT INTO dashboard_admin_users (
-                            username, email, display_name, discord_user_id,
-                            password_hash, role, disabled, created_at,
-                            updated_at, guild_ids_json, approved_by, approved_at
-                        )
-                        VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
-                        ON CONFLICT(username) DO UPDATE SET
-                            email = excluded.email,
-                            display_name = excluded.display_name,
-                            discord_user_id = excluded.discord_user_id,
-                            password_hash = excluded.password_hash,
-                            role = excluded.role,
-                            disabled = 0,
-                            guild_ids_json = excluded.guild_ids_json,
-                            approved_by = excluded.approved_by,
-                            approved_at = excluded.approved_at,
-                            updated_at = excluded.updated_at
-                    """, (
-                        username,
-                        email,
-                        display_name,
-                        discord_user_id,
-                        generate_password_hash(password),
-                        role,
-                        now,
-                        now,
-                        guild_scope_json,
-                        current_admin_username(),
-                        now,
-                    ))
-                    assigned_scope = sorted((config_data.get("guilds") or {}).keys()) if role == "bot_owner" else guild_scope
-                    upsert_user_server_access(
-                        connection,
-                        username,
-                        assigned_scope,
-                        role=role,
-                        source="manual",
-                    )
-                    prune_user_server_access(connection, username, assigned_scope)
-                    if role == "bot_owner":
-                        connection.execute("""
-                            INSERT INTO dashboard_bot_owners (
-                                username, source, created_at, updated_at
-                            )
-                            VALUES (?, 'manual', ?, ?)
-                            ON CONFLICT(username) DO UPDATE SET
-                                updated_at = excluded.updated_at
-                        """, (username, now, now))
-                    elif not is_primary_owner_username(username):
-                        connection.execute("""
-                            DELETE FROM dashboard_bot_owners
-                            WHERE lower(username) = ?
-                        """, (username,))
-                    message = f"Dashboard user {username} saved as {role}."
-                elif action == "update_dashboard_user":
-                    user = connection.execute("""
-                        SELECT username, role
-                        FROM dashboard_admin_users
-                        WHERE username = ?
-                    """, (username,)).fetchone()
-                    if not user:
-                        return redirect(url_for(
-                            "admin_settings",
-                            key=ADMIN_KEY,
-                            notice="Dashboard user was not found.",
-                            error=1,
-                        ))
-                    if not can_manage_dashboard_user(user["role"], username):
-                        abort(403)
-                    if not can_assign_dashboard_role(role):
-                        abort(403)
-                    existing_email = None
-                    if email:
-                        existing_email = connection.execute("""
-                            SELECT username
-                            FROM dashboard_admin_users
-                            WHERE lower(COALESCE(email, '')) = ?
-                              AND username != ?
-                            LIMIT 1
-                        """, (email, username)).fetchone()
-                    if existing_email:
-                        return redirect(url_for(
-                            "admin_settings",
-                            key=ADMIN_KEY,
-                            notice="That email address already belongs to another account.",
-                            error=1,
-                        ))
-                    existing_discord_id = None
-                    if discord_user_id:
-                        existing_discord_id = connection.execute("""
-                            SELECT username
-                            FROM dashboard_admin_users
-                            WHERE discord_user_id = ?
-                              AND username != ?
-                            LIMIT 1
-                        """, (discord_user_id, username)).fetchone()
-                    if existing_discord_id:
-                        return redirect(url_for(
-                            "admin_settings",
-                            key=ADMIN_KEY,
-                            notice="That Discord user ID already belongs to another account.",
-                            error=1,
-                        ))
-                    if password:
-                        connection.execute("""
-                            UPDATE dashboard_admin_users
-                            SET email = ?, display_name = ?, discord_user_id = ?,
-                                password_hash = ?, role = ?, guild_ids_json = ?,
-                                disabled = 0,
-                                approved_by = COALESCE(approved_by, ?),
-                                approved_at = COALESCE(approved_at, ?),
-                                password_changed_at = ?,
-                                updated_at = ?
-                            WHERE username = ?
-                        """, (
-                            email,
-                            display_name,
-                            discord_user_id,
-                            generate_password_hash(password),
-                            role,
-                            guild_scope_json,
-                            current_admin_username(),
-                            now,
-                            now,
-                            now,
-                            username,
-                        ))
-                    else:
-                        connection.execute("""
-                            UPDATE dashboard_admin_users
-                            SET email = ?, display_name = ?, discord_user_id = ?,
-                                role = ?, guild_ids_json = ?, disabled = 0,
-                                approved_by = COALESCE(approved_by, ?),
-                                approved_at = COALESCE(approved_at, ?),
-                                updated_at = ?
-                            WHERE username = ?
-                        """, (
-                            email,
-                            display_name,
-                            discord_user_id,
-                            role,
-                            guild_scope_json,
-                            current_admin_username(),
-                            now,
-                            now,
-                            username,
-                        ))
-                    assigned_scope = sorted((config_data.get("guilds") or {}).keys()) if role == "bot_owner" else guild_scope
-                    upsert_user_server_access(
-                        connection,
-                        username,
-                        assigned_scope,
-                        role=role,
-                        source="manual",
-                    )
-                    prune_user_server_access(connection, username, assigned_scope)
-                    if role == "bot_owner":
-                        connection.execute("""
-                            INSERT INTO dashboard_bot_owners (
-                                username, source, created_at, updated_at
-                            )
-                            VALUES (?, 'manual', ?, ?)
-                            ON CONFLICT(username) DO UPDATE SET
-                                updated_at = excluded.updated_at
-                        """, (username, now, now))
-                    elif not is_primary_owner_username(username):
-                        connection.execute("""
-                            DELETE FROM dashboard_bot_owners
-                            WHERE lower(username) = ?
-                        """, (username,))
-                    message = f"Dashboard user {username} updated."
-                    if username == current_account_username().casefold():
-                        session["sdac_account_role"] = role
-                        session["sdac_discord_user_id"] = discord_user_id
-                    if username == current_admin_username().casefold():
-                        session["sdac_admin_role"] = role
-                        session["sdac_admin_guild_ids"] = guild_scope
-                else:
-                    user = connection.execute("""
-                        SELECT username, role
-                        FROM dashboard_admin_users
-                        WHERE username = ?
-                    """, (username,)).fetchone()
-                    if not user:
-                        return redirect(url_for(
-                            "admin_settings",
-                            key=ADMIN_KEY,
-                            notice="Dashboard user was not found.",
-                            error=1,
-                        ))
-                    if not can_manage_dashboard_user(user["role"], username):
-                        abort(403)
-                    connection.execute("""
-                        UPDATE dashboard_admin_users
-                        SET disabled = 1, updated_at = ?
-                        WHERE username = ?
-                    """, (now, username))
-                    message = f"Dashboard user {username} disabled."
-                add_admin_audit_log(
-                    connection,
-                    None,
-                    f"dashboard_{action}",
-                    actor_id,
-                    actor_name,
-                    "dashboard_user",
-                    username,
-                    message,
-                )
             return redirect(url_for(
-                "admin_settings",
+                "admin_users",
                 key=ADMIN_KEY,
-                notice=message,
-            ))
-        if action == "merge_dashboard_users":
-            if not has_admin_role("admin"):
-                abort(403)
-            if request.form.get("confirm_merge", "").strip() != "MERGE":
-                return redirect(url_for(
-                    "admin_settings",
-                    key=ADMIN_KEY,
-                    notice="Type MERGE to confirm the user merge.",
-                    error=1,
-                ))
-            try:
-                with database() as connection:
-                    message = merge_dashboard_users(
-                        connection,
-                        request.form.get("source_username", ""),
-                        request.form.get("target_username", ""),
-                        actor_name,
-                    )
-                    add_admin_audit_log(
-                        connection,
-                        None,
-                        "dashboard_merge_users",
-                        actor_id,
-                        actor_name,
-                        "dashboard_user",
-                        request.form.get("target_username", ""),
-                        message,
-                    )
-            except ValueError as form_error:
-                return redirect(url_for(
-                    "admin_settings",
-                    key=ADMIN_KEY,
-                    notice=str(form_error),
-                    error=1,
-                ))
-            return redirect(url_for(
-                "admin_settings",
-                key=ADMIN_KEY,
-                notice=message,
+                notice="Accounts are managed on the Users page.",
+                error=1,
             ))
         if action == "set_bot_nickname":
             config_data = load_config()
@@ -23831,7 +23802,8 @@ def my_submissions():
     if not account and not is_admin:
         return redirect(url_for("account_login", next=request.full_path))
     account_user_id = str((account["discord_user_id"] if account else "") or "").strip()
-    search_query = request.args.get("q", "").strip() if is_admin else account_user_id
+    # staff can search anyone's submissions; with no search they see their own
+    search_query = (request.args.get("q", "").strip() or account_user_id) if is_admin else account_user_id
     server_options = guild_options(config_data, public_only=not is_admin)
     guild_names = guild_name_map(config_data)
     selected_server_id = selected_guild_id(server_options)
@@ -24521,9 +24493,7 @@ def api_app_bootstrap():
     config_data = load_config()
     account_logged_in = is_account_logged_in()
     admin_logged_in = is_admin_logged_in()
-    account_role = normalize_role(session.get("sdac_account_role") or "user")
-    if account_logged_in and is_bot_owner_username(current_account_username()):
-        account_role = "bot_owner"
+    account_role = current_account_role() if account_logged_in else "user"
     current_guild = (
         request.args.get("guild_id")
         or session.get("sdac_guild_id")
@@ -27644,8 +27614,8 @@ def app_login_complete():
         return redirect(url_for("account_login", next=request.full_path))
     config_data = load_config()
     username = current_account_username()
-    role = normalize_role(session.get("sdac_account_role") or "user")
-    login_role = dashboard_user_max_role(username, role)
+    role = current_account_role()
+    login_role = role
     scope_ids = current_account_allowed_guild_ids(config_data)
     ticket = create_app_login_ticket(
         username,

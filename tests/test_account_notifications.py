@@ -5,6 +5,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from tests.site_owner import ensure_site_owner
+
 import dashboard
 
 
@@ -49,6 +51,7 @@ class AccountNotificationTests(unittest.TestCase):
                 source="test",
                 preserve_existing_roles=False,
             )
+        ensure_site_owner(dashboard, "account-user")
         self.client = dashboard.app.test_client()
 
     def tearDown(self):

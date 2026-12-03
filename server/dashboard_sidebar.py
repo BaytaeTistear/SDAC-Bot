@@ -335,7 +335,7 @@ def admin_sidebar_html(
         username = current_admin_username()
         brand = "Sana-Chan Admin"
     elif is_account_logged_in():
-        account_role = "bot_owner" if is_bot_owner_username(current_account_username()) else normalize_role(session.get("sdac_account_role"))
+        account_role = normalize_role(current_admin_role())
         role = role_labels.get(account_role, "User")
         username = current_account_username()
         brand = "Sana-Chan"

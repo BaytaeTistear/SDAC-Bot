@@ -1,6 +1,6 @@
 # Sana-Chan Bot
 
-Current official backend: **4.5.0**. Current experimental backend: **4.5.3**: settings are stored in the database, so the bot and the website no longer overwrite each other's changes.
+Current official backend: **4.5.0**. Current experimental backend: **4.5.4**: one role per server, a simpler Users page, and invite links.
 
 ## One-Line Linux Install
 

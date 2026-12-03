@@ -1,3 +1,14 @@
+# Sana-Chan Version 4.5.4 Experimental
+
+Version 4.5.4 makes website accounts and roles simpler. Nothing to do when you update: existing roles move over automatically on the first start.
+
+- **One role per server, kept in one place.** An account's role used to be stored three ways (an overall role, a list of servers, and per-server roles), and they could disagree. Now each account has exactly one role on each server, plus an optional **Full Site Access** switch that covers every server. When you update, Sana combines the old values: nobody loses access, and the highest role wins.
+- **Role changes apply straight away.** Sessions no longer keep a copy of your role, so promoting or demoting someone takes effect on their next click, without signing out and in again.
+- **New Users page.** Every account is one row with a role dropdown for each server you manage (pick a role and it saves). Admins can give roles up to Moderator on their own servers; Server Owners can give any server role; only people with Full Site Access can give Full Site Access. Nobody can change their own role, and the primary owner always keeps Full Site Access. Search, add, merge, ban and lockouts are on the same page; the account list on the Settings page now points here.
+- **Invite links.** On the Users page, create a link that gives a role on one server (lasts 1, 7 or 30 days or for ever, with an optional use limit). The person opens it, signs in, creates an account or uses Discord, and gets the role. An invite never lowers a role someone already has, and you can turn a link off at any time.
+- **One sign-in.** Signing in with a password, Discord, a login code or the app now all start the same kind of session, and signing out of the admin pages or your account page signs you out of both.
+- `scripts/reset_admin_login.py --role` now sets per-server roles (for `--guild-ids`, or every configured server when left blank); `--role bot_owner` gives Full Site Access.
+
 # Sana-Chan Version 4.5.3 Experimental
 
 Version 4.5.3 changes how Sana stores its data. Nothing to do when you update: your settings move over automatically on the first start.

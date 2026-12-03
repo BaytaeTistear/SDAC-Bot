@@ -89,6 +89,7 @@ class DashboardAccessTests(unittest.TestCase):
                 """,
                 ("remember-admin", self.dashboard.generate_password_hash(password)),
             )
+        ensure_site_owner(self.dashboard, "remember-admin")
 
         with self.dashboard.app.test_client() as client:
             with client.session_transaction() as session:
@@ -301,7 +302,8 @@ class DashboardAccessTests(unittest.TestCase):
             }
         self.assertEqual(source["disabled"], 1)
         self.assertEqual(source["email"], "")
-        self.assertEqual(self.dashboard.normalize_role(target["role"]), "moderator")
+        # the summary role is the highest server role (owner on 111)
+        self.assertEqual(self.dashboard.normalize_role(target["role"]), "owner")
         self.assertEqual(access["111"], "owner")
         self.assertEqual(access["222"], "moderator")
 
@@ -357,28 +359,27 @@ class DashboardAccessTests(unittest.TestCase):
         self.assertIsNotNone(owner)
         self.assertTrue(self.dashboard.is_bot_owner_username("scoped-user"))
 
-    def test_admin_account_role_keeps_moderator_sidebar_sections(self):
+    def test_server_admin_role_keeps_moderator_sidebar_sections(self):
         with self.dashboard.database() as connection:
             connection.execute("""
                 INSERT INTO dashboard_admin_users (
                     username, email, display_name, password_hash, role,
                     disabled, created_at, updated_at, guild_ids_json
                 )
-                VALUES ('admin-user', '', 'Admin User', 'x', 'admin', 0, '', '', '["111"]')
+                VALUES ('admin-user', '', 'Admin User', 'x', 'user', 0, '', '', '[]')
             """)
             self.dashboard.upsert_user_server_access(
                 connection,
                 "admin-user",
                 ["111"],
-                role="user",
+                role="admin",
                 source="oauth",
                 preserve_existing_roles=False,
             )
         with self.dashboard.app.test_request_context(f"/admin/bot-owner?key={self.dashboard.ADMIN_KEY}"):
-            self.dashboard.session["sdac_admin"] = True
-            self.dashboard.session["sdac_admin_username"] = "admin-user"
-            self.dashboard.session["sdac_admin_role"] = "admin"
-            sections = self.dashboard.admin_sidebar_sections()
+            self.dashboard.session["sdac_account_username"] = "admin-user"
+            with mock.patch.object(self.dashboard, "load_config", return_value=self.config):
+                sections = self.dashboard.admin_sidebar_sections()
         labels = [section["label"] for section in sections]
         self.assertIn("Moderator", labels)
         self.assertNotIn("Server Owner", labels)
@@ -482,7 +483,7 @@ class DashboardAccessTests(unittest.TestCase):
         self.assertEqual(guild_id, "111")
         self.assertEqual(role, "moderator")
         self.assertEqual(scope, ["111"])
-        self.assertEqual(account_role, "user")
+        self.assertEqual(account_role, "moderator")
         self.assertEqual(
             self.dashboard.dashboard_user_server_access_map("scoped-user"),
             {"111": "moderator"},

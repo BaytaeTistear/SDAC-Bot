@@ -3,7 +3,6 @@
 
 import argparse
 import getpass
-import json
 import os
 import re
 import sys
@@ -13,15 +12,7 @@ from pathlib import Path
 from werkzeug.security import generate_password_hash
 
 
-ROLE_LEVELS = {
-    "not_added": -1,
-    "user": 0,
-    "trusted": 0,
-    "moderator": 1,
-    "admin": 2,
-    "owner": 3,
-    "bot_owner": 4,
-}
+ROLE_CHOICES = ("not_added", "user", "trusted", "moderator", "admin", "owner", "bot_owner")
 LEGACY_DEFAULT_USERS = ("owner", "admin", "web-admin")
 
 
@@ -56,8 +47,12 @@ def parse_args():
     parser.add_argument(
         "--role",
         default="owner",
-        choices=tuple(ROLE_LEVELS.keys()),
-        help="Dashboard role. Default: owner",
+        choices=ROLE_CHOICES,
+        help=(
+            "Role to give. bot_owner = Full Site Access (every server); any other "
+            "role is given on each server in --guild-ids (or every configured "
+            "server when --guild-ids is blank). Default: owner"
+        ),
     )
     parser.add_argument(
         "--password",
@@ -67,7 +62,7 @@ def parse_args():
     parser.add_argument(
         "--guild-ids",
         default="",
-        help="Optional comma/space-separated guild IDs. Blank means all servers.",
+        help="Optional comma/space-separated server IDs for --role. Blank means every configured server.",
     )
     parser.add_argument(
         "--db",
@@ -170,10 +165,55 @@ def parse_guild_scope(raw_value):
     return sorted(set(values))
 
 
+def server_roles(connection, username):
+    return {
+        str(row["guild_id"]): row["role"]
+        for row in connection.execute(
+            "SELECT guild_id, role FROM dashboard_user_server_access WHERE username = ? ORDER BY guild_id",
+            (username,),
+        ).fetchall()
+    }
+
+
+def is_site_owner(connection, username):
+    return connection.execute(
+        "SELECT 1 FROM dashboard_bot_owners WHERE lower(username) = ? LIMIT 1",
+        (username.casefold(),),
+    ).fetchone() is not None
+
+
+def sync_account_role(connection, username):
+    """Keep the summary role on the account in step (see dashboard_admin_roles)."""
+    from dashboard_admin_roles import summary_role
+
+    row = connection.execute(
+        "SELECT role FROM dashboard_admin_users WHERE username = ?",
+        (username,),
+    ).fetchone()
+    if not row:
+        return ""
+    role = summary_role(
+        is_site_owner(connection, username),
+        server_roles(connection, username).values(),
+        row["role"],
+    )
+    connection.execute(
+        "UPDATE dashboard_admin_users SET role = ? WHERE username = ?",
+        (role, username),
+    )
+    return role
+
+
+def configured_server_ids(connection):
+    from settings_store import read_settings
+
+    return sorted(str(guild_id) for guild_id in (read_settings(connection).get("guilds") or {}))
+
+
 def print_accounts(connection):
     rows = connection.execute("""
         SELECT username, email, display_name, discord_user_id, role, disabled,
-               guild_ids_json, created_at, updated_at, last_login_at
+               created_at, updated_at, last_login_at
         FROM dashboard_admin_users
         ORDER BY disabled ASC, role DESC, username ASC
     """).fetchall()
@@ -181,8 +221,11 @@ def print_accounts(connection):
         print("No dashboard accounts exist yet.")
         return
     for row in rows:
-        scope = json.loads(row["guild_ids_json"] or "[]")
-        scope_label = "all servers" if not scope else ", ".join(scope)
+        if is_site_owner(connection, row["username"]):
+            scope_label = "Full Site Access"
+        else:
+            roles = server_roles(connection, row["username"])
+            scope_label = ", ".join(f"{guild_id}={role}" for guild_id, role in roles.items()) or "no servers"
         status = "disabled" if int(row["disabled"] or 0) else "active"
         email = row["email"] or "-"
         display = row["display_name"] or "-"
@@ -319,7 +362,6 @@ def main():
             raise SystemExit("--no-password can only be used for existing accounts.")
 
         guild_scope = parse_guild_scope(args.guild_ids)
-        guild_scope_json = json.dumps(guild_scope, separators=(",", ":"))
         if discord_user_id:
             existing_discord_id = connection.execute("""
                 SELECT username
@@ -337,15 +379,13 @@ def main():
                     password_hash, role, disabled, created_at, updated_at, guild_ids_json,
                     approved_by, approved_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 'server shell', ?)
+                VALUES (?, ?, ?, ?, ?, 'not_added', 0, ?, ?, '[]', 'server shell', ?)
                 ON CONFLICT(username) DO UPDATE SET
                     email = excluded.email,
                     display_name = excluded.display_name,
                     discord_user_id = excluded.discord_user_id,
                     password_hash = excluded.password_hash,
-                    role = excluded.role,
                     disabled = 0,
-                    guild_ids_json = excluded.guild_ids_json,
                     approved_by = 'server shell',
                     approved_at = excluded.approved_at,
                     password_changed_at = excluded.updated_at,
@@ -356,17 +396,15 @@ def main():
                 args.display_name.strip()[:120],
                 discord_user_id,
                 password_hash,
-                args.role,
                 now,
                 now,
-                guild_scope_json,
                 now,
             ))
         else:
             connection.execute("""
                 UPDATE dashboard_admin_users
                 SET email = ?, display_name = ?, discord_user_id = ?,
-                    role = ?, disabled = 0, guild_ids_json = ?,
+                    disabled = 0,
                     approved_by = COALESCE(approved_by, 'server shell'),
                     approved_at = COALESCE(approved_at, ?), updated_at = ?
                 WHERE username = ?
@@ -374,8 +412,6 @@ def main():
                 email,
                 args.display_name.strip()[:120],
                 discord_user_id,
-                args.role,
-                guild_scope_json,
                 now,
                 now,
                 username,
@@ -393,6 +429,28 @@ def main():
                     source = CASE WHEN excluded.source = 'primary' THEN 'primary' ELSE dashboard_bot_owners.source END,
                     updated_at = excluded.updated_at
             """, (username, "primary" if args.primary_owner else "manual", now, now))
+            scope_label = "every server (Full Site Access)"
+        else:
+            target_ids = guild_scope or configured_server_ids(connection)
+            for guild_id in target_ids:
+                if args.role == "not_added":
+                    connection.execute(
+                        "DELETE FROM dashboard_user_server_access WHERE username = ? AND guild_id = ?",
+                        (username, guild_id),
+                    )
+                    continue
+                connection.execute("""
+                    INSERT INTO dashboard_user_server_access (
+                        username, guild_id, role, source, verified_at, updated_at
+                    )
+                    VALUES (?, ?, ?, 'server shell', ?, ?)
+                    ON CONFLICT(username, guild_id) DO UPDATE SET
+                        role = excluded.role,
+                        source = excluded.source,
+                        updated_at = excluded.updated_at
+                """, (username, guild_id, args.role, now, now))
+            scope_label = ", ".join(target_ids) if target_ids else "no servers (none are set up yet)"
+        sync_account_role(connection, username)
         audit(
             connection,
             "cli_save_dashboard_account",
@@ -403,7 +461,6 @@ def main():
     finally:
         connection.close()
 
-    scope_label = "all servers" if not parse_guild_scope(args.guild_ids) else args.guild_ids
     print(f"Dashboard account '{username}' saved as {args.role} for {scope_label}.")
 
 

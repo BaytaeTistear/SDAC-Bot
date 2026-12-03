@@ -125,6 +125,7 @@ FOCUSED_TESTS = [
     "tests.test_submission_lifecycle",
     "tests.test_site_owner_and_sessions",
     "tests.test_settings_store",
+    "tests.test_roles_and_invites",
 ]
 
 

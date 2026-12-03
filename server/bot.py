@@ -7573,11 +7573,10 @@ def discord_user_is_site_owner(discord_user_id):
             row = connection.execute("""
                 SELECT 1
                 FROM dashboard_admin_users AS users
-                LEFT JOIN dashboard_bot_owners AS owners
+                JOIN dashboard_bot_owners AS owners
                   ON lower(owners.username) = lower(users.username)
                 WHERE users.discord_user_id = ?
                   AND COALESCE(users.disabled, 0) = 0
-                  AND (owners.username IS NOT NULL OR users.role = 'bot_owner')
                 LIMIT 1
             """, (discord_user_id,)).fetchone()
             return row is not None

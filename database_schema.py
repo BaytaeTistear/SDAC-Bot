@@ -356,6 +356,27 @@ CORE_TABLES = (
         updated_at TEXT
     )
     """),
+    ("dashboard_invite_uses", """
+    CREATE TABLE IF NOT EXISTS dashboard_invite_uses (
+        code TEXT NOT NULL,
+        username TEXT NOT NULL,
+        used_at TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (code, username)
+    )
+    """),
+    ("dashboard_invites", """
+    CREATE TABLE IF NOT EXISTS dashboard_invites (
+        code TEXT PRIMARY KEY,
+        guild_id TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'user',
+        created_by TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT '',
+        expires_at TEXT NOT NULL DEFAULT '',
+        max_uses INTEGER NOT NULL DEFAULT 0,
+        uses INTEGER NOT NULL DEFAULT 0,
+        revoked_at TEXT NOT NULL DEFAULT ''
+    )
+    """),
     ("dashboard_mal_connections", """
     CREATE TABLE IF NOT EXISTS dashboard_mal_connections (
         dashboard_username TEXT PRIMARY KEY,
@@ -1069,6 +1090,7 @@ CORE_INDEXES = (
     """CREATE INDEX IF NOT EXISTS idx_content_safety_open ON content_safety_flags (status, guild_id, created_at)""",
     """CREATE INDEX IF NOT EXISTS idx_dashboard_account_auth_codes_guild ON dashboard_account_auth_codes (guild_id, expires_at, used_at)""",
     """CREATE INDEX IF NOT EXISTS idx_dashboard_account_auth_codes_user ON dashboard_account_auth_codes (username, expires_at, used_at)""",
+    """CREATE INDEX IF NOT EXISTS idx_dashboard_invites_guild ON dashboard_invites (guild_id, revoked_at)""",
     """CREATE INDEX IF NOT EXISTS idx_dashboard_admin_users_discord_id ON dashboard_admin_users (discord_user_id, disabled)""",
     """CREATE INDEX IF NOT EXISTS idx_dashboard_admin_users_email ON dashboard_admin_users (email, disabled)""",
     """CREATE INDEX IF NOT EXISTS idx_dashboard_admin_users_role ON dashboard_admin_users (role, disabled)""",
