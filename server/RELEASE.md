@@ -1,3 +1,10 @@
+# Sana-Chan Version 4.5.8 Experimental
+
+Version 4.5.8 makes the bot and the website lighter under load.
+
+- **`/guess` no longer keeps the database locked while it replies on Discord.** Before, a slow reply from Discord also held up website saves (and other bot commands) until Discord answered. Guesses are now checked and stored in the background, then Sana replies. Daily quote 👍/👎 votes are stored the same way.
+- **Pages are about half the size.** The website's shared styling used to be copied into every page (about 40 KB each time). It is now two files that the browser downloads once and keeps, so moving between pages is quicker, especially on phones. A new release gives the files new names, so browsers never use an outdated copy.
+
 # Sana-Chan Version 4.5.7 Experimental
 
 Version 4.5.7 fixes bugs found in a review of the bot and website, and makes pages load with fewer database reads.

@@ -15285,6 +15285,44 @@ def admin_sidebar_html():
         admin_url=admin_url,
     )
 
+def _style_tag_contents(style_html):
+    """The CSS inside a <style id="...">...</style> block."""
+    text = style_html.strip()
+    text = text[text.index(">") + 1:]
+    return text[: text.rindex("</style>")].strip() + "\n"
+
+
+# The site's shared styling, served as files the browser keeps instead of
+# being copied into every page. The file name holds a hash of its contents,
+# so a new release gets a new name and browsers never use an old copy.
+SHARED_STYLESHEETS = {
+    "sidebar": ("sdac-sidebar-style", _style_tag_contents(SIDEBAR_STYLE)),
+    "look": ("sdac-dashboard-redesign", _style_tag_contents(DASHBOARD_REDESIGN_STYLE)),
+}
+SHARED_STYLESHEET_FILES = {
+    f"{name}-{hashlib.sha256(css.encode('utf-8')).hexdigest()[:12]}.css": css
+    for name, (_marker, css) in SHARED_STYLESHEETS.items()
+}
+SHARED_STYLESHEET_NAMES = {
+    file_name.rsplit("-", 1)[0]: file_name for file_name in SHARED_STYLESHEET_FILES
+}
+
+
+def shared_stylesheet_link(name):
+    marker_id = SHARED_STYLESHEETS[name][0]
+    return f'<link rel="stylesheet" id="{marker_id}" href="/assets/{SHARED_STYLESHEET_NAMES[name]}">'
+
+
+@app.route("/assets/<file_name>")
+def shared_stylesheet(file_name):
+    css = SHARED_STYLESHEET_FILES.get(file_name)
+    if css is None:
+        abort(404)
+    response = Response(css, mimetype="text/css")
+    response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    return response
+
+
 @app.after_request
 def inject_admin_sidebar(response):
     response = optimize_response(response, compress=False)
@@ -15310,7 +15348,7 @@ def inject_admin_sidebar(response):
     page_html = add_body_classes(page_html, "sdac-theme")
     if should_render_admin_sidebar() and request.args.get("embed") != "1" and 'class="sdac-sidebar"' not in page_html:
         if "sdac-sidebar-style" not in page_html:
-            page_html = page_html.replace("</head>", SIDEBAR_STYLE + "\n</head>", 1)
+            page_html = page_html.replace("</head>", shared_stylesheet_link("sidebar") + "\n</head>", 1)
         menu_alignment = dashboard_layout().get("menu_button_alignment", "sidebar_edge")
         menu_class = f"sdac-menu-{menu_alignment.replace('_', '-')}"
         page_html = add_body_classes(page_html, "sdac-has-sidebar", menu_class)
@@ -15321,7 +15359,7 @@ def inject_admin_sidebar(response):
             count=1,
         )
     if "sdac-dashboard-redesign" not in page_html:
-        page_html = page_html.replace("</head>", DASHBOARD_REDESIGN_STYLE + "\n</head>", 1)
+        page_html = page_html.replace("</head>", shared_stylesheet_link("look") + "\n</head>", 1)
     if 'id="sdac-color-mode"' not in page_html:
         page_html = page_html.replace("</head>", COLOR_MODE_HEAD_HTML + "\n</head>", 1)
         if request.args.get("embed") != "1":
@@ -15418,7 +15456,7 @@ SIGNED_IN_SESSION_KEYS = (
     "sdac_oauth_available_guild_ids",
     "sdac_signed_in_at",
 )
-SESSION_CHECK_SKIPPED_PREFIXES = ("/media/", "/thumbnail/", "/static/")
+SESSION_CHECK_SKIPPED_PREFIXES = ("/media/", "/thumbnail/", "/static/", "/assets/")
 SESSION_CHECK_SKIPPED_PATHS = {"/sw.js", "/manifest.webmanifest", "/app-icon.svg", "/favicon.ico"}
 
 

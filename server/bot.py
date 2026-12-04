@@ -15323,6 +15323,156 @@ async def hint(interaction):
     )
 
 
+def record_guess_attempt(guild_id, channel_id, user_id, username, normalized_guess, now, month, wrong_guess_seconds):
+    """Check and store one /guess. Runs in a worker thread so the bot keeps
+    answering Discord while it waits for the database, and never holds the
+    database locked while talking to Discord. Returns {"reply": text} when
+    the guess ends early, otherwise the points and new achievements."""
+    with database() as connection:
+        game = connection.execute("""
+            SELECT *
+            FROM guess_games
+            WHERE guild_id = ?
+              AND channel_id = ?
+              AND status = 'active'
+            ORDER BY started_at DESC, id DESC
+            LIMIT 1
+        """, (str(guild_id), str(channel_id))).fetchone()
+
+        if not game:
+            return {"reply": "There is no active guessing game in this channel."}
+
+        cooldown = connection.execute("""
+            SELECT timeout_until
+            FROM guess_cooldowns
+            WHERE guild_id = ?
+              AND channel_id = ?
+              AND user_id = ?
+        """, (
+            str(guild_id),
+            str(channel_id),
+            str(user_id),
+        )).fetchone()
+
+        if cooldown and cooldown["timeout_until"]:
+            timeout_until = datetime.fromisoformat(cooldown["timeout_until"])
+            if timeout_until > now:
+                remaining = int((timeout_until - now).total_seconds()) + 1
+                return {"reply": f"Wrong guess cooldown: try again in {remaining}s."}
+
+        if not answer_alias_matches(game, normalized_guess):
+            seconds = wrong_guess_seconds
+            timeout_until = now + timedelta(seconds=seconds)
+            connection.execute("""
+                INSERT INTO guess_cooldowns (
+                    guild_id, channel_id, user_id, timeout_until
+                )
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT (guild_id, channel_id, user_id)
+                DO UPDATE SET timeout_until = excluded.timeout_until
+            """, (
+                str(guild_id),
+                str(channel_id),
+                str(user_id),
+                timeout_until.isoformat(),
+            ))
+            connection.execute("""
+                INSERT INTO rate_limit_events (
+                    guild_id, user_id, username, bucket, action,
+                    retry_after_seconds, details, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                str(guild_id),
+                str(user_id),
+                username,
+                "wrong_guess",
+                "guess",
+                int(seconds),
+                f"Game {game['id']}.",
+                utc_now_iso(),
+            ))
+            return {"reply": f"Incorrect. You can guess again in {seconds}s."}
+
+        existing_correct = connection.execute("""
+            SELECT 1
+            FROM guess_correct_guesses
+            WHERE game_id = ? AND user_id = ?
+        """, (game["id"], str(user_id))).fetchone()
+        if existing_correct:
+            return {"reply": "You already guessed this one correctly."}
+        prior_correct_count = connection.execute("""
+            SELECT COUNT(*)
+            FROM guess_correct_guesses
+            WHERE game_id = ?
+        """, (game["id"],)).fetchone()[0]
+        points_awarded = guess_points_for_correct_answer(game, prior_correct_count)
+
+        connection.execute("""
+            INSERT INTO guess_correct_guesses (
+                game_id, guild_id, channel_id, user_id, username, guessed_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?)
+        """, (
+            game["id"],
+            str(guild_id),
+            str(channel_id),
+            str(user_id),
+            username,
+            utc_now_iso(),
+        ))
+        connection.execute("""
+            UPDATE guess_games
+            SET winner_user_id = COALESCE(winner_user_id, ?),
+                winner_username = COALESCE(winner_username, ?)
+            WHERE id = ? AND status = 'active'
+        """, (
+            str(user_id),
+            username,
+            game["id"],
+        ))
+        if points_awarded:
+            connection.execute("""
+                INSERT INTO guess_points (
+                    guild_id, channel_id, user_id, username,
+                    month, points, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (guild_id, channel_id, user_id, month)
+                DO UPDATE SET
+                    points = points + excluded.points,
+                    username = excluded.username,
+                    updated_at = excluded.updated_at
+            """, (
+                str(guild_id),
+                str(channel_id),
+                str(user_id),
+                username,
+                month,
+                points_awarded,
+                utc_now_iso(),
+            ))
+        connection.execute("""
+            DELETE FROM guess_cooldowns
+            WHERE guild_id = ?
+              AND channel_id = ?
+              AND user_id = ?
+        """, (
+            str(guild_id),
+            str(channel_id),
+            str(user_id),
+        ))
+        achievement_labels = record_guess_success_achievements(
+            connection,
+            guild_id,
+            user_id,
+            username,
+            game["id"],
+            month,
+        )
+    return {"points": points_awarded, "achievements": achievement_labels}
+
+
 @tree.command(name="guess", description="Guess the answer for this channel's game")
 @app_commands.guild_only()
 @app_commands.describe(guess="Your guess")
@@ -15381,168 +15531,23 @@ async def guess(interaction, guess: str):
     now = datetime.now(timezone.utc)
     channel = interaction.channel
     achievement_labels = []
-    with database() as connection:
-        game = connection.execute("""
-            SELECT *
-            FROM guess_games
-            WHERE guild_id = ?
-              AND channel_id = ?
-              AND status = 'active'
-            ORDER BY started_at DESC, id DESC
-            LIMIT 1
-        """, (str(interaction.guild_id), str(interaction.channel_id))).fetchone()
-
-        if not game:
-            await interaction.response.send_message(
-                "There is no active guessing game in this channel.",
-                ephemeral=True,
-            )
-            return
-
-        cooldown = connection.execute("""
-            SELECT timeout_until
-            FROM guess_cooldowns
-            WHERE guild_id = ?
-              AND channel_id = ?
-              AND user_id = ?
-        """, (
-            str(interaction.guild_id),
-            str(interaction.channel_id),
-            str(interaction.user.id),
-        )).fetchone()
-
-        if cooldown and cooldown["timeout_until"]:
-            timeout_until = datetime.fromisoformat(cooldown["timeout_until"])
-            if timeout_until > now:
-                remaining = int((timeout_until - now).total_seconds()) + 1
-                await interaction.response.send_message(
-                    f"Wrong guess cooldown: try again in {remaining}s.",
-                    ephemeral=True,
-                )
-                return
-
-        if not answer_alias_matches(game, normalized_guess):
-            seconds = config["limits"].get(
-                "wrong_guess_timeout_seconds",
-                600,
-            )
-            timeout_until = now + timedelta(seconds=seconds)
-            connection.execute("""
-                INSERT INTO guess_cooldowns (
-                    guild_id, channel_id, user_id, timeout_until
-                )
-                VALUES (?, ?, ?, ?)
-                ON CONFLICT (guild_id, channel_id, user_id)
-                DO UPDATE SET timeout_until = excluded.timeout_until
-            """, (
-                str(interaction.guild_id),
-                str(interaction.channel_id),
-                str(interaction.user.id),
-                timeout_until.isoformat(),
-            ))
-            connection.execute("""
-                INSERT INTO rate_limit_events (
-                    guild_id, user_id, username, bucket, action,
-                    retry_after_seconds, details, created_at
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """, (
-                str(interaction.guild_id),
-                str(interaction.user.id),
-                str(interaction.user),
-                "wrong_guess",
-                "guess",
-                int(seconds),
-                f"Game {game['id']}.",
-                utc_now_iso(),
-            ))
-            await interaction.response.send_message(
-                f"Incorrect. You can guess again in {seconds}s.",
-                ephemeral=True,
-            )
-            return
-
-        month = current_month_key(guild_config)
-        existing_correct = connection.execute("""
-            SELECT 1
-            FROM guess_correct_guesses
-            WHERE game_id = ? AND user_id = ?
-        """, (game["id"], str(interaction.user.id))).fetchone()
-        if existing_correct:
-            await interaction.response.send_message(
-                "You already guessed this one correctly.",
-                ephemeral=True,
-            )
-            return
-        prior_correct_count = connection.execute("""
-            SELECT COUNT(*)
-            FROM guess_correct_guesses
-            WHERE game_id = ?
-        """, (game["id"],)).fetchone()[0]
-        points_awarded = guess_points_for_correct_answer(game, prior_correct_count)
-
-        connection.execute("""
-            INSERT INTO guess_correct_guesses (
-                game_id, guild_id, channel_id, user_id, username, guessed_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?)
-        """, (
-            game["id"],
-            str(interaction.guild_id),
-            str(interaction.channel_id),
-            str(interaction.user.id),
-            str(interaction.user),
-            utc_now_iso(),
-        ))
-        connection.execute("""
-            UPDATE guess_games
-            SET winner_user_id = COALESCE(winner_user_id, ?),
-                winner_username = COALESCE(winner_username, ?)
-            WHERE id = ? AND status = 'active'
-        """, (
-            str(interaction.user.id),
-            str(interaction.user),
-            game["id"],
-        ))
-        if points_awarded:
-            connection.execute("""
-                INSERT INTO guess_points (
-                    guild_id, channel_id, user_id, username,
-                    month, points, updated_at
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT (guild_id, channel_id, user_id, month)
-                DO UPDATE SET
-                    points = points + excluded.points,
-                    username = excluded.username,
-                    updated_at = excluded.updated_at
-            """, (
-                str(interaction.guild_id),
-                str(interaction.channel_id),
-                str(interaction.user.id),
-                str(interaction.user),
-                month,
-                points_awarded,
-                utc_now_iso(),
-            ))
-        connection.execute("""
-            DELETE FROM guess_cooldowns
-            WHERE guild_id = ?
-              AND channel_id = ?
-              AND user_id = ?
-        """, (
-            str(interaction.guild_id),
-            str(interaction.channel_id),
-            str(interaction.user.id),
-        ))
-        achievement_labels = record_guess_success_achievements(
-            connection,
-            interaction.guild_id,
-            interaction.user.id,
-            interaction.user,
-            game["id"],
-            month,
-        )
+    month = current_month_key(guild_config)
+    result = await asyncio.to_thread(
+        record_guess_attempt,
+        interaction.guild_id,
+        interaction.channel_id,
+        interaction.user.id,
+        str(interaction.user),
+        normalized_guess,
+        now,
+        month,
+        config["limits"].get("wrong_guess_timeout_seconds", 600),
+    )
+    if "reply" in result:
+        await interaction.response.send_message(result["reply"], ephemeral=True)
+        return
+    points_awarded = result["points"]
+    achievement_labels = result["achievements"]
 
     if points_awarded:
         point_word = "point" if points_awarded == 1 else "points"
@@ -17048,28 +17053,33 @@ async def on_message(message):
         )
 
 
+def store_quote_reaction_vote(message_id, user_id, vote, remove=False):
+    """Record a 👍/👎 on a daily quote (runs in a worker thread)."""
+    with database() as connection:
+        quote = connection.execute(
+            """SELECT q.id, q.submitter_user_id FROM community_quote_daily_runs r JOIN community_quotes q ON q.id = r.quote_id WHERE r.message_id = ? LIMIT 1""",
+            (str(message_id),),
+        ).fetchone()
+        if not quote or str(quote["submitter_user_id"] or "") == str(user_id):
+            return
+        if remove:
+            connection.execute("DELETE FROM community_quote_votes WHERE quote_id = ? AND user_id = ? AND vote = ?", (int(quote["id"]), str(user_id), vote))
+            return
+        now = utc_now_iso()
+        existing = connection.execute("SELECT vote FROM community_quote_votes WHERE quote_id = ? AND user_id = ?", (int(quote["id"]), str(user_id))).fetchone()
+        if existing:
+            connection.execute("UPDATE community_quote_votes SET vote = ?, updated_at = ? WHERE quote_id = ? AND user_id = ?", (vote, now, int(quote["id"]), str(user_id)))
+        else:
+            connection.execute("INSERT INTO community_quote_votes (quote_id,user_id,vote,created_at,updated_at) VALUES (?,?,?,?,?)", (int(quote["id"]), str(user_id), vote, now, now))
+
+
 async def update_quote_reaction_vote(payload, remove=False):
     if bot.user and payload.user_id == bot.user.id:
         return
     vote = {"👍": 1, "👎": -1}.get(str(payload.emoji))
     if vote is None:
         return
-    with database() as connection:
-        quote = connection.execute(
-            """SELECT q.id, q.submitter_user_id FROM community_quote_daily_runs r JOIN community_quotes q ON q.id = r.quote_id WHERE r.message_id = ? LIMIT 1""",
-            (str(payload.message_id),),
-        ).fetchone()
-        if not quote or str(quote["submitter_user_id"] or "") == str(payload.user_id):
-            return
-        if remove:
-            connection.execute("DELETE FROM community_quote_votes WHERE quote_id = ? AND user_id = ? AND vote = ?", (int(quote["id"]), str(payload.user_id), vote))
-            return
-        now = utc_now_iso()
-        existing = connection.execute("SELECT vote FROM community_quote_votes WHERE quote_id = ? AND user_id = ?", (int(quote["id"]), str(payload.user_id))).fetchone()
-        if existing:
-            connection.execute("UPDATE community_quote_votes SET vote = ?, updated_at = ? WHERE quote_id = ? AND user_id = ?", (vote, now, int(quote["id"]), str(payload.user_id)))
-        else:
-            connection.execute("INSERT INTO community_quote_votes (quote_id,user_id,vote,created_at,updated_at) VALUES (?,?,?,?,?)", (int(quote["id"]), str(payload.user_id), vote, now, now))
+    await asyncio.to_thread(store_quote_reaction_vote, payload.message_id, payload.user_id, vote, remove)
 
 
 @bot.event

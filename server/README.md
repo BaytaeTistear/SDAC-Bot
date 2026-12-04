@@ -1,6 +1,6 @@
 # Sana-Chan Bot
 
-Current official backend: **4.5.0**. Current experimental backend: **4.5.7**: bug fixes from a full review, HTTPS-only sign-in cookies, and fewer database reads per page.
+Current official backend: **4.5.0**. Current experimental backend: **4.5.8**: `/guess` no longer holds the database while replying, and pages are about half the size.
 
 ## One-Line Linux Install
 

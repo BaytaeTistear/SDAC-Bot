@@ -128,6 +128,7 @@ FOCUSED_TESTS = [
     "tests.test_roles_and_invites",
     "tests.test_theme_colors",
     "tests.test_review_fixes",
+    "tests.test_bot_database_threads",
 ]
 
 

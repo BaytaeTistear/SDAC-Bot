@@ -305,6 +305,7 @@ for route in routes:
         continue
     if response.status_code == 200 and route not in api_routes:
         body = response.get_data(as_text=True)
+        body += "".join(dashboard.SHARED_STYLESHEET_FILES.get(name, "") for name in __import__("re").findall(r'href="/assets/([^"]+)"', body))
         if "sdac-sidebar" not in body or "sdac-sidebar-style" not in body:
             failures.append(f"{route}: missing shared sidebar")
         if "sdac-sidebar-home" not in body or ">Home</a>" not in body:
