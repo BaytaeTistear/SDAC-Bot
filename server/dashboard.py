@@ -89,12 +89,9 @@ from reaction_roles import canonical_reaction_role_emoji, ensure_reaction_role_s
 from dashboard_password_reset import create_password_reset_blueprint
 from settings_store import (
     SettingsDict,
-    has_unsaved_changes,
     import_settings_file_once,
     load_settings,
-    mark_saved,
     read_settings,
-    refresh_in_place,
     replace_settings_from_file,
     save_settings,
     write_settings_copy,
@@ -1013,7 +1010,6 @@ HTML = """
     <title>Sana-Chan Dashboard</title>
     <style>
         :root {
-            color-scheme: dark;
             --bg: #101114;
             --panel: #1b1d22;
             --border: #30333b;
@@ -1605,7 +1601,6 @@ ACCOUNT_HOME_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Account</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 12px; margin: 60px auto; padding: 24px; width: min(100%, 640px); }
         a { color: var(--ui-link, #7c9cff); }
@@ -1738,7 +1733,6 @@ ACCOUNT_SERVER_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Choose Sana-Chan Server</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 12px; margin: 60px auto; padding: 24px; width: min(100%, 520px); }
         h1 { text-align: center; }
@@ -1785,7 +1779,6 @@ REPORT_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Report Submission</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 12px; margin: 40px auto; padding: 24px; width: min(100%, 640px); }
         a { color: var(--ui-link, #7c9cff); }
@@ -1831,7 +1824,6 @@ USER_PROFILE_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ profile.username }} - Sana-Chan Profile</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 900px); }
         h1, h2 { text-align: center; }
@@ -1903,7 +1895,6 @@ MY_SUBMISSIONS_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>My Sana-Chan Submissions</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 900px); }
         h1, h2 { text-align: center; }
@@ -1998,7 +1989,6 @@ AUDIT_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Audit Log</title>
     <style>
-        :root { color-scheme: dark; }
         body {
             background: var(--ui-bg, #101114);
             color: var(--ui-text, #f4f5f7);
@@ -2134,7 +2124,6 @@ GUESSING_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Guessing Leaderboard</title>
     <style>
-        :root { color-scheme: dark; }
         body {
             background: var(--ui-bg, #101114);
             color: var(--ui-text, #f4f5f7);
@@ -2315,7 +2304,6 @@ SERVERS_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Servers</title>
     <style>
-        :root { color-scheme: dark; }
         body {
             background: var(--ui-bg, #101114);
             color: var(--ui-text, #f4f5f7);
@@ -2381,7 +2369,6 @@ SERVER_PROFILE_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ server.name }} - SDAC</title>
     <style>
-        :root { color-scheme: dark; }
         body {
             background: var(--ui-bg, #101114);
             color: var(--ui-text, #f4f5f7);
@@ -2452,7 +2439,6 @@ ACHIEVEMENTS_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Achievements</title>
     <style>
-        :root { color-scheme: dark; }
         body {
             background: var(--ui-bg, #101114);
             color: var(--ui-text, #f4f5f7);
@@ -2592,7 +2578,6 @@ GAME_LIBRARY_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Game Library</title>
     <style>
-        :root { color-scheme: dark; }
         body {
             background: var(--ui-bg, #101114);
             color: var(--ui-text, #f4f5f7);
@@ -3064,7 +3049,6 @@ ANIME_ACTIVITIES_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Anime Activities</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         h1, h2 { text-align: center; }
@@ -3159,7 +3143,6 @@ USERS_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Users</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1120px); }
         h1, h2 { text-align: center; }
@@ -3493,7 +3476,6 @@ INVITE_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Invite</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 12px; margin: 60px auto; padding: 24px; width: min(100%, 520px); box-sizing: border-box; }
         h1 { text-align: center; }
@@ -3542,7 +3524,6 @@ SETTINGS_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Admin Settings</title>
     <style>
-        :root { color-scheme: dark; }
         body {
             background: var(--ui-bg, #101114);
             color: var(--ui-text, #f4f5f7);
@@ -4177,7 +4158,6 @@ MAINTENANCE_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Maintenance</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1000px); }
         h1, h2 { text-align: center; }
@@ -4422,7 +4402,6 @@ OPTIMIZATION_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Optimization</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1160px); }
         h1, h2 { text-align: center; }
@@ -4642,7 +4621,6 @@ MEDIA_CLEANUP_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Media Cleanup</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         h1, h2 { text-align: center; }
@@ -4815,7 +4793,6 @@ JOBS_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Jobs</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         h1, h2 { text-align: center; }
@@ -4906,7 +4883,6 @@ PRIVACY_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Privacy Tools</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1000px); }
         h1, h2 { text-align: center; }
@@ -5025,7 +5001,6 @@ ANALYTICS_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Analytics</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         h1, h2 { text-align: center; }
@@ -5122,7 +5097,6 @@ MONTHLY_REPORT_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Monthly Report</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         h1, h2 { text-align: center; }
@@ -5216,7 +5190,6 @@ POLLS_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Polls</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 16px 0; padding: 16px; }
@@ -5337,7 +5310,6 @@ RELEASES_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Release Channel</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1000px); }
         h1, h2 { text-align: center; }
@@ -5469,7 +5441,6 @@ GO_LIVE_CHECKLIST_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Go Live Checklist</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         h1, h2 { text-align: center; }
@@ -5556,7 +5527,6 @@ RELEASE_CHECKLIST_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Release Checklist</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1000px); }
         h1, h2 { text-align: center; }
@@ -5618,7 +5588,6 @@ CONFIG_DIFF_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Preview Server Config Import</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         h1, h2 { text-align: center; }
@@ -5692,7 +5661,6 @@ INSTALL_DOCTOR_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Install Doctor</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1000px); }
         h1, h2 { text-align: center; }
@@ -5746,7 +5714,6 @@ APPROVALS_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Admin Approvals</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         h1, h2 { text-align: center; }
@@ -5855,7 +5822,6 @@ ADMIN_OVERVIEW_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Admin Home</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-raised, #0f172a); color: var(--ui-text, #f8fafc); font-family: Arial, sans-serif; margin: 0; padding: 24px; }
         main { margin: 0 auto; width: min(100%, 1180px); }
         .toolbar { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
@@ -5921,7 +5887,6 @@ STAFF_HOME_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ mode.title }}</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-raised, #0f172a); color: var(--ui-text, #f8fafc); font-family: Arial, sans-serif; margin: 0; padding: 24px; }
         main { margin: 0 auto; width: min(100%, 1180px); }
         .hero { border-bottom: 1px solid var(--ui-border, #30333b); margin-bottom: 18px; padding-bottom: 16px; }
@@ -6215,7 +6180,6 @@ ADMIN_SIMPLE_TOOLS_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ title }}</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-raised, #0f172a); color: var(--ui-text, #f8fafc); font-family: Arial, sans-serif; margin: 0; padding: 24px; }
         main { margin: 0 auto; width: min(100%, 1180px); }
         a { color: #7dd3fc; }
@@ -6268,7 +6232,6 @@ THEME_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Theme</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-raised, #0f172a); color: var(--ui-text, #f8fafc); font-family: Arial, sans-serif; margin: 0; padding: 24px; }
         main { margin: 0 auto; width: min(100%, 960px); }
         .panel { background: var(--ui-raised, #111827); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 16px 0; padding: 16px; }
@@ -6283,8 +6246,8 @@ THEME_HTML = """
         .color-field code { color: var(--ui-muted, #cbd5e1); font-size: 12px; font-weight: 700; }
         .color-field .use-color { font-weight: normal; justify-content: flex-start; gap: 8px; margin: 8px 0 0; }
         .color-field .use-color input { width: auto; }
-        input[type="file"] { background: #2b3038; color: #e5e7eb; }
-        input[type="file"]::file-selector-button { background: #3b424c; border: 0; border-radius: 6px; color: var(--ui-text, #f8fafc); cursor: pointer; font-weight: bold; margin-right: 10px; padding: 8px 10px; }
+        input[type="file"] { background: var(--ui-input-bg, #2b3038); color: var(--ui-text, #e5e7eb); }
+        input[type="file"]::file-selector-button { background: var(--ui-raised, #3b424c); border: 0; border-radius: 6px; color: var(--ui-text, #f8fafc); cursor: pointer; font-weight: bold; margin-right: 10px; padding: 8px 10px; }
         button { background: #4f46e5; color: white; cursor: pointer; font-weight: bold; margin-top: 16px; }
         .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-bottom: 14px; padding: 12px; }
         .preview { min-height: 180px; border-radius: 8px; padding: 18px; background: var(--sdac-bg); background-image: var(--sdac-theme-image, linear-gradient(135deg, var(--sdac-primary), var(--sdac-secondary))); background-size: cover; }
@@ -6295,6 +6258,7 @@ THEME_HTML = """
 <body>
 <main>
     <h1>Theme</h1>
+    <p class="mode">Want a ready-made look? Try <a href="{{ url_for('admin_theme_presets', key=admin_key) }}">Theme Presets</a>. Spacing and sizes are in the layout editor at the bottom of this page.</p>
     {% if notice %}<div class="notice {{ 'error' if error else '' }}">{{ notice }}</div>{% endif %}
     <section class="panel">
         <h2>Dashboard Colors</h2>
@@ -6354,7 +6318,6 @@ LAYOUT_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Layout</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-raised, #0f172a); color: var(--ui-text, #f8fafc); font-family: Arial, sans-serif; margin: 0; padding: 24px; }
         main { margin: 0 auto; width: min(100%, 1180px); }
         .panel { background: var(--ui-raised, #111827); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 16px 0; padding: 16px; }
@@ -6441,7 +6404,7 @@ LAYOUT_HTML = """
         .item-list { display: grid; gap: 8px; margin: 10px 0 14px; }
         .item-list button { align-items: center; background: var(--ui-raised, #111827); border: 1px solid var(--ui-border, #30333b); display: flex; justify-content: space-between; margin: 0; text-align: left; }
         .item-list button.is-selected { background: linear-gradient(90deg, var(--sdac-primary), var(--sdac-secondary)); }
-        .item-list small { color: #cbd5e1; font-weight: 700; }
+        .item-list small { color: var(--ui-muted, #cbd5e1); font-weight: 700; }
         .property-actions { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; }
         .property-actions button { margin-top: 0; }
         .lock-row { align-items: center; display: flex; gap: 8px; margin: 10px 0; }
@@ -6870,7 +6833,6 @@ OWNER_PORTAL_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Owner Portal</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         h1, h2 { text-align: center; }
@@ -6966,7 +6928,6 @@ SERVER_HEALTH_CARDS_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Server Health Cards</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1200px); }
         h1, h2 { text-align: center; }
@@ -7076,7 +7037,6 @@ PUBLIC_STATS_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Public Stats</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1000px); }
         h1, h2 { text-align: center; }
@@ -7149,7 +7109,6 @@ PRODUCTION_HEALTH_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Production Health</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1000px); }
         h1, h2 { text-align: center; }
@@ -7210,7 +7169,6 @@ MODERATION_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Moderation</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         h1, h2 { text-align: center; }
@@ -7373,7 +7331,6 @@ REMOVAL_REASONS_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Removal Reasons</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 61rem); }
         h1, h2 { text-align: center; }
@@ -7428,7 +7385,6 @@ ONBOARDING_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Server Onboarding</title>
     <style>
-        :root { color-scheme: dark; }
         body {
             background: var(--ui-bg, #101114);
             color: var(--ui-text, #f4f5f7);
@@ -7584,7 +7540,6 @@ ABOUT_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>About Sana-Chan Bot</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 900px); }
         h1, h2 { text-align: center; }
@@ -7677,7 +7632,6 @@ BOT_INVITE_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Invite {{ app_info.name }}</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 940px); }
         h1, h2 { text-align: center; }
@@ -7780,7 +7734,6 @@ PUBLIC_POLICY_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ title }}</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 860px); }
         a { color: var(--ui-link, #7c9cff); }
@@ -7808,7 +7761,6 @@ SETUP_GUIDE_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Setup Guide</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 900px); }
         h1, h2 { text-align: center; }
@@ -7877,7 +7829,6 @@ SEASONS_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Game Seasons</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1100px); }
         h1, h2 { text-align: center; }
@@ -10543,7 +10494,8 @@ def split_values(raw_value):
     return [value for value in raw_value.split(";") if value]
 
 
-def parse_metadata_list(raw_value):
+def parse_media_metadata_list(raw_value):
+    """The media details saved with a community post (a JSON list)."""
     if not raw_value:
         return []
     try:
@@ -11289,7 +11241,7 @@ def prepare_post(row):
     names = split_values(post.get("media_names"))
     types = split_values(post.get("media_types"))
     sizes = split_values(post.get("media_sizes"))
-    metadata_items = parse_metadata_list(post.get("media_metadata_json"))
+    metadata_items = parse_media_metadata_list(post.get("media_metadata_json"))
     media = []
 
     for index, stored_path in enumerate(paths):
@@ -16554,7 +16506,6 @@ def account_access_debug():
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Access Debug</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-raised, #0f172a); color: var(--ui-text, #f8fafc); font-family: Arial, sans-serif; margin: 0; padding: 24px; }
         main { margin: 0 auto; width: min(100%, 1120px); }
         h1 { text-align: center; }
@@ -18771,6 +18722,12 @@ def admin_users():
             "can_unban": disabled and can_manage_dashboard_user(role, username),
             "can_edit": can_manage_dashboard_user(role, username),
         })
+    # Active accounts first, highest role first, then by name.
+    accounts.sort(key=lambda account: (
+        account["disabled"],
+        -ROLE_LEVELS.get(normalize_role(account["role"]), 0),
+        account["username"].casefold(),
+    ))
     invite_servers = [server for server in servers if role_at_least(actor_roles[str(server["id"])], "admin")]
     invite_roles = [
         role
@@ -18864,7 +18821,6 @@ def admin_preview_as():
     guild_id = request.args.get("guild_id", "").strip()
     if not guild_id and guild_options_rows:
         guild_id = str(guild_options_rows[0]["id"])
-    user = dashboard_user(username)
     access_map = dashboard_user_server_access_map(username)
     if is_bot_owner_username(username):
         role = "bot_owner"
@@ -18893,7 +18849,6 @@ def admin_preview_as():
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Preview Access</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1000px); }
         h1, h2 { text-align: center; }
@@ -20639,9 +20594,9 @@ def admin_analytics():
             scope_params,
         ).fetchall()
         review_hours = []
-        for quote in reviewed_quotes:
+        for quote_row in reviewed_quotes:
             try:
-                elapsed = datetime.fromisoformat(quote["reviewed_at"]) - datetime.fromisoformat(quote["created_at"])
+                elapsed = datetime.fromisoformat(quote_row["reviewed_at"]) - datetime.fromisoformat(quote_row["created_at"])
                 review_hours.append(max(0.0, elapsed.total_seconds() / 3600))
             except (TypeError, ValueError):
                 continue
@@ -21213,7 +21168,6 @@ def admin_activity_digest_rows(days=7):
 
 
 def self_test_rows():
-    config_data = load_config()
     release = release_status()
     bot_status = read_bot_status()
     app_info = public_app_metadata()
@@ -24992,7 +24946,6 @@ def admin_ui_preview():
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan UI Preview</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #030713); color: var(--ui-text, #f8fbff); font-family: Arial, sans-serif; margin: 0; padding: clamp(1rem, 3vw, 1.5rem); }
         main { margin: 0 auto; width: min(100%, 1180px); }
         a { color: #18d9ff; }
@@ -25000,7 +24953,7 @@ def admin_ui_preview():
         .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
         .card { background: var(--ui-raised, #050a17); border: 1px solid rgba(126,151,255,.24); border-radius: 10px; min-width: 0; padding: 14px; }
         .bubble-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
-        .bubble-card { background: #081126; border: 1px solid rgba(24,217,255,.24); border-radius: 14px; padding: 12px; }
+        .bubble-card { background: var(--ui-raised, #081126); border: 1px solid rgba(24,217,255,.24); border-radius: 14px; padding: 12px; }
         .bubble-value { display: block; font-size: 1.25rem; font-weight: 850; }
         .muted { color: var(--ui-muted, #a6b0ca); }
         .toolbar, .button-row { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; }
@@ -25151,7 +25104,6 @@ def admin_ui_health():
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan UI Health</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #030713); color: var(--ui-text, #f8fbff); font-family: Arial, sans-serif; margin: 0; padding: 24px; }
         main { margin: 0 auto; width: min(100%, 1180px); }
         a { color: #18d9ff; }
@@ -25544,7 +25496,7 @@ COMMUNITY_LISTING_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan {{ labels.title }}</title>
     <style>
-        :root { color-scheme: dark; --bg: #071324; --panel: rgba(13, 25, 45, 0.92); --border: #24436f; --text: #f4f7ff; --muted: #aebbd1; --accent: #18d5ff; --accent2: #8b5cff; --danger: #ff5c7a; }
+        :root { --bg: #071324; --panel: rgba(13, 25, 45, 0.92); --border: #24436f; --text: #f4f7ff; --muted: #aebbd1; --accent: #18d5ff; --accent2: #8b5cff; --danger: #ff5c7a; }
         * { box-sizing: border-box; }
         body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 80% 0%, rgba(139, 92, 255, 0.18), transparent 34rem), var(--ui-bg, #071324); color: var(--text); font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
         main { width: min(92vw, 76rem); margin: 0 auto; padding: clamp(0.85rem, 2.5vw, 2rem); }
@@ -26272,7 +26224,7 @@ COMMUNITY_QUOTES_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sana-Chan Community Quotes</title>
     <style>
-        :root { color-scheme: dark; --bg: #071324; --panel: rgba(13, 25, 45, 0.92); --border: #24436f; --text: #f4f7ff; --muted: #aebbd1; --accent: #18d5ff; --accent2: #8b5cff; --danger: #ff5c7a; }
+        :root { --bg: #071324; --panel: rgba(13, 25, 45, 0.92); --border: #24436f; --text: #f4f7ff; --muted: #aebbd1; --accent: #18d5ff; --accent2: #8b5cff; --danger: #ff5c7a; }
         * { box-sizing: border-box; }
         body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 80% 0%, rgba(139, 92, 255, 0.18), transparent 34rem), var(--bg); color: var(--text); font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
         main { width: min(92vw, 76rem); margin: 0 auto; padding: clamp(0.85rem, 2.5vw, 2rem); }

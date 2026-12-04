@@ -56,7 +56,6 @@ from settings_store import (
     mark_saved,
     read_settings,
     refresh_in_place,
-    replace_settings_from_file,
     save_settings,
     write_settings_copy,
 )
@@ -11636,7 +11635,7 @@ async def repairpermissions(interaction):
     lines = [
         "**Sana-Chan Permission Repair Preview**",
         "This command does not change permissions by itself. It previews what SDAC needs.",
-        f"Invite scopes: `bot applications.commands`",
+        "Invite scopes: `bot applications.commands`",
         f"Permissions integer: `{required_permission_integer}`",
         "",
         "**Channel Checks**",

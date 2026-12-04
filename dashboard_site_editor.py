@@ -304,8 +304,8 @@ def _editor_body(can_use_html):
         .se-section label{display:block;margin:8px 0;font-weight:650}
         .se-section input,.se-section textarea{box-sizing:border-box;width:100%;padding:8px;margin-top:4px}
         .se-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
-        .se-preview{min-height:160px;border:1px dashed #60718e;border-radius:10px;padding:14px;overflow:auto;background:#0c1423}
-        .se-status{color:#aab9ce;font-size:.9rem}
+        .se-preview{min-height:160px;border:1px dashed #60718e;border-radius:10px;padding:14px;overflow:auto;background:var(--ui-raised, #0c1423)}
+        .se-status{color:var(--ui-muted, #aab9ce);font-size:.9rem}
         .se-history-row{align-items:center;display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap}
         .se-toolbar{display:flex;gap:6px;flex-wrap:wrap}
         @media(max-width:760px){.se-layout{grid-template-columns:1fr}}

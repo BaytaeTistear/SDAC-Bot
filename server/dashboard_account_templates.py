@@ -8,7 +8,6 @@ LOGIN_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>SDAC Admin Login</title>
     <style>
-        :root { color-scheme: dark; }
         body {
             background: var(--ui-bg, #101114);
             color: var(--ui-text, #f4f5f7);
@@ -101,7 +100,6 @@ ACCOUNT_REGISTER_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Create SDAC Account</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: 24px; }
         main { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 12px; margin: 60px auto; padding: 24px; width: min(100%, 440px); }
         h1 { text-align: center; }
@@ -152,7 +150,6 @@ ACCOUNT_LOGIN_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>SDAC Account Login</title>
     <style>
-        :root { color-scheme: dark; }
         body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: 24px; }
         main { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 12px; margin: 60px auto; padding: 24px; width: min(100%, 440px); }
         h1 { text-align: center; }

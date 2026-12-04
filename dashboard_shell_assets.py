@@ -179,6 +179,7 @@ body.sdac-theme .health-pill *, body.sdac-theme .metric-pill *, body.sdac-theme 
 body.sdac-theme .ok, body.sdac-theme .ready, body.sdac-theme .posted { color: var(--ui-success-text, #198754) !important; }
 body.sdac-theme .warn, body.sdac-theme .needs_review, body.sdac-theme .pending { color: #b58100 !important; }
 body.sdac-theme .bad, body.sdac-theme .failed, body.sdac-theme .banned { color: var(--ui-danger, #dc3545) !important; }
+html.sdac-dark body.sdac-theme .bad, html.sdac-dark body.sdac-theme .failed, html.sdac-dark body.sdac-theme .banned { color: #ea868f !important; }
 body.sdac-theme .actions, body.sdac-theme .action-row, body.sdac-theme .button-row,
 body.sdac-theme .controls, body.sdac-theme .toolbar, body.sdac-theme form.inline { align-items: center; display: flex !important; flex-wrap: wrap; gap: .5rem; max-width: 100%; }
 body.sdac-theme .post, body.sdac-theme .submission-card { max-width: 100%; overflow: hidden; }
@@ -311,8 +312,8 @@ html.sdac-dark body.sdac-theme {
   --ui-active-bg: rgba(13, 110, 253, .25);
   color-scheme: dark;
 }
-html { background: #f8f9fa !important; color-scheme: light; }
-html.sdac-dark { background: #212529 !important; color-scheme: dark; }
+html { background: #f8f9fa !important; color-scheme: light !important; }
+html.sdac-dark { background: #212529 !important; color-scheme: dark !important; }
 body.sdac-theme {
   background: var(--ui-bg) !important;
   background-image: none !important;
@@ -353,6 +354,7 @@ body.sdac-theme .mode strong { color: var(--ui-text) !important; }
 body.sdac-theme p { line-height: 1.5; }
 body.sdac-theme small, body.sdac-theme .muted, body.sdac-theme .hint, body.sdac-theme .meta,
 body.sdac-theme .sdac-muted, body.sdac-theme .empty, body.sdac-theme label small { color: var(--ui-muted) !important; }
+body.sdac-theme button small, body.sdac-theme .button small { color: inherit !important; opacity: .85; }
 body.sdac-theme a { color: var(--ui-link) !important; text-decoration: none; }
 body.sdac-theme a:hover { text-decoration: underline; color: var(--ui-primary-hover) !important; }
 html.sdac-dark body.sdac-theme a:hover { color: #9ec5fe !important; }

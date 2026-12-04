@@ -13,7 +13,6 @@ ROOT = Path(__file__).resolve().parents[1]
 try:
     from pyflakes import api as pyflakes_api
     from pyflakes import messages as pyflakes_messages
-    from pyflakes import reporter as pyflakes_reporter
 except ImportError:  # optional: only the release machine has it
     pyflakes_api = None
 
@@ -108,6 +107,32 @@ class ReviewFixTests(unittest.TestCase):
             dashboard.save_config(first)
             self.assertEqual(dashboard.load_config()["guilds"]["111"]["guild_name"], "Changed")
             self.assertEqual(len(opened), 2)
+
+    def test_game_library_tags_are_kept(self):
+        # a second function with the same name used to replace this one
+        self.assertEqual(dashboard.parse_metadata_list("action, Comedy | action; drama"), ["action", "Comedy", "drama"])
+        self.assertEqual(dashboard.parse_media_metadata_list('[{"name": "a.png"}, 3]'), [{"name": "a.png"}, {}])
+
+    def test_rarely_used_pages_only_show_when_searched(self):
+        page = self.client.get(f"/admin/users?key={dashboard.ADMIN_KEY}").get_data(as_text=True)
+        self.assertRegex(page, r'<a class="sdac-sidebar-link sdac-search-only" href="/admin/mobile-pass[^"]*" hidden>Mobile Pass</a>')
+        self.assertNotIn('<a class="sdac-sidebar-link" href="/admin/mobile-pass', page)
+        # the page itself still opens, and shows its own menu link while open
+        page = self.client.get(f"/admin/mobile-pass?key={dashboard.ADMIN_KEY}").get_data(as_text=True)
+        self.assertIn('class="sdac-sidebar-link active sdac-search-only"', page)
+
+    def test_users_are_listed_by_rank_then_name(self):
+        from tests.test_roles_and_invites import add_account
+        for name in ("zed", "amy", "bob"):
+            add_account(name)
+        with dashboard.database() as connection:
+            dashboard.set_user_server_role(connection, "zed", "111", "admin")
+            dashboard.set_user_server_role(connection, "bob", "111", "moderator")
+            dashboard.set_user_server_role(connection, "amy", "111", "user")
+        page = self.client.get(f"/admin/users?key={dashboard.ADMIN_KEY}").get_data(as_text=True)
+        order = [page.index(f"{name}&#39;s role on Alpha") if f"{name}&#39;s" in page else page.index(f"{name}'s role on Alpha")
+                 for name in ("zed", "bob", "amy")]
+        self.assertEqual(order, sorted(order))
 
 
 if __name__ == "__main__":

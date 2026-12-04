@@ -1,4 +1,3 @@
-import os
 import unittest
 
 from database_backend import connect_database, using_postgres

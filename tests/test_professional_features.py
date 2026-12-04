@@ -5,7 +5,6 @@ import unittest
 
 import dashboard
 from community_extensions import process_webhook_outbox
-from database_migrations import apply_database_migrations
 from professional_services import create_inbox_notification, enqueue_webhook, openapi_document
 
 

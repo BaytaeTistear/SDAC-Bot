@@ -1,3 +1,14 @@
+# Sana-Chan Version 4.5.9 Experimental
+
+Version 4.5.9 tidies the website: a shorter menu, consistent light and dark modes, and one real bug fix.
+
+- **Game Library tags are saved again.** Tags typed when adding, editing or bulk-importing a library item were silently thrown away, because a second function with the same name had replaced the one that reads them.
+- **Shorter menu.** 16 rarely used pages (launch and release checklists, preview and test pages, Launch Scores, Training Mode, Theme Presets, Layout) are no longer listed in the sidebar. They still work, and they show up as soon as you type their name in "Find a page". Theme Presets is also linked from the Theme page.
+- **Light and dark mode look the same on every page.** 57 old rules that forced dark mode were removed. They made scrollbars and form controls dark on light-mode pages. Leftover dark panels on the Theme, Layout, UI Preview, Website Editor and Reaction Roles pages now follow the chosen mode, and red "problem" text is easier to read in dark mode.
+- **The Users page lists accounts by rank:** active accounts first, highest role first, then by name.
+- Code clean-up: unused imports and variables removed. The code checker now finds nothing in the bot or the website.
+- Correction to the 4.5.7 notes: the broken `/startlibrarygame` command was only available on servers that turned off simplified commands (`SANA_SIMPLIFIED_COMMANDS=0`). The "Start Library Game" button in `/sana` was not affected.
+
 # Sana-Chan Version 4.5.8 Experimental
 
 Version 4.5.8 makes the bot and the website lighter under load.

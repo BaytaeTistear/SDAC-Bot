@@ -6,7 +6,8 @@ from flask import request, session, url_for
 
 
 # Each role section shows its most used pages first; the rest sit in one
-# closed "More" group. Every page stays findable with "Find a page".
+# closed "More" group. Rarely used pages ("search_only") are left out of the
+# menu but still come up in "Find a page".
 ADMIN_SECTIONS = [
     {
         "label": "User",
@@ -61,15 +62,17 @@ ADMIN_SECTIONS = [
             ("Theme", "admin_theme", {}),
             ("Setup Checklist", "admin_setup_checklist", {}),
             ("Server Health", "admin_server_health_cards", {}),
-            ("Launch Scores", "admin_launch_scores", {}),
             ("Media", "admin_media_cleanup", {}),
             ("Seasons", "admin_seasons", {}),
-            ("Theme Presets", "admin_theme_presets", {}),
-            ("Layout", "admin_layout", {}),
-            ("Training Mode", "admin_training_mode", {}),
             ("Onboarding", "admin_onboarding", {}),
             ("Privacy", "admin_privacy", {}),
             ("Owner Portal", "admin_owner_portal", {}),
+        ],
+        "search_only": [
+            ("Launch Scores", "admin_launch_scores", {}),
+            ("Theme Presets", "admin_theme_presets", {}),
+            ("Layout", "admin_layout", {}),
+            ("Training Mode", "admin_training_mode", {}),
         ],
     },
     {
@@ -88,13 +91,7 @@ ADMIN_SECTIONS = [
             ("Monthly Report", "admin_monthly_report", {}),
             ("Activity Digest", "admin_activity_digest", {}),
             ("Releases", "admin_releases", {}),
-            ("Release Checklist", "admin_release_checklist", {}),
-            ("Release Notes Preview", "admin_release_notes_preview", {}),
             ("Post-Update Wizard", "admin_post_update_wizard", {}),
-            ("Go Live Control", "admin_go_live_control_room", {}),
-            ("Go Live Checklist", "admin_go_live_checklist", {}),
-            ("App Store Readiness", "admin_app_store_readiness", {}),
-            ("Install Success", "admin_install_success", {}),
             ("Install Doctor", "admin_install_doctor", {}),
             ("Production", "admin_production_health", {}),
             ("Recovery Validation", "admin_recovery_validation", {}),
@@ -105,14 +102,22 @@ ADMIN_SECTIONS = [
             ("Config History", "admin_config_history", {}),
             ("OAuth Diagnostics", "admin_oauth_diagnostics", {}),
             ("Self Tests", "admin_self_tests", {}),
+            ("Preview As", "admin_preview_as", {}),
+            ("Report A Problem", "admin_report_problem", {}),
+        ],
+        "search_only": [
+            ("Release Checklist", "admin_release_checklist", {}),
+            ("Release Notes Preview", "admin_release_notes_preview", {}),
+            ("Go Live Control", "admin_go_live_control_room", {}),
+            ("Go Live Checklist", "admin_go_live_checklist", {}),
+            ("App Store Readiness", "admin_app_store_readiness", {}),
+            ("Install Success", "admin_install_success", {}),
             ("Command Audit", "admin_command_cleanup_audit", {}),
             ("Permission Simulator", "admin_permission_simulator", {}),
-            ("Preview As", "admin_preview_as", {}),
             ("UI Health", "admin_ui_health", {}),
             ("UI Preview", "admin_ui_preview", {}),
             ("Mobile Pass", "admin_mobile_dashboard_pass", {}),
             ("Empty States", "admin_empty_states", {}),
-            ("Report A Problem", "admin_report_problem", {}),
         ],
     },
 ]
@@ -206,7 +211,9 @@ def admin_sidebar_sections(has_admin_role, admin_url):
             continue
         rendered_links = []
         section_active = False
-        for label, endpoint, values in section["links"]:
+        menu_links = [(link, False) for link in section["links"]]
+        menu_links += [(link, True) for link in section.get("search_only", [])]
+        for (label, endpoint, values), search_only in menu_links:
             try:
                 active = request.endpoint == endpoint
                 link_url = admin_url(endpoint, **values)
@@ -217,16 +224,27 @@ def admin_sidebar_sections(has_admin_role, admin_url):
                     "label": label,
                     "url": link_url,
                     "active": active,
+                    "search_only": search_only,
                 })
                 visible_urls.add(link_url)
             except Exception:
                 continue
         if rendered_links:
+            shown = [link for link in rendered_links if not link["search_only"]]
+            search_links = [link for link in rendered_links if link["search_only"]]
+            groups = group_sidebar_links(shown)
+            if search_links:
+                groups.append({
+                    "label": "",
+                    "search_only": True,
+                    "active": any(link["active"] for link in search_links),
+                    "links": search_links,
+                })
             rendered_sections.append({
                 "label": section["label"],
                 "active": section_active,
                 "links": rendered_links,
-                "groups": group_sidebar_links(rendered_links),
+                "groups": groups,
             })
     return rendered_sections
 
@@ -354,9 +372,12 @@ def admin_sidebar_html(
                 if link["label"] == "Home":
                     continue
                 active_class = " active" if link["active"] else ""
+                # rarely used pages only show up when searched for (or when open)
+                search_class = " sdac-search-only" if link.get("search_only") else ""
+                hidden_attr = " hidden" if link.get("search_only") and not link["active"] else ""
                 output.append(
-                    f'<a class="sdac-sidebar-link{active_class}" '
-                    f'href="{html.escape(link["url"], quote=True)}">'
+                    f'<a class="sdac-sidebar-link{active_class}{search_class}" '
+                    f'href="{html.escape(link["url"], quote=True)}"{hidden_attr}>'
                     f'{html.escape(link["label"])}</a>'
                 )
             return "".join(output)
@@ -491,7 +512,9 @@ def admin_sidebar_html(
             var query = search.value.trim().toLocaleLowerCase();
             var visibleCount = 0;
             nav.querySelectorAll(".sdac-sidebar-link").forEach(function (link) {{
-                var visible = !query || link.textContent.toLocaleLowerCase().includes(query);
+                var visible = query
+                    ? link.textContent.toLocaleLowerCase().includes(query)
+                    : (!link.classList.contains("sdac-search-only") || link.classList.contains("active"));
                 link.hidden = !visible;
                 if (visible) visibleCount += 1;
             }});

@@ -142,7 +142,7 @@ def _replace_qmark_placeholders(sql):
         elif character == '"' and not in_single:
             in_double = not in_double
         if character == "?" and not in_single and not in_double:
-            result.append(f"%s")
+            result.append("%s")
             index += 1
         else:
             result.append(character)

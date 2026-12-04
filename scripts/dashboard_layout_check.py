@@ -12,7 +12,6 @@ Install optional dependency when you want screenshots:
 from __future__ import annotations
 
 import argparse
-import sys
 from pathlib import Path
 
 

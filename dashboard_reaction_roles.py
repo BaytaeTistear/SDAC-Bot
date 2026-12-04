@@ -407,7 +407,7 @@ def create_reaction_roles_blueprint(deps):
           .rr-grid input,.rr-grid select,.rr-grid textarea{box-sizing:border-box;width:100%;padding:9px;margin-top:5px}
           .rr-options{display:grid;gap:8px;max-width:760px}
           .rr-option-controls{display:flex;align-items:center;gap:10px;margin-top:10px}
-          .rr-option-count{color:#9fb0c8}
+          .rr-option-count{color:var(--ui-muted, #9fb0c8)}
           .rr-option{display:grid;grid-template-columns:minmax(250px,1fr) minmax(180px,1fr);gap:8px;align-items:center}
           .rr-option-label-wrap{grid-column:1/-1}
           .rr-option-label-wrap[hidden]{display:none!important}

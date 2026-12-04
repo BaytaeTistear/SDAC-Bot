@@ -1,6 +1,6 @@
 # Sana-Chan Bot
 
-Current official backend: **4.5.0**. Current experimental backend: **4.5.8**: `/guess` no longer holds the database while replying, and pages are about half the size.
+Current official backend: **4.5.0**. Current experimental backend: **4.5.9**: Game Library tags saved again, a shorter menu, and consistent light and dark modes.
 
 ## One-Line Linux Install
 
