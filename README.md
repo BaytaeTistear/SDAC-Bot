@@ -1,6 +1,6 @@
 # Sana-Chan Bot
 
-Current official backend: **4.5.0**. Current experimental backend: **4.5.6**: the bot invite link asks for every permission Sana uses.
+Current official backend: **4.5.0**. Current experimental backend: **4.5.7**: bug fixes from a full review, HTTPS-only sign-in cookies, and fewer database reads per page.
 
 ## One-Line Linux Install
 

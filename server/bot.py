@@ -14919,6 +14919,11 @@ async def startlibrarygame(
                 )
             except (TypeError, ValueError):
                 auto_hint_minutes = 0
+        generated_hints = build_game_hints(
+            answer_display,
+            item["category"] or "",
+            item["hint_text"] or "",
+        )
         if auto_hint_minutes > 0:
             game_lines.append(
                 f"Automatic hints are enabled every {auto_hint_minutes} minute(s)."

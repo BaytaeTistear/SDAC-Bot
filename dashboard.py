@@ -9,6 +9,7 @@ from email.message import EmailMessage
 import io
 import math
 import os
+import copy
 import json
 import re
 import shlex
@@ -87,6 +88,7 @@ from mal_integration import (
 from reaction_roles import canonical_reaction_role_emoji, ensure_reaction_role_schema
 from dashboard_password_reset import create_password_reset_blueprint
 from settings_store import (
+    SettingsDict,
     has_unsaved_changes,
     import_settings_file_once,
     load_settings,
@@ -975,6 +977,31 @@ def ttl_cache_set(key, value, seconds=CACHE_TTL_SECONDS):
 def clear_runtime_caches():
     PUBLIC_PAGE_CACHE.clear()
     TTL_CACHE.clear()
+    forget_loaded_settings()
+
+
+SETTINGS_REQUEST_CACHE = "sdac_loaded_settings"
+
+
+def forget_loaded_settings():
+    if has_request_context():
+        g.pop(SETTINGS_REQUEST_CACHE, None)
+
+
+def stored_settings_for_request():
+    """Settings as stored, read from the database once per page load. Each
+    caller gets its own copy, so changing one copy never affects another."""
+    cached = g.get(SETTINGS_REQUEST_CACHE) if has_request_context() else None
+    if cached is None:
+        with database() as connection:
+            loaded = load_settings(connection, CONFIG_FILE)
+        cached = (dict(loaded), loaded.snapshot)
+        if has_request_context():
+            g.setdefault(SETTINGS_REQUEST_CACHE, cached)
+    contents, snapshot = cached
+    data = SettingsDict(copy.deepcopy(contents))
+    data.snapshot = copy.deepcopy(snapshot)
+    return data
 
 
 HTML = """
@@ -6270,26 +6297,6 @@ THEME_HTML = """
     <h1>Theme</h1>
     {% if notice %}<div class="notice {{ 'error' if error else '' }}">{{ notice }}</div>{% endif %}
     <section class="panel">
-        <form class="filters" method="get">
-            <label>When
-                <select name="when">
-                    <option value="upcoming" {% if selected_when == 'upcoming' %}selected{% endif %}>Upcoming</option>
-                    <option value="this_week" {% if selected_when == 'this_week' %}selected{% endif %}>This week</option>
-                    <option value="this_month" {% if selected_when == 'this_month' %}selected{% endif %}>This month</option>
-                    <option value="past" {% if selected_when == 'past' %}selected{% endif %}>Past</option>
-                    <option value="all" {% if selected_when == 'all' %}selected{% endif %}>All</option>
-                </select>
-            </label>
-            <label>Tag
-                <select name="tag">
-                    <option value="">All tags</option>
-                    {% for tag in tags %}<option value="{{ tag }}" {% if tag == selected_tag %}selected{% endif %}>{{ tag }}</option>{% endfor %}
-                </select>
-            </label>
-            <button type="submit">Filter</button>
-        </form>
-    </section>
-    <section class="panel">
         <h2>Dashboard Colors</h2>
         <form method="post" enctype="multipart/form-data">
             <input type="hidden" name="key" value="{{ admin_key }}">
@@ -7986,8 +7993,7 @@ def fill_nested_defaults(target, defaults):
 def load_config():
     """Settings from the database (config.json is imported once, then only
     written as a read-only copy)."""
-    with database() as connection:
-        data = load_settings(connection, CONFIG_FILE)
+    data = stored_settings_for_request()
     data.setdefault("guilds", {})
     limits = data.setdefault("limits", {})
     offsite_backup = data.setdefault("offsite_backup", {})
@@ -9913,6 +9919,23 @@ def configured_public_url(prefer_request=False):
     if not public_url and prefer_request and has_request_context():
         public_url = request.host_url.rstrip("/")
     return public_url
+
+
+def secure_cookies_wanted():
+    """Sign-in cookies are HTTPS-only when the site's public address is
+    HTTPS. SDAC_SECURE_COOKIES=0/1 overrides (0 for testing over plain HTTP)."""
+    setting = os.getenv("SDAC_SECURE_COOKIES", "").strip().casefold()
+    if setting in {"0", "false", "no", "off"}:
+        return False
+    if setting in {"1", "true", "yes", "on"}:
+        return True
+    return configured_public_url().startswith("https://")
+
+
+app.config.update(
+    SESSION_COOKIE_SECURE=secure_cookies_wanted(),
+    REMEMBER_COOKIE_SECURE=secure_cookies_wanted(),
+)
 
 
 def dashboard_oauth_callback_url(public_url=None):
@@ -25232,7 +25255,7 @@ def dashboard_live_status_items(config_data):
     oauth_ready = bool(DISCORD_OAUTH_CLIENT_ID and DISCORD_OAUTH_CLIENT_SECRET)
     return [
         {"label": "Bot heartbeat", "value": "Seen" if bot_status else "Missing", "detail": (bot_status or {}).get("updated_at", "No heartbeat file found.")},
-        {"label": "Dashboard URL", "value": PUBLIC_BASE_URL, "detail": "Public links and OAuth callback base."},
+        {"label": "Dashboard URL", "value": configured_public_url() or "Not set", "detail": "Public links and OAuth callback base."},
         {"label": "OAuth", "value": "Ready" if oauth_ready else "Needs env", "detail": "SANA_DISCORD_CLIENT_ID and SANA_DISCORD_CLIENT_SECRET."},
         {"label": "Release", "value": release.get("installed_version") or "development", "detail": f"Experimental {release.get('latest_experimental') or 'unknown'}; official {release.get('latest_official') or 'unknown'}."},
         {"label": "Database", "value": format_bytes(DB_FILE.stat().st_size if DB_FILE.exists() else 0), "detail": str(DB_FILE)},
@@ -27385,7 +27408,7 @@ def admin_export_support_manifest():
     config_data = load_config()
     manifest = {
         "generated_at": utc_now_iso(),
-        "dashboard_url": PUBLIC_BASE_URL,
+        "dashboard_url": configured_public_url(),
         "release": release_status(),
         "database": {"path": str(DB_FILE), "size_bytes": DB_FILE.stat().st_size if DB_FILE.exists() else 0},
         "bot_status": read_bot_status(),

@@ -1,3 +1,15 @@
+# Sana-Chan Version 4.5.7 Experimental
+
+Version 4.5.7 fixes bugs found in a review of the bot and website, and makes pages load with fewer database reads.
+
+- **`/startlibrarygame` works again.** It posted the game and then failed every time, so the game never started and the message was left in the channel.
+- **The Live Status page and the support manifest download no longer crash.**
+- **The Theme page no longer shows a stray "When / Tag" filter** copied from the Events page.
+- **Sign-in cookies are HTTPS-only** when your public address (`SANA_PUBLIC_URL` or `SANA_DOMAIN`) is HTTPS, so a login is never sent over plain HTTP. To test over plain HTTP anyway, set `SDAC_SECURE_COOKIES=0`.
+- **Settings are read from the database once per page** instead of 6 or 7 times.
+- The Android app's build tools were updated, which clears all of GitHub's security warnings for this repository. They only affected building the app, not the bot or the website.
+- New check: every Python file is scanned for names that don't exist, the kind of mistake behind the two crashes above.
+
 # Sana-Chan Version 4.5.6 Experimental
 
 Version 4.5.6 fixes the permissions Sana asks for when it is invited to a server.

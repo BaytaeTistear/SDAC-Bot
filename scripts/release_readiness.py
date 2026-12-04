@@ -135,6 +135,7 @@ FOCUSED_TESTS = [
     "tests.test_settings_store",
     "tests.test_roles_and_invites",
     "tests.test_theme_colors",
+    "tests.test_review_fixes",
 ]
 
 
