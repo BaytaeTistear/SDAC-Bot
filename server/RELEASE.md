@@ -1,3 +1,21 @@
+# Sana-Chan Version 4.6.0 Experimental
+
+Version 4.6.0 adds levels and activity features, and a Services page that turns each of Sana's services on or off.
+
+- **Services page** (Server Owner menu). Every Sana service has an on/off switch for each server: submissions, approval queue, weekly posts, guessing games, anime profiles, events and meetups, polls, daily quotes, levels, activity streaks, member of the week, anniversaries, event log, reaction roles and the website galleries and leaderboards. A service that is off stops in Discord (its commands and `/sana` buttons explain that it is off) and on the website. Its data is kept. Existing services stay on; the new ones start off. The old Enabled/Disabled boxes on the Settings page moved here.
+- **Levels & XP.** Members get 15-25 XP for a message, at most once a minute, and level up on the same curve MEE6 uses. Options:
+  - Level-up message in the same channel, a set channel, a DM, or nowhere, with your own wording.
+  - An XP rate.
+  - Channels, categories and roles that get no XP.
+  - New commands: `/rank` and `/leaderboard`.
+- **Level roles.** Set up the role given at each level. Members can keep earlier level roles or only the highest one. Roles can be given back when a member rejoins. A "check everyone's roles" button adds any missing ones. Sana needs the **Manage Roles** permission, and its role must sit above the level roles. Manage Roles is not part of Sana's standard invite permissions, so grant it to Sana's role in Discord.
+- **One-time MEE6 import.** On the Levels & Activity page, Sana reads the server's public MEE6 leaderboard, or a saved copy of it if MEE6 blocks the request. You see a preview before anything is saved. Each member's MEE6 XP, level and message count becomes their starting point, and MEE6's level roles can be brought across. Importing again replaces the earlier import instead of adding to it. Switch off MEE6's levelling once Sana takes over, so members don't get two sets of level-up messages.
+- **Daily activity streaks.** Counts how many days in a row each member has earned XP, in the server's time zone. The top 10 current and best streaks are on `/leaderboard` and the website.
+- **Member of the week.** On a day and time you choose, Sana picks the member with the best score for the past 7 days: XP gained, plus 10% for each day active. Steady activity beats one busy evening. Last week's winner can be skipped. The winner is posted in a channel you pick, and can get a role that moves to each new winner.
+- **Server anniversaries.** Every day Sana congratulates members who joined on that date in an earlier year, in one message with each member's year count. Members who joined on 29 February are congratulated on 28 February in other years. Sana remembers the earliest join date it has seen, so leaving and rejoining doesn't reset it from then on.
+- **Public leaderboard** at `/levels/<server id>` (and a list at `/levels`). It shows levels, top 10 streaks and recent members of the week, and is linked from "Leaderboards" in the User menu. It respects the server's public stats setting.
+- Privacy: Sana stores only XP and message counts per day, never what members wrote.
+
 # Sana-Chan Version 4.5.9 Experimental
 
 Version 4.5.9 tidies the website: a shorter menu, consistent light and dark modes, and one real bug fix.

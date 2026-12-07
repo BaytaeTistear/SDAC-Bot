@@ -24,6 +24,7 @@ ADMIN_SECTIONS = [
             ("Support", "support_center", {}),
             ("Appeals", "moderation_appeals", {}),
             ("Stats", "public_stats", {}),
+            ("Leaderboards", "levels.public_index", {}),
             ("Achievements", "achievements", {}),
         ],
     },
@@ -55,7 +56,9 @@ ADMIN_SECTIONS = [
         "required_role": "owner",
         "links": [
             ("Setup Wizard", "admin_setup_wizard", {}),
+            ("Services", "levels.services", {}),
             ("Settings", "admin_settings", {}),
+            ("Levels & Activity", "levels.manage", {}),
             ("Categories", "admin_category_manager", {}),
             ("Permissions", "admin_permission_health", {}),
             ("Discord Panels", "admin_discord_panels", {}),

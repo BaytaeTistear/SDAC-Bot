@@ -77,6 +77,20 @@ from reaction_roles import (
     apply_component_role_selection,
     handle_reaction_role_event,
 )
+from levels import (
+    LEADERBOARD_SIZE,
+    ensure_levels_schema,
+    level_progress,
+    member_rank,
+    member_row,
+    progress_bar,
+    register_level_listeners,
+    shown_streak,
+    streak_leaderboards,
+    xp_leaderboard,
+    xp_member_count,
+)
+from sana_services import SERVICE_LABELS, default_features, service_for_command
 from event_log import (
     EVENT_LOG_CONFIG_KEY,
     MEMBERS_INTENT_WARNING,
@@ -104,7 +118,7 @@ BACKUP_KEEP_COUNT = 30
 SCHEMA_VERSION = DATABASE_SCHEMA_VERSION
 ENABLE_ANIME_COMMANDS = os.getenv("SANA_ENABLE_ANIME_COMMANDS", os.getenv("SDAC_ENABLE_ANIME_COMMANDS", "1")).strip().casefold() not in {"0", "false", "no", "off"}
 SIMPLIFIED_SLASH_COMMANDS = os.getenv("SANA_SIMPLIFIED_COMMANDS", os.getenv("SDAC_SIMPLIFIED_COMMANDS", "1")).strip().casefold() not in {"0", "false", "no", "off"}
-CORE_SLASH_COMMANDS = {"sana", "submit", "mysubmissions", "guess", "hint", "createevent", "createmeetup", "eventlog"}
+CORE_SLASH_COMMANDS = {"sana", "submit", "mysubmissions", "guess", "hint", "createevent", "createmeetup", "eventlog", "rank", "leaderboard"}
 GUILD_FAST_SLASH_COMMANDS = ("createevent", "createmeetup")
 GUILD_FAST_COMMAND_OBJECTS = {}
 PROJECT_GITHUB_URL = f"https://github.com/{ORIGINAL_REPO}"
@@ -193,15 +207,8 @@ DEFAULT_CONFIG = {
     },
 }
 
-DEFAULT_FEATURES = {
-    "submissions": True,
-    "approval_queue": True,
-    "guessing_games": True,
-    "weekly_posts": True,
-    "public_gallery": True,
-    "cross_server_leaderboard": True,
-    "cross_server_gallery": True,
-}
+# Every service a server can switch on or off (see sana_services.py).
+DEFAULT_FEATURES = default_features()
 
 DEFAULT_GUILD_EXTERNAL_BACKUP = {
     "enabled": False,
@@ -430,15 +437,7 @@ def find_anime_activity(value):
         if wanted in candidates:
             return template
     return None
-FEATURE_LABELS = {
-    "submissions": "Submissions",
-    "approval_queue": "Approval Queue",
-    "guessing_games": "Guessing Games",
-    "weekly_posts": "Weekly Posts",
-    "public_gallery": "Public Gallery",
-    "cross_server_leaderboard": "Cross-Server Leaderboard",
-    "cross_server_gallery": "Cross-Server Gallery Visibility",
-}
+FEATURE_LABELS = dict(SERVICE_LABELS)
 
 FEATURE_CHOICES = [
     app_commands.Choice(name=label, value=key)
@@ -3208,6 +3207,17 @@ class SubmissionCategoryOnlyView(discord.ui.View):
         self.add_item(SDACBackButton(is_admin, row=4))
 
 
+# /sana menu buttons that belong to a service a server can switch off
+HUB_SERVICES = {
+    "submit": "submissions",
+    "events": "community_events",
+    "quotes": "daily_quotes",
+    "guess": "guessing_games",
+    "anime": "anime_profiles",
+    "games": "guessing_games",
+}
+
+
 class SDACHubButton(discord.ui.Button):
     def __init__(self, is_admin, value, label, row=0, style=discord.ButtonStyle.secondary):
         super().__init__(label=label, style=style, row=row)
@@ -3216,6 +3226,10 @@ class SDACHubButton(discord.ui.Button):
 
     async def callback(self, interaction):
         action = self.value
+        service = HUB_SERVICES.get(action)
+        if service and interaction.guild_id and not feature_enabled(get_guild_config(interaction.guild_id, create=False), service):
+            await interaction.response.send_message(service_off_message(service), ephemeral=True)
+            return
         if action == "refresh_home":
             await interaction.response.edit_message(
                 content=sdac_hub_content(self.is_admin, "Refreshed just now."),
@@ -7858,6 +7872,12 @@ bot.event_logger = register_event_log_listeners(bot, {
     "get_guild_config": lambda guild_id, create=False: get_guild_config(guild_id, create=create),
     "capture_exception": lambda error: capture_exception(error),
 })
+bot.level_tracker = register_level_listeners(bot, {
+    "database": lambda: database(),
+    "get_guild_config": lambda guild_id, create=False: get_guild_config(guild_id, create=create),
+    "guild_now": lambda guild_config: guild_now(guild_config),
+    "capture_exception": lambda error: capture_exception(error),
+})
 members_intent_warning_sent = False
 
 
@@ -8000,7 +8020,20 @@ async def sdac_global_interaction_check(interaction):
         except discord.InteractionResponded:
             await interaction.followup.send(message, ephemeral=True)
         return False
+    service = service_for_command(command_name)
+    if service and not feature_enabled(guild_config, service):
+        message = service_off_message(service)
+        try:
+            await interaction.response.send_message(message, ephemeral=True)
+        except discord.InteractionResponded:
+            await interaction.followup.send(message, ephemeral=True)
+        return False
     return await apply_global_command_cooldown(interaction)
+
+
+def service_off_message(service):
+    label = SERVICE_LABELS.get(service, service.replace("_", " ").title())
+    return f"**{label}** is turned off on this server. A server admin can turn it on from the Services page on the website."
 
 
 tree.interaction_check = sdac_global_interaction_check
@@ -12432,6 +12465,118 @@ async def clearerrorchannel(interaction):
     )
 
 
+def levels_page_url(guild_id):
+    return f"{DASHBOARD_BASE_URL}/levels/{guild_id}"
+
+
+def load_rank_card(guild_id, user_id, today):
+    with database() as connection:
+        ensure_levels_schema(connection)
+        row = member_row(connection, guild_id, user_id)
+        if not row:
+            return None
+        row["rank"] = member_rank(connection, guild_id, row["xp"]) if int(row["xp"]) > 0 else 0
+        row["streak"] = shown_streak(row, today)
+        return row
+
+
+@tree.command(name="rank", description="Show your level, XP and activity streak (or another member's)")
+@app_commands.guild_only()
+@app_commands.describe(member="Whose rank to show. Leave empty for your own.")
+async def rank(interaction, member: discord.Member = None):
+    guild_config = get_guild_config(interaction.guild_id, create=False)
+    member = member or interaction.user
+    if getattr(member, "bot", False):
+        await interaction.response.send_message("Bots don't earn XP.", ephemeral=True)
+        return
+    today = guild_now(guild_config).date().isoformat()
+    row = await asyncio.to_thread(load_rank_card, interaction.guild_id, member.id, today)
+    if not row or int(row["xp"]) <= 0:
+        who = "You haven't" if member.id == interaction.user.id else f"{member.display_name} hasn't"
+        await interaction.response.send_message(f"{who} earned any XP here yet. Chat in the server to start levelling up!", ephemeral=True)
+        return
+    level, into, needed = level_progress(row["xp"])
+    embed = discord.Embed(title=f"{member.display_name}'s rank", color=0x7C9CFF)
+    embed.add_field(name="Rank", value=f"#{row['rank']:,}")
+    embed.add_field(name="Level", value=str(level))
+    embed.add_field(name="Total XP", value=f"{int(row['xp']):,}")
+    embed.add_field(name=f"Progress to level {level + 1}", value=f"{progress_bar(into, needed)} {into:,} / {needed:,} XP", inline=False)
+    embed.add_field(name="Messages", value=f"{int(row['message_count']):,}")
+    if feature_enabled(guild_config, "activity_streaks"):
+        embed.add_field(name="Activity streak", value=f"{row['streak']} day{'s' if row['streak'] != 1 else ''} (best {row['best_streak']})")
+    if getattr(member, "display_avatar", None):
+        embed.set_thumbnail(url=member.display_avatar.url)
+    await interaction.response.send_message(embed=embed)
+
+
+LEADERBOARD_BOARDS = [
+    app_commands.Choice(name="XP and levels", value="xp"),
+    app_commands.Choice(name="Current activity streaks", value="streaks"),
+    app_commands.Choice(name="Best activity streaks", value="best_streaks"),
+]
+
+
+def load_leaderboard(guild_id, board, today):
+    with database() as connection:
+        ensure_levels_schema(connection)
+        if board == "xp":
+            return xp_leaderboard(connection, guild_id, LEADERBOARD_SIZE), xp_member_count(connection, guild_id)
+        current, best = streak_leaderboards(connection, guild_id, today, LEADERBOARD_SIZE)
+        return (current if board == "streaks" else best), 0
+
+
+@tree.command(name="leaderboard", description="Show the server's top 10 by XP or activity streak")
+@app_commands.guild_only()
+@app_commands.choices(board=LEADERBOARD_BOARDS)
+@app_commands.describe(board="Which top 10 to show (XP if left empty)")
+async def leaderboard(interaction, board: app_commands.Choice[str] = None):
+    guild_config = get_guild_config(interaction.guild_id, create=False)
+    board_key = board.value if board else "xp"
+    if board_key == "xp" and not feature_enabled(guild_config, "levels"):
+        if feature_enabled(guild_config, "activity_streaks"):
+            board_key = "streaks"
+        else:
+            await interaction.response.send_message(service_off_message("levels"), ephemeral=True)
+            return
+    if board_key != "xp" and not feature_enabled(guild_config, "activity_streaks"):
+        await interaction.response.send_message(service_off_message("activity_streaks"), ephemeral=True)
+        return
+    today = guild_now(guild_config).date().isoformat()
+    rows, total = await asyncio.to_thread(load_leaderboard, interaction.guild_id, board_key, today)
+    medals = {1: "🥇", 2: "🥈", 3: "🥉"}
+    lines = []
+    for position, row in enumerate(rows, start=1):
+        place = medals.get(position, f"`#{position}`")
+        if board_key == "xp":
+            lines.append(f"{place} <@{row['user_id']}>: level **{row['level']}**, {int(row['xp']):,} XP")
+        else:
+            days = int(row["streak"])
+            lines.append(f"{place} <@{row['user_id']}>: **{days}** day{'s' if days != 1 else ''}")
+    titles = {"xp": "Top 10 by XP", "streaks": "Top 10 current activity streaks", "best_streaks": "Top 10 best activity streaks"}
+    embed = discord.Embed(
+        title=titles[board_key],
+        description="\n".join(lines) or "Nobody is on this board yet. Chat in the server to get on it!",
+        color=0x7C9CFF,
+        url=levels_page_url(interaction.guild_id),
+    )
+    if total > LEADERBOARD_SIZE:
+        embed.set_footer(text=f"{total:,} members have XP. See the full leaderboard on the website.")
+    await interaction.response.send_message(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+
+
+@tasks.loop(minutes=5)
+async def levels_scheduler():
+    try:
+        await bot.level_tracker.run_scheduled()
+    except Exception as error:
+        await report_background_error("levels_scheduler", error)
+
+
+@levels_scheduler.before_loop
+async def before_levels_scheduler():
+    await bot.wait_until_ready()
+
+
 @tree.command(name="eventlog", description="Post Sana's server event log to a channel, or turn it off")
 @app_commands.guild_only()
 @app_commands.default_permissions(manage_guild=True)
@@ -16299,7 +16444,7 @@ async def settings_refresh_scheduler():
 async def daily_quote_scheduler():
     for guild_id, guild_config in config.get("guilds", {}).items():
         try:
-            if not guild_config.get("quote_channel"):
+            if not guild_config.get("quote_channel") or not feature_enabled(guild_config, "daily_quotes"):
                 continue
             now = guild_now(guild_config)
             if guild_config.get("quote_time_local", "09:00") != now.strftime("%H:%M"):
@@ -17020,6 +17165,8 @@ async def on_ready():
         official_release_announcement_scheduler.start()
     if not bot_status_scheduler.is_running():
         bot_status_scheduler.start()
+    if not levels_scheduler.is_running():
+        levels_scheduler.start()
     await warn_if_members_intent_missing()
     write_bot_status("ready")
     print(f"Logged in as {bot.user}", flush=True)
@@ -17081,10 +17228,17 @@ async def update_quote_reaction_vote(payload, remove=False):
     await asyncio.to_thread(store_quote_reaction_vote, payload.message_id, payload.user_id, vote, remove)
 
 
+def reaction_roles_enabled(guild_id):
+    if not guild_id:
+        return False
+    return feature_enabled(get_guild_config(guild_id, create=False), "reaction_roles")
+
+
 @bot.event
 async def on_raw_reaction_add(payload):
     await update_quote_reaction_vote(payload)
-    await handle_reaction_role_event(payload, bot, database)
+    if reaction_roles_enabled(payload.guild_id):
+        await handle_reaction_role_event(payload, bot, database)
 
 
 @bot.event
@@ -17095,6 +17249,9 @@ async def on_interaction(interaction):
     data = interaction.data or {}
     custom_id = str(data.get("custom_id", ""))
     if custom_id.startswith("sana_rr:"):
+        if not reaction_roles_enabled(interaction.guild_id):
+            await interaction.response.send_message(service_off_message("reaction_roles"), ephemeral=True)
+            return
         if custom_id == "sana_rr:dropdown":
             role_ids = data.get("values", [])
         else:
@@ -17105,7 +17262,8 @@ async def on_interaction(interaction):
 @bot.event
 async def on_raw_reaction_remove(payload):
     await update_quote_reaction_vote(payload, remove=True)
-    await handle_reaction_role_event(payload, bot, database, remove=True)
+    if reaction_roles_enabled(payload.guild_id):
+        await handle_reaction_role_event(payload, bot, database, remove=True)
 
 
 @bot.event

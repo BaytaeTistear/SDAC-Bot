@@ -463,8 +463,18 @@ class EventLogger:
             self.log_error(error, "audit lookup")
         return None, ""
 
+    def service_enabled(self, guild_id):
+        """The server's "Event log" switch on the website's Services page."""
+        try:
+            guild_config = self.deps["get_guild_config"](guild_id, create=False) or {}
+        except TypeError:
+            guild_config = self.deps["get_guild_config"](guild_id) or {}
+        if guild_config.get("bot_access_disabled"):
+            return False
+        return bool((guild_config.get("features") or {}).get("event_log", True))
+
     async def save(self, guild, event_type, **fields):
-        if guild is None:
+        if guild is None or not self.service_enabled(guild.id):
             return None
         try:
             with self.deps["database"]() as connection:

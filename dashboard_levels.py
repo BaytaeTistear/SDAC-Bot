@@ -1,0 +1,904 @@
+"""Website pages for Sana's services and levels.
+
+/admin/services        turn each Sana service on or off for a server
+/admin/levels          level, streak, member of the week and anniversary settings,
+                       level roles and the one-time MEE6 import
+/levels/<guild_id>     public leaderboard: XP, streaks and member of the week
+"""
+
+import json
+from datetime import datetime, timezone
+
+from flask import Blueprint, abort, redirect, render_template_string, request, url_for
+
+from levels import (
+    ANNOUNCE_MODES,
+    DEFAULT_LEVEL_SETTINGS,
+    LEVELS_CONFIG_KEY,
+    MAX_LEVEL,
+    MAX_MESSAGE_LENGTH,
+    WEEKDAYS,
+    LevelImportError,
+    apply_import,
+    clean_role_rewards,
+    discard_staged_import,
+    ensure_levels_schema,
+    features_of,
+    fetch_mee6_leaderboard,
+    level_settings,
+    member_of_week_history,
+    parse_mee6_pages,
+    reset_levels,
+    stage_import,
+    staged_import,
+    streak_leaderboards,
+    xp_leaderboard,
+    xp_member_count,
+)
+from sana_services import SERVICE_KEYS, SERVICE_LABELS, service_rows
+
+LEVEL_SERVICES = ("levels", "activity_streaks", "member_of_week", "member_anniversaries")
+REWARD_ROWS = 25
+PUBLIC_PAGE_SIZE = 100
+MAX_UPLOAD_BYTES = 8 * 1024 * 1024
+TEXT_CHANNEL_TYPES = {0, 5}
+CATEGORY_CHANNEL_TYPE = 4
+
+# Where each service's own settings live (endpoint names).
+SERVICE_SETTINGS_PAGES = {
+    "submissions": "admin_category_manager",
+    "approval_queue": "admin_moderation",
+    "weekly_posts": "admin_settings",
+    "guessing_games": "admin_game_library",
+    "anime_profiles": "admin_anime_activities",
+    "community_events": "admin_community_submissions",
+    "polls": "admin_polls",
+    "daily_quotes": "admin_quote_submissions",
+    "levels": "levels.manage",
+    "activity_streaks": "levels.manage",
+    "member_of_week": "levels.manage",
+    "member_anniversaries": "levels.manage",
+    "event_log": "event_log.manage",
+    "reaction_roles": "reaction_roles.manage",
+}
+
+SERVICES_BODY = """
+<style>
+    .svc-group { margin-bottom: 22px; }
+    .svc-group h2 { font-size: 1.1rem; margin: 0 0 8px; }
+    .svc-row { align-items: center; border: 1px solid var(--ui-border, #30333b); border-radius: 8px; display: grid; gap: 4px 16px; grid-template-columns: 1fr auto; margin: 8px 0; padding: 12px 14px; }
+    .svc-row p { color: var(--ui-muted, #94a3b8); margin: 2px 0 0; }
+    .svc-row code { font-size: 12px; }
+    .svc-actions { align-items: center; display: flex; gap: 12px; }
+    .svc-switch { cursor: pointer; display: inline-flex; position: relative; }
+    .svc-switch input { height: 1px; opacity: 0; position: absolute; width: 1px; }
+    .svc-switch span { background: var(--ui-border, #4b5563); border-radius: 999px; display: inline-block; height: 26px; position: relative; transition: background .15s; width: 48px; }
+    .svc-switch span::after { background: #fff; border-radius: 50%; content: ""; height: 20px; left: 3px; position: absolute; top: 3px; transition: left .15s; width: 20px; }
+    .svc-switch input:checked + span { background: var(--ui-success, #198754); }
+    .svc-switch input:checked + span::after { left: 25px; }
+    .svc-switch input:focus-visible + span { outline: 2px solid var(--ui-primary, #7c9cff); outline-offset: 2px; }
+    .svc-state { font-size: 13px; min-width: 2.2em; }
+    .svc-save { bottom: 12px; position: sticky; }
+</style>
+<section class="panel">
+    <form method="get" action="{{ url_for('levels.services') }}">
+        <input type="hidden" name="key" value="{{ admin_key }}">
+        <label>Server
+            <select name="guild_id" onchange="this.form.submit()">
+                {% for guild in guild_options %}
+                    <option value="{{ guild.id }}" {% if guild.id|string == guild_id %}selected{% endif %}>{{ guild.name }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <noscript><button type="submit">Show</button></noscript>
+    </form>
+</section>
+{% if access_disabled %}
+    <p class="bad">Sana's access to this server is turned off, so every service is off until it is turned back on.</p>
+{% endif %}
+<form method="post">
+    <input type="hidden" name="key" value="{{ admin_key }}">
+    <input type="hidden" name="guild_id" value="{{ guild_id }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% for group in groups %}
+        <section class="svc-group">
+            <h2>{{ group.label }}</h2>
+            {% for service in group.services %}
+                <div class="svc-row">
+                    <div>
+                        <strong>{{ service.label }}</strong>
+                        <p>{{ service.description }}</p>
+                        {% if service.commands %}<p>Commands: {% for command in service.commands %}<code>{{ command }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+                    </div>
+                    <div class="svc-actions">
+                        {% if service.settings_url %}<a href="{{ service.settings_url }}">Settings</a>{% endif %}
+                        <label class="svc-switch" title="Turn {{ service.label }} on or off">
+                            <input type="checkbox" name="service_{{ service.key }}" value="1" {% if service.enabled %}checked{% endif %}
+                                   aria-label="{{ service.label }}" onchange="this.closest('.svc-actions').querySelector('.svc-state').textContent = this.checked ? 'On' : 'Off'">
+                            <span></span>
+                        </label>
+                        <span class="svc-state">{{ 'On' if service.enabled else 'Off' }}</span>
+                    </div>
+                </div>
+            {% endfor %}
+        </section>
+    {% endfor %}
+    <button type="submit" class="svc-save">Save services</button>
+</form>
+"""
+
+LEVELS_BODY = """
+<style>
+    .lv-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    .lv-grid label, .lv-block > label { display: block; }
+    .lv-grid input, .lv-grid select, .lv-grid textarea, .lv-block textarea { box-sizing: border-box; display: block; margin-top: 4px; width: 100%; }
+    .lv-grid select[multiple] { min-height: 120px; }
+    .lv-check { align-items: center; display: flex !important; gap: 8px; }
+    .lv-check input { width: auto !important; }
+    .lv-status { display: flex; flex-wrap: wrap; gap: 8px; }
+    .lv-pill { border: 1px solid var(--ui-border, #30333b); border-radius: 999px; font-size: 14px; padding: 4px 12px; }
+    .lv-pill.on { border-color: var(--ui-success, #198754); }
+    .lv-table { border-collapse: collapse; width: 100%; }
+    .lv-table th, .lv-table td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 6px 8px; text-align: left; }
+    .lv-table input, .lv-table select { width: 100%; }
+    .lv-help { color: var(--ui-muted, #94a3b8); font-size: 14px; }
+    .lv-row-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+    .lv-danger { border-color: var(--ui-danger, #dc3545) !important; }
+</style>
+
+<section class="panel">
+    <form method="get" action="{{ url_for('levels.manage') }}">
+        <input type="hidden" name="key" value="{{ admin_key }}">
+        <label>Server
+            <select name="guild_id" onchange="this.form.submit()">
+                {% for guild in guild_options %}
+                    <option value="{{ guild.id }}" {% if guild.id|string == guild_id %}selected{% endif %}>{{ guild.name }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <noscript><button type="submit">Show</button></noscript>
+    </form>
+    <p class="lv-status">
+        {% for item in service_status %}<span class="lv-pill {{ 'on' if item.enabled else '' }}">{{ item.label }}: {{ 'On' if item.enabled else 'Off' }}</span>{% endfor %}
+    </p>
+    <p class="lv-help">Turn these on or off on the <a href="{{ url_for('levels.services', key=admin_key, guild_id=guild_id) }}">Services page</a>.
+        Public leaderboard: <a href="{{ public_url }}">{{ public_url }}</a>
+        {% if discord_error %}<br><span class="bad">Could not load this server's channels and roles from Discord ({{ discord_error }}), so type IDs instead.</span>{% endif %}</p>
+</section>
+
+{% macro channel_picker(name, value, allow_categories=False) %}
+    {% if channels %}
+        <select name="{{ name }}">
+            <option value="">Not set</option>
+            {% for channel in channels %}{% if allow_categories or not channel.category %}
+                <option value="{{ channel.id }}" {% if channel.id == value %}selected{% endif %}>{{ channel.label }}</option>
+            {% endif %}{% endfor %}
+        </select>
+    {% else %}
+        <input name="{{ name }}" value="{{ value or '' }}" placeholder="Channel ID">
+    {% endif %}
+{% endmacro %}
+{% macro role_picker(name, value) %}
+    {% if roles %}
+        <select name="{{ name }}">
+            <option value="">{{ 'Not set' }}</option>
+            {% for role in roles %}<option value="{{ role.id }}" {% if role.id == value %}selected{% endif %}>{{ role.name }}</option>{% endfor %}
+        </select>
+    {% else %}
+        <input name="{{ name }}" value="{{ value or '' }}" placeholder="Role ID">
+    {% endif %}
+{% endmacro %}
+
+<section class="panel">
+    <h2>Levels &amp; XP</h2>
+    <p class="lv-help">Members get 15-25 XP (times the XP rate) for a message, at most once a minute. Bots, webhooks and the channels and roles below get none.</p>
+    <form method="post">
+        <input type="hidden" name="key" value="{{ admin_key }}">
+        <input type="hidden" name="guild_id" value="{{ guild_id }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="save_levels">
+        <div class="lv-grid">
+            <label>Level-up message goes to
+                <select name="announce">
+                    {% for mode, label in announce_labels %}<option value="{{ mode }}" {% if settings.announce == mode %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+            </label>
+            <label>Level-up channel (when "a set channel")
+                {{ channel_picker('announce_channel', settings.announce_channel) }}
+            </label>
+            <label>XP rate
+                <input type="number" name="xp_rate" min="0.1" max="5" step="0.05" value="{{ settings.xp_rate }}">
+            </label>
+            <label>No XP in these channels or categories
+                {% if channels %}
+                    <select name="no_xp_channels" multiple>
+                        {% for channel in channels %}<option value="{{ channel.id }}" {% if channel.id in settings.no_xp_channels %}selected{% endif %}>{{ channel.label }}</option>{% endfor %}
+                    </select>
+                {% else %}
+                    <input name="no_xp_channels" value="{{ settings.no_xp_channels|join(' ') }}" placeholder="Channel IDs, space separated">
+                {% endif %}
+            </label>
+            <label>No XP for members with these roles
+                {% if roles %}
+                    <select name="no_xp_roles" multiple>
+                        {% for role in roles %}<option value="{{ role.id }}" {% if role.id in settings.no_xp_roles %}selected{% endif %}>{{ role.name }}</option>{% endfor %}
+                    </select>
+                {% else %}
+                    <input name="no_xp_roles" value="{{ settings.no_xp_roles|join(' ') }}" placeholder="Role IDs, space separated">
+                {% endif %}
+            </label>
+        </div>
+        <div class="lv-block">
+            <label>Level-up message
+                <textarea name="message" rows="2" maxlength="{{ max_message }}">{{ settings.message }}</textarea>
+            </label>
+            <p class="lv-help">You can use <code>{player}</code> (mention), <code>{player_name}</code>, <code>{level}</code> and <code>{server}</code>.</p>
+        </div>
+        <button type="submit">Save level settings</button>
+    </form>
+</section>
+
+<section class="panel">
+    <h2>Level roles</h2>
+    <p class="lv-help">Members get the role when they reach the level. Sana's own role must be above these roles in Discord's role list, and Sana needs Manage Roles.</p>
+    <form method="post">
+        <input type="hidden" name="key" value="{{ admin_key }}">
+        <input type="hidden" name="guild_id" value="{{ guild_id }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="save_rewards">
+        <table class="lv-table">
+            <thead><tr><th style="width: 120px">Level</th><th>Role</th></tr></thead>
+            <tbody>
+                {% for reward in reward_rows %}
+                    <tr>
+                        <td><input type="number" name="reward_level_{{ loop.index }}" min="1" max="{{ max_level }}" value="{{ reward.level or '' }}" aria-label="Level for role row {{ loop.index }}"></td>
+                        <td>{{ role_picker('reward_role_' ~ loop.index, reward.role_id) }}
+                            {% if reward.role_id and reward.missing %}<span class="bad">This role no longer exists in Discord.</span>{% endif %}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <div class="lv-grid" style="margin-top: 12px">
+            <label class="lv-check"><input type="radio" name="stack_rewards" value="1" {% if settings.stack_rewards %}checked{% endif %}> Keep earlier level roles (stack)</label>
+            <label class="lv-check"><input type="radio" name="stack_rewards" value="0" {% if not settings.stack_rewards %}checked{% endif %}> Only keep the highest level role</label>
+            <label class="lv-check"><input type="checkbox" name="restore_roles_on_rejoin" value="1" {% if settings.restore_roles_on_rejoin %}checked{% endif %}> Give level roles back when a member rejoins</label>
+        </div>
+        <div class="lv-row-actions">
+            <button type="submit">Save level roles</button>
+            <button type="submit" name="also_sync" value="1" class="secondary">Save and check everyone's roles</button>
+        </div>
+        {% if settings.role_sync_requested %}<p class="lv-help">Last role check requested {{ settings.role_sync_requested }}. Sana runs it within 5 minutes; it only adds missing roles (and, with "only keep the highest", takes away lower level roles).</p>{% endif %}
+    </form>
+</section>
+
+<section class="panel">
+    <h2>Member of the week</h2>
+    <p class="lv-help">Once a week Sana picks the member with the best score for the 7 days before: XP gained, plus 10% for each day they were active, so chatting every day beats one busy evening. Last week's winner can be skipped.</p>
+    <form method="post">
+        <input type="hidden" name="key" value="{{ admin_key }}">
+        <input type="hidden" name="guild_id" value="{{ guild_id }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="save_motw">
+        <div class="lv-grid">
+            <label>Announcement channel {{ channel_picker('motw_channel', settings.motw_channel) }}</label>
+            <label>Day
+                <select name="motw_day">{% for day in weekdays %}<option value="{{ day }}" {% if settings.motw_day == day %}selected{% endif %}>{{ day|title }}</option>{% endfor %}</select>
+            </label>
+            <label>Time ({{ timezone }})<input type="time" name="motw_time" value="{{ settings.motw_time }}"></label>
+            <label>Winner role (optional) {{ role_picker('motw_role', settings.motw_role) }}</label>
+            <label class="lv-check"><input type="checkbox" name="motw_no_repeat" value="1" {% if settings.motw_no_repeat %}checked{% endif %}> Last week's winner can't win twice in a row</label>
+        </div>
+        <div class="lv-block">
+            <label>Message<textarea name="motw_message" rows="2" maxlength="{{ max_message }}">{{ settings.motw_message }}</textarea></label>
+            <p class="lv-help">You can use <code>{player}</code>, <code>{player_name}</code> and <code>{server}</code>.</p>
+        </div>
+        <button type="submit">Save member of the week</button>
+    </form>
+    {% if motw_history %}
+        <table class="lv-table" style="margin-top: 12px">
+            <thead><tr><th>Week posted</th><th>Member</th><th>XP gained</th><th>Days active</th></tr></thead>
+            <tbody>{% for row in motw_history %}<tr><td>{{ row.week_start }}</td><td>{{ row.username or row.user_id }}</td><td>{{ '{:,}'.format(row.xp) }}</td><td>{{ row.active_days }}</td></tr>{% endfor %}</tbody>
+        </table>
+    {% endif %}
+</section>
+
+<section class="panel">
+    <h2>Server anniversaries</h2>
+    <p class="lv-help">Every day at this time Sana congratulates members who joined on this date in an earlier year. Discord resets a member's join date if they leave and come back, so Sana also remembers the earliest join date it has seen.</p>
+    <form method="post">
+        <input type="hidden" name="key" value="{{ admin_key }}">
+        <input type="hidden" name="guild_id" value="{{ guild_id }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="save_anniversaries">
+        <div class="lv-grid">
+            <label>Announcement channel {{ channel_picker('anniversary_channel', settings.anniversary_channel) }}</label>
+            <label>Time ({{ timezone }})<input type="time" name="anniversary_time" value="{{ settings.anniversary_time }}"></label>
+        </div>
+        <div class="lv-block">
+            <label>Heading<textarea name="anniversary_message" rows="2" maxlength="{{ max_message }}">{{ settings.anniversary_message }}</textarea></label>
+            <p class="lv-help">Each member is listed under it with their year count. You can use <code>{server}</code>.</p>
+        </div>
+        <button type="submit">Save anniversaries</button>
+    </form>
+</section>
+
+<section class="panel">
+    <h2>Import from MEE6</h2>
+    {% if staged %}
+        <p>Ready to import <strong>{{ '{:,}'.format(staged.players|length) }}</strong> members with <strong>{{ '{:,}'.format(staged.total_xp) }}</strong> XP in total
+            (read {{ staged.created_at[:16].replace('T', ' ') }} UTC from {{ staged.source }}).</p>
+        <table class="lv-table">
+            <thead><tr><th>#</th><th>Member</th><th>Level</th><th>XP</th><th>Messages</th></tr></thead>
+            <tbody>{% for player in staged.players[:10] %}<tr><td>{{ loop.index }}</td><td>{{ player.username or player.user_id }}</td><td>{{ player.level }}</td><td>{{ '{:,}'.format(player.xp) }}</td><td>{{ '{:,}'.format(player.message_count) }}</td></tr>{% endfor %}</tbody>
+        </table>
+        {% if staged.role_rewards %}
+            <p>MEE6 level roles found: {% for reward in staged.role_rewards %}level {{ reward.level }} &rarr; <strong>{{ reward.role_name or reward.role_id }}</strong>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+        {% endif %}
+        <form method="post" class="lv-row-actions">
+            <input type="hidden" name="key" value="{{ admin_key }}">
+            <input type="hidden" name="guild_id" value="{{ guild_id }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            {% if staged.role_rewards %}<label class="lv-check"><input type="checkbox" name="use_rewards" value="1" checked> Use these as Sana's level roles</label>{% endif %}
+            <button type="submit" name="action" value="confirm_import">Import these members</button>
+            <button type="submit" name="action" value="discard_import" class="secondary">Discard</button>
+        </form>
+        <p class="lv-help">Importing sets each member's starting XP. XP they already earned with Sana is kept, and importing again replaces the earlier import instead of adding to it. Nobody loses a role.</p>
+    {% else %}
+        <p class="lv-help">Copies every member's MEE6 XP, level and message count as their starting point, so nobody loses progress. The server's MEE6 leaderboard must be public while Sana reads it. Nothing is saved until you check the preview and confirm.</p>
+        <form method="post" class="lv-row-actions">
+            <input type="hidden" name="key" value="{{ admin_key }}">
+            <input type="hidden" name="guild_id" value="{{ guild_id }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" name="action" value="fetch_mee6">Read the MEE6 leaderboard</button>
+        </form>
+        <form method="post" enctype="multipart/form-data" class="lv-row-actions">
+            <input type="hidden" name="key" value="{{ admin_key }}">
+            <input type="hidden" name="guild_id" value="{{ guild_id }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="upload_mee6">
+            <label>If MEE6 blocks Sana: open <a href="{{ mee6_url }}" rel="noopener" target="_blank">this link</a> in your browser, save the page as a file, and upload it here
+                <input type="file" name="mee6_file" accept=".json,application/json,.txt">
+            </label>
+            <button type="submit">Upload</button>
+        </form>
+    {% endif %}
+    {% if imported_count %}<p class="lv-help">{{ '{:,}'.format(imported_count) }} member(s) have imported XP.</p>{% endif %}
+</section>
+
+<section class="panel">
+    <h2>Top 10</h2>
+    {% if top %}
+        <table class="lv-table">
+            <thead><tr><th>#</th><th>Member</th><th>Level</th><th>XP</th></tr></thead>
+            <tbody>{% for row in top %}<tr><td>{{ row.rank }}</td><td>{{ row.username or row.user_id }}</td><td>{{ row.level }}</td><td>{{ '{:,}'.format(row.xp) }}</td></tr>{% endfor %}</tbody>
+        </table>
+        <p class="lv-help">{{ '{:,}'.format(member_total) }} member(s) have XP. <a href="{{ public_url }}">Full leaderboard</a></p>
+    {% else %}
+        <p class="lv-help">Nobody has XP yet.</p>
+    {% endif %}
+</section>
+
+<section class="panel">
+    <h2>Start over</h2>
+    <form method="post" class="lv-row-actions" onsubmit="return confirm('Delete every member\\'s XP, levels, streaks and member of the week history for this server? This cannot be undone.');">
+        <input type="hidden" name="key" value="{{ admin_key }}">
+        <input type="hidden" name="guild_id" value="{{ guild_id }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="reset">
+        <label class="lv-check"><input type="checkbox" name="confirm_reset" value="1"> I want to delete all XP, levels, streaks and history for this server</label>
+        <button type="submit" class="lv-danger secondary">Reset levels</button>
+    </form>
+</section>
+"""
+
+PUBLIC_LEVELS_HTML = """
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ guild_name }} Leaderboard</title>
+    <style>
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: 24px; }
+        main { margin: 0 auto; width: min(100%, 1000px); }
+        h1, h2 { text-align: center; }
+        a { color: var(--ui-link, #7c9cff); }
+        nav { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin-bottom: 20px; }
+        .board { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 12px; margin: 16px 0; padding: 16px; }
+        .columns { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+        table { border-collapse: collapse; width: 100%; }
+        .board table { display: table !important; width: 100% !important; }
+        th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 8px 10px; text-align: left; }
+        .bar { background: var(--ui-border, #30333b); border-radius: 999px; height: 6px; margin-top: 4px; overflow: hidden; width: 100%; }
+        .bar span { background: var(--ui-primary, #7c9cff); display: block; height: 100%; }
+        .muted, .empty { color: var(--ui-muted, #a8adb8); }
+        .empty { text-align: center; }
+        .winner { font-size: 1.15rem; text-align: center; }
+        .pages { display: flex; gap: 18px; justify-content: center; margin-top: 12px; }
+    </style>
+</head>
+<body>
+<main>
+    <h1>{{ guild_name }}</h1>
+    <nav>
+        <a href="{{ url_for('index') }}">Submissions</a>
+        <a href="{{ url_for('levels.public_index') }}">All leaderboards</a>
+        {% for option in other_servers %}<a href="{{ url_for('levels.public_board', guild_id=option.id) }}">{{ option.name }}</a>{% endfor %}
+    </nav>
+    {% if motw %}
+        <section class="board">
+            <h2>Member of the Week</h2>
+            <p class="winner">🏆 <strong>{{ motw[0].username or 'A member' }}</strong></p>
+            <p class="muted" style="text-align:center">{{ '{:,}'.format(motw[0].xp) }} XP gained, active {{ motw[0].active_days }} of 7 days (announced {{ motw[0].week_start }})</p>
+            {% if motw|length > 1 %}
+                <p class="muted" style="text-align:center">Earlier: {% for row in motw[1:] %}{{ row.username or 'A member' }} ({{ row.week_start }}){% if not loop.last %}, {% endif %}{% endfor %}</p>
+            {% endif %}
+        </section>
+    {% endif %}
+    {% if show_streaks %}
+        <div class="columns">
+            <section class="board">
+                <h2>Top 10 current streaks</h2>
+                {% if current_streaks %}
+                    <table><tbody>{% for row in current_streaks %}<tr><td>{{ loop.index }}</td><td>{{ row.username or 'Member' }}</td><td>{{ row.streak }} day{{ '' if row.streak == 1 else 's' }}</td></tr>{% endfor %}</tbody></table>
+                {% else %}<p class="empty">No streaks yet.</p>{% endif %}
+            </section>
+            <section class="board">
+                <h2>Top 10 best streaks</h2>
+                {% if best_streaks %}
+                    <table><tbody>{% for row in best_streaks %}<tr><td>{{ loop.index }}</td><td>{{ row.username or 'Member' }}</td><td>{{ row.streak }} day{{ '' if row.streak == 1 else 's' }}</td></tr>{% endfor %}</tbody></table>
+                {% else %}<p class="empty">No streaks yet.</p>{% endif %}
+            </section>
+        </div>
+    {% endif %}
+    {% if show_xp %}
+        <section class="board">
+            <h2>Levels</h2>
+            {% if rows %}
+                <table>
+                    <thead><tr><th>#</th><th>Member</th><th>Level</th><th>XP</th><th>Messages</th></tr></thead>
+                    <tbody>
+                        {% for row in rows %}
+                            <tr>
+                                <td>{{ row.rank }}</td>
+                                <td>{{ row.username or 'Member' }}</td>
+                                <td>{{ row.level }}<div class="bar" title="{{ row.into }} / {{ row.needed }} XP to level {{ row.level + 1 }}"><span style="width: {{ (100 * row.into / row.needed)|round(1) if row.needed else 0 }}%"></span></div></td>
+                                <td>{{ '{:,}'.format(row.xp) }}</td>
+                                <td>{{ '{:,}'.format(row.message_count) }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                <div class="pages">
+                    {% if page > 1 %}<a href="{{ url_for('levels.public_board', guild_id=guild_id, page=page - 1) }}">Previous</a>{% endif %}
+                    <span class="muted">Page {{ page }} of {{ total_pages }}</span>
+                    {% if page < total_pages %}<a href="{{ url_for('levels.public_board', guild_id=guild_id, page=page + 1) }}">Next</a>{% endif %}
+                </div>
+            {% else %}<p class="empty">Nobody has XP yet.</p>{% endif %}
+        </section>
+    {% endif %}
+</main>
+</body>
+</html>
+"""
+
+PUBLIC_INDEX_HTML = """
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sana-Chan Leaderboards</title>
+    <style>
+        body { background: var(--ui-bg, #101114); color: var(--ui-text, #f4f5f7); font-family: Arial, sans-serif; margin: 0; padding: 24px; }
+        main { margin: 0 auto; width: min(100%, 700px); }
+        h1 { text-align: center; }
+        a { color: var(--ui-link, #7c9cff); }
+        li { margin: 10px 0; }
+        .empty { color: var(--ui-muted, #a8adb8); text-align: center; }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Leaderboards</h1>
+    {% if servers %}
+        <ul>{% for option in servers %}<li><a href="{{ url_for('levels.public_board', guild_id=option.id) }}">{{ option.name }}</a></li>{% endfor %}</ul>
+    {% else %}
+        <p class="empty">No server has a public leaderboard yet.</p>
+    {% endif %}
+    <p style="text-align:center"><a href="{{ url_for('index') }}">Back to submissions</a></p>
+</main>
+</body>
+</html>
+"""
+
+
+def guild_today(guild_config):
+    try:
+        from zoneinfo import ZoneInfo
+
+        zone = ZoneInfo(str((guild_config or {}).get("timezone") or "UTC"))
+    except Exception:
+        zone = timezone.utc
+    return datetime.now(zone).date().isoformat()
+
+
+def checkbox(name):
+    return request.form.get(name) == "1"
+
+
+def create_levels_blueprint(deps):
+    """deps: ADMIN_KEY, require_admin_login, load_config, save_config,
+    guild_options(config, minimum_role=None), can_access(guild_id, minimum_role),
+    require_csrf_token, database, add_admin_audit_log, web_actor, utc_now_iso,
+    admin_tool_shell, discord_api(method, path) -> (data, error), public_url (callable),
+    fetch_mee6(guild_id) -> MEE6 leaderboard pages."""
+    bp = Blueprint("levels", __name__)
+    admin_key = deps["ADMIN_KEY"]
+
+    def pick_guild(options):
+        allowed = {str(item["id"]) for item in options}
+        guild_id = request.values.get("guild_id", "").strip()
+        if guild_id not in allowed:
+            guild_id = str(options[0]["id"]) if options else ""
+        if guild_id and not deps["can_access"](guild_id, "admin"):
+            abort(403)
+        return guild_id
+
+    def back(endpoint, guild_id, notice, error=False):
+        return redirect(url_for(endpoint, key=admin_key, guild_id=guild_id, notice=notice, error=1 if error else 0))
+
+    def audit(guild_id, action, message):
+        actor_id, actor_name = deps["web_actor"]()
+        with deps["database"]() as connection:
+            deps["add_admin_audit_log"](connection, guild_id, action, actor_id, actor_name, "guild", guild_id, message)
+
+    def no_servers(title):
+        return deps["admin_tool_shell"](title, "", "<p>No servers you can manage as an admin are set up yet.</p>")
+
+    # -- services ----------------------------------------------------------
+
+    @bp.route("/admin/services", methods=["GET", "POST"])
+    def services():
+        login_response = deps["require_admin_login"]("admin")
+        if login_response:
+            return login_response
+        config_data = deps["load_config"]()
+        options = deps["guild_options"](config_data, minimum_role="admin")
+        guild_id = pick_guild(options)
+        if not guild_id:
+            return no_servers("Services")
+        guild_config = (config_data.get("guilds") or {}).get(guild_id) or {}
+        if request.method == "POST":
+            deps["require_csrf_token"]()
+            features = guild_config.setdefault("features", {})
+            changes = []
+            for key in SERVICE_KEYS:
+                enabled = checkbox(f"service_{key}")
+                if bool(features.get(key, features_of({}).get(key))) != enabled:
+                    changes.append(f"{SERVICE_LABELS[key]} {'on' if enabled else 'off'}")
+                features[key] = enabled
+            deps["save_config"](config_data)
+            message = "Services saved" + (": " + ", ".join(changes) + "." if changes else " (nothing changed).")
+            audit(guild_id, "dashboard_save_services", message)
+            return back("levels.services", guild_id, message)
+        groups = service_rows(features_of(guild_config) if not guild_config.get("bot_access_disabled") else guild_config.get("features"))
+        for group in groups:
+            for service in group["services"]:
+                endpoint = SERVICE_SETTINGS_PAGES.get(service["key"])
+                service["settings_url"] = ""
+                if endpoint:
+                    try:
+                        service["settings_url"] = url_for(endpoint, key=admin_key, guild_id=guild_id)
+                    except Exception:
+                        service["settings_url"] = ""
+        return deps["admin_tool_shell"](
+            "Services",
+            "Turn each of Sana's services on or off for this server. A service that is off stops in Discord and on the website; its data is kept.",
+            SERVICES_BODY,
+            access_disabled=bool(guild_config.get("bot_access_disabled")),
+            groups=groups,
+            guild_id=guild_id,
+            guild_options=options,
+        )
+
+    # -- levels settings ---------------------------------------------------
+
+    def discord_lists(guild_id):
+        channels, roles, errors = [], [], []
+        data, error = deps["discord_api"]("GET", f"/guilds/{guild_id}/channels")
+        if error:
+            errors.append(error)
+        elif isinstance(data, list):
+            categories = {str(item["id"]): item.get("name", "") for item in data if item.get("type") == CATEGORY_CHANNEL_TYPE}
+            for item in sorted(data, key=lambda value: (value.get("position", 0), value.get("name", ""))):
+                kind = item.get("type")
+                if kind in TEXT_CHANNEL_TYPES:
+                    parent = categories.get(str(item.get("parent_id") or ""), "")
+                    label = f"#{item.get('name', '')}" + (f" ({parent})" if parent else "")
+                    channels.append({"id": str(item["id"]), "label": label, "category": False})
+                elif kind == CATEGORY_CHANNEL_TYPE:
+                    channels.append({"id": str(item["id"]), "label": f"Category: {item.get('name', '')}", "category": True})
+        data, error = deps["discord_api"]("GET", f"/guilds/{guild_id}/roles")
+        if error:
+            errors.append(error)
+        elif isinstance(data, list):
+            for item in sorted(data, key=lambda value: -int(value.get("position", 0))):
+                if str(item.get("id")) == str(guild_id) or item.get("managed"):
+                    continue
+                roles.append({"id": str(item["id"]), "name": item.get("name", "")})
+        return channels, roles, "; ".join(dict.fromkeys(errors))
+
+    def save_level_settings(config_data, guild_id, updates):
+        guild_config = config_data.setdefault("guilds", {}).setdefault(guild_id, {})
+        stored = dict(guild_config.get(LEVELS_CONFIG_KEY) or {})
+        stored.update(updates)
+        guild_config[LEVELS_CONFIG_KEY] = stored
+        # keep only known keys, cleaned
+        cleaned = level_settings(guild_config)
+        guild_config[LEVELS_CONFIG_KEY] = {key: cleaned[key] for key in DEFAULT_LEVEL_SETTINGS}
+        deps["save_config"](config_data)
+
+    def form_ids(name):
+        values = request.form.getlist(name)
+        if len(values) == 1:
+            values = values[0].replace(",", " ").split()
+        return [value.strip() for value in values if value.strip().isdigit()]
+
+    def form_time(name, default):
+        value = request.form.get(name, "").strip()
+        return value[:5] if value else default
+
+    def handle_levels_post(config_data, guild_id):
+        action = request.form.get("action", "")
+        now_iso = deps["utc_now_iso"]()
+        if action == "save_levels":
+            announce = request.form.get("announce", "current")
+            if announce not in ANNOUNCE_MODES:
+                return back("levels.manage", guild_id, "Choose where level-up messages go.", True)
+            channel = request.form.get("announce_channel", "").strip()
+            if announce == "channel" and not channel.isdigit():
+                return back("levels.manage", guild_id, "Choose the channel for level-up messages.", True)
+            try:
+                rate = float(request.form.get("xp_rate", "1") or 1)
+            except ValueError:
+                return back("levels.manage", guild_id, "The XP rate must be a number.", True)
+            if not 0.1 <= rate <= 5:
+                return back("levels.manage", guild_id, "The XP rate must be between 0.1 and 5.", True)
+            save_level_settings(config_data, guild_id, {
+                "announce": announce,
+                "announce_channel": channel or None,
+                "xp_rate": round(rate, 2),
+                "no_xp_channels": form_ids("no_xp_channels"),
+                "no_xp_roles": form_ids("no_xp_roles"),
+                "message": request.form.get("message", "").strip()[:MAX_MESSAGE_LENGTH],
+            })
+            audit(guild_id, "dashboard_save_levels", "Level settings saved.")
+            return back("levels.manage", guild_id, "Level settings saved.")
+        if action == "save_rewards":
+            rewards = []
+            levels_seen = set()
+            for index in range(1, REWARD_ROWS + 1):
+                level_text = request.form.get(f"reward_level_{index}", "").strip()
+                role_id = request.form.get(f"reward_role_{index}", "").strip()
+                if not level_text and not role_id:
+                    continue
+                if not level_text.isdigit() or not role_id.isdigit() or not 1 <= int(level_text) <= MAX_LEVEL:
+                    return back("levels.manage", guild_id, f"Level role row {index} needs a level (1-{MAX_LEVEL}) and a role.", True)
+                rewards.append({"level": int(level_text), "role_id": role_id})
+                levels_seen.add(int(level_text))
+            if len({reward["role_id"] for reward in rewards}) != len(rewards):
+                return back("levels.manage", guild_id, "Each role can only be given at one level.", True)
+            updates = {
+                "role_rewards": clean_role_rewards(rewards),
+                "stack_rewards": request.form.get("stack_rewards", "1") == "1",
+                "restore_roles_on_rejoin": checkbox("restore_roles_on_rejoin"),
+            }
+            message = f"Level roles saved ({len(rewards)} role{'s' if len(rewards) != 1 else ''})."
+            if checkbox("also_sync"):
+                updates["role_sync_requested"] = now_iso
+                message += " Sana will check everyone's roles within 5 minutes."
+            save_level_settings(config_data, guild_id, updates)
+            audit(guild_id, "dashboard_save_level_roles", message)
+            return back("levels.manage", guild_id, message)
+        if action == "save_motw":
+            day = request.form.get("motw_day", "monday")
+            if day not in WEEKDAYS:
+                return back("levels.manage", guild_id, "Choose a day of the week.", True)
+            save_level_settings(config_data, guild_id, {
+                "motw_channel": request.form.get("motw_channel", "").strip() or None,
+                "motw_day": day,
+                "motw_time": form_time("motw_time", "12:00"),
+                "motw_role": request.form.get("motw_role", "").strip() or None,
+                "motw_no_repeat": checkbox("motw_no_repeat"),
+                "motw_message": request.form.get("motw_message", "").strip()[:MAX_MESSAGE_LENGTH],
+            })
+            audit(guild_id, "dashboard_save_member_of_week", "Member of the week settings saved.")
+            return back("levels.manage", guild_id, "Member of the week settings saved.")
+        if action == "save_anniversaries":
+            save_level_settings(config_data, guild_id, {
+                "anniversary_channel": request.form.get("anniversary_channel", "").strip() or None,
+                "anniversary_time": form_time("anniversary_time", "12:00"),
+                "anniversary_message": request.form.get("anniversary_message", "").strip()[:MAX_MESSAGE_LENGTH],
+            })
+            audit(guild_id, "dashboard_save_anniversaries", "Anniversary settings saved.")
+            return back("levels.manage", guild_id, "Anniversary settings saved.")
+        if action in {"fetch_mee6", "upload_mee6"}:
+            try:
+                if action == "fetch_mee6":
+                    pages = deps["fetch_mee6"](guild_id)
+                    source = "the MEE6 leaderboard"
+                else:
+                    upload = request.files.get("mee6_file")
+                    if not upload or not upload.filename:
+                        return back("levels.manage", guild_id, "Choose the saved MEE6 file to upload.", True)
+                    raw = upload.read(MAX_UPLOAD_BYTES + 1)
+                    if len(raw) > MAX_UPLOAD_BYTES:
+                        return back("levels.manage", guild_id, "That file is too big to be a MEE6 leaderboard.", True)
+                    try:
+                        pages = json.loads(raw.decode("utf-8-sig"))
+                    except (UnicodeDecodeError, json.JSONDecodeError):
+                        raise LevelImportError("That file is not MEE6 leaderboard data. Save the page exactly as your browser shows it (it starts with {).")
+                    source = f"the uploaded file {upload.filename[:80]}"
+                players, rewards = parse_mee6_pages(pages)
+            except LevelImportError as error:
+                return back("levels.manage", guild_id, str(error), True)
+            if not players:
+                return back("levels.manage", guild_id, "MEE6 has nobody on this server's leaderboard.", True)
+            with deps["database"]() as connection:
+                ensure_levels_schema(connection)
+                stage_import(connection, guild_id, source, players, rewards, now_iso)
+            return back("levels.manage", guild_id, f"Read {len(players):,} members. Check the preview, then confirm the import.")
+        if action == "discard_import":
+            with deps["database"]() as connection:
+                ensure_levels_schema(connection)
+                discard_staged_import(connection, guild_id)
+            return back("levels.manage", guild_id, "Import discarded.")
+        if action == "confirm_import":
+            with deps["database"]() as connection:
+                ensure_levels_schema(connection)
+                staged = staged_import(connection, guild_id)
+                if not staged:
+                    return back("levels.manage", guild_id, "There is nothing waiting to be imported.", True)
+                added, updated = apply_import(connection, guild_id, staged["players"], now_iso)
+                discard_staged_import(connection, guild_id)
+            message = f"Imported {added + updated:,} members ({added:,} new, {updated:,} updated)."
+            if staged["role_rewards"] and checkbox("use_rewards"):
+                save_level_settings(config_data, guild_id, {
+                    "role_rewards": staged["role_rewards"],
+                    "role_sync_requested": now_iso,
+                })
+                message += f" {len(staged['role_rewards'])} level role(s) set up; Sana will add any missing ones within 5 minutes."
+            audit(guild_id, "dashboard_import_mee6_levels", message)
+            return back("levels.manage", guild_id, message)
+        if action == "reset":
+            if not checkbox("confirm_reset"):
+                return back("levels.manage", guild_id, "Tick the box to confirm the reset.", True)
+            with deps["database"]() as connection:
+                ensure_levels_schema(connection)
+                reset_levels(connection, guild_id)
+            audit(guild_id, "dashboard_reset_levels", "All XP, levels, streaks and history deleted.")
+            return back("levels.manage", guild_id, "All XP, levels, streaks and history for this server were deleted.")
+        return back("levels.manage", guild_id, "Unknown action.", True)
+
+    @bp.route("/admin/levels", methods=["GET", "POST"])
+    def manage():
+        login_response = deps["require_admin_login"]("admin")
+        if login_response:
+            return login_response
+        config_data = deps["load_config"]()
+        options = deps["guild_options"](config_data, minimum_role="admin")
+        guild_id = pick_guild(options)
+        if not guild_id:
+            return no_servers("Levels & Activity")
+        if request.method == "POST":
+            deps["require_csrf_token"]()
+            return handle_levels_post(config_data, guild_id)
+        guild_config = (config_data.get("guilds") or {}).get(guild_id) or {}
+        settings = level_settings(guild_config)
+        features = features_of(guild_config)
+        channels, roles, discord_error = discord_lists(guild_id)
+        role_ids = {role["id"] for role in roles}
+        reward_rows = [dict(reward, missing=bool(roles) and reward["role_id"] not in role_ids) for reward in settings["role_rewards"]]
+        blank_rows = max(0, min(REWARD_ROWS, len(reward_rows) + 3) - len(reward_rows))
+        reward_rows += [{"level": "", "role_id": "", "missing": False} for _ in range(blank_rows)]
+        with deps["database"]() as connection:
+            ensure_levels_schema(connection)
+            staged = staged_import(connection, guild_id)
+            top = xp_leaderboard(connection, guild_id)
+            member_total = xp_member_count(connection, guild_id)
+            history = member_of_week_history(connection, guild_id, 8)
+            imported_count = int(connection.execute(
+                "SELECT COUNT(*) FROM level_members WHERE guild_id = ? AND imported_xp > 0", (guild_id,),
+            ).fetchone()[0])
+        return deps["admin_tool_shell"](
+            "Levels & Activity",
+            "XP and levels, level roles, activity streaks, member of the week, server anniversaries and the MEE6 import.",
+            LEVELS_BODY,
+            announce_labels=[("current", "The channel the member is chatting in"), ("channel", "A set channel"),
+                             ("dm", "A direct message"), ("off", "Nowhere (no message)")],
+            channels=channels,
+            discord_error=discord_error,
+            guild_id=guild_id,
+            guild_options=options,
+            imported_count=imported_count,
+            max_level=MAX_LEVEL,
+            max_message=MAX_MESSAGE_LENGTH,
+            mee6_url=f"https://mee6.xyz/api/plugins/levels/leaderboard/{guild_id}?page=0&limit=1000",
+            member_total=member_total,
+            motw_history=history,
+            public_url=deps["public_url"]() + url_for("levels.public_board", guild_id=guild_id),
+            reward_rows=reward_rows,
+            roles=roles,
+            service_status=[{"label": SERVICE_LABELS[key], "enabled": features.get(key)} for key in LEVEL_SERVICES],
+            settings=settings,
+            staged=staged,
+            timezone=guild_config.get("timezone") or "UTC",
+            top=top,
+            weekdays=WEEKDAYS,
+        )
+
+    # -- public pages ------------------------------------------------------
+
+    def public_servers(config_data):
+        """Servers whose leaderboard anyone may see (no key needed)."""
+        servers = []
+        for guild_id, guild_config in (config_data.get("guilds") or {}).items():
+            if guild_config.get("bot_access_disabled") or not guild_config.get("public_stats_enabled", True):
+                continue
+            features = features_of(guild_config)
+            if any(features.get(key) for key in ("levels", "activity_streaks", "member_of_week")):
+                name = guild_config.get("brand_name") or guild_config.get("guild_name") or f"Discord {guild_id}"
+                servers.append({"id": str(guild_id), "name": name})
+        return sorted(servers, key=lambda item: item["name"].casefold())
+
+    @bp.route("/levels")
+    def public_index():
+        config_data = deps["load_config"]()
+        return render_template_string(PUBLIC_INDEX_HTML, servers=public_servers(config_data))
+
+    @bp.route("/levels/<guild_id>")
+    def public_board(guild_id):
+        config_data = deps["load_config"]()
+        servers = public_servers(config_data)
+        option = next((item for item in servers if str(item["id"]) == guild_id), None)
+        if option is None:
+            abort(404)
+        guild_config = (config_data.get("guilds") or {}).get(guild_id) or {}
+        features = features_of(guild_config)
+        try:
+            page = max(1, int(request.args.get("page", "1")))
+        except ValueError:
+            page = 1
+        rows, current, best, motw, total = [], [], [], [], 0
+        with deps["database"]() as connection:
+            ensure_levels_schema(connection)
+            if features.get("levels"):
+                total = xp_member_count(connection, guild_id)
+                total_pages = max(1, -(-total // PUBLIC_PAGE_SIZE))
+                page = min(page, total_pages)
+                rows = xp_leaderboard(connection, guild_id, PUBLIC_PAGE_SIZE, (page - 1) * PUBLIC_PAGE_SIZE)
+            if features.get("activity_streaks"):
+                current, best = streak_leaderboards(connection, guild_id, guild_today(guild_config))
+            if features.get("member_of_week"):
+                motw = member_of_week_history(connection, guild_id, 5)
+        return render_template_string(
+            PUBLIC_LEVELS_HTML,
+            best_streaks=best,
+            current_streaks=current,
+            guild_id=guild_id,
+            guild_name=option["name"],
+            motw=motw,
+            other_servers=[item for item in servers if str(item["id"]) != guild_id][:8],
+            page=page,
+            rows=rows,
+            show_streaks=bool(features.get("activity_streaks")),
+            show_xp=bool(features.get("levels")),
+            total_pages=max(1, -(-total // PUBLIC_PAGE_SIZE)),
+        )
+
+    return bp
+
+
+def default_fetch_mee6(guild_id):
+    return fetch_mee6_leaderboard(guild_id)

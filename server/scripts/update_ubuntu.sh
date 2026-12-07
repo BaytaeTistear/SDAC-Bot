@@ -61,6 +61,9 @@ for file in \
     dashboard_reaction_roles.py \
     event_log.py \
     dashboard_event_log.py \
+    levels.py \
+    sana_services.py \
+    dashboard_levels.py \
     dashboard_password_reset.py \
     dashboard_site_editor.py \
     database_schema.py \
@@ -152,6 +155,9 @@ install_optional_packages "$PYTHON" "$APP_DIR/requirements-optional.txt" "$ENV_F
     "$APP_DIR/dashboard_reaction_roles.py" \
     "$APP_DIR/event_log.py" \
     "$APP_DIR/dashboard_event_log.py" \
+    "$APP_DIR/levels.py" \
+    "$APP_DIR/sana_services.py" \
+    "$APP_DIR/dashboard_levels.py" \
     "$APP_DIR/dashboard_password_reset.py" \
     "$APP_DIR/dashboard_site_editor.py" \
     "$APP_DIR/database_schema.py" \

@@ -86,6 +86,7 @@ from mal_integration import (
     refresh_mal_token,
 )
 from reaction_roles import canonical_reaction_role_emoji, ensure_reaction_role_schema
+from sana_services import SERVICE_LABELS, default_features
 from dashboard_password_reset import create_password_reset_blueprint
 from settings_store import (
     SettingsDict,
@@ -334,15 +335,8 @@ DEFAULT_OFFSITE_BACKUP = {
     "last_details": "",
 }
 
-DEFAULT_FEATURES = {
-    "submissions": True,
-    "approval_queue": True,
-    "guessing_games": True,
-    "weekly_posts": True,
-    "public_gallery": True,
-    "cross_server_leaderboard": True,
-    "cross_server_gallery": True,
-}
+# Every service a server can switch on or off (see sana_services.py).
+DEFAULT_FEATURES = default_features()
 
 DEFAULT_GUILD_EXTERNAL_BACKUP = {
     "enabled": False,
@@ -568,15 +562,7 @@ GUESS_BULK_IMPORT_EXAMPLE_COLUMNS = [
     "enabled",
     "status",
 ]
-FEATURE_LABELS = {
-    "submissions": "Submissions",
-    "approval_queue": "Approval Queue",
-    "guessing_games": "Guessing Games",
-    "weekly_posts": "Weekly Posts",
-    "public_gallery": "Public Gallery",
-    "cross_server_leaderboard": "Cross-Server Leaderboard",
-    "cross_server_gallery": "Cross-Server Gallery Visibility",
-}
+FEATURE_LABELS = dict(SERVICE_LABELS)
 
 
 STAFF_HOME_MODES = {
@@ -4023,14 +4009,9 @@ SETTINGS_HTML = """
                         <tr><th>Answer reuse cooldown days</th><td><input name="reuse_cooldown_days" value="{{ guild.game_settings.reuse_cooldown_days }}"></td></tr>
                         <tr><th>Default auto-hint minutes</th><td><input name="default_auto_hint_minutes" value="{{ guild.game_settings.default_auto_hint_minutes }}"></td></tr>
                         <tr><th>Default difficulty</th><td><input name="default_difficulty" value="{{ guild.game_settings.default_difficulty }}"></td></tr>
-                        {% for feature in guild.features %}
-                            <tr><th>{{ feature.label }}</th><td>
-                                <select name="feature_{{ feature.key }}">
-                                    <option value="1" {% if feature.enabled %}selected{% endif %}>Enabled</option>
-                                    <option value="0" {% if not feature.enabled %}selected{% endif %}>Disabled</option>
-                                </select>
-                            </td></tr>
-                        {% endfor %}
+                        <tr><th>Services</th><td>
+                            <a href="{{ url_for('levels.services', key=admin_key, guild_id=guild.id) }}">Turn services on or off on the Services page</a>
+                        </td></tr>
                     </tbody>
                 </table>
                 <button type="submit">Save Guild Settings</button>
@@ -19578,11 +19559,7 @@ def admin_settings():
                             "normal",
                         ).strip()[:40] or "normal",
                     }
-                    features = guild_config.setdefault("features", {})
-                    for feature_key in DEFAULT_FEATURES:
-                        features[feature_key] = (
-                            request.form.get(f"feature_{feature_key}") == "1"
-                        )
+                    # Services are switched on and off on the Services page.
                     message = "Guild settings saved."
                 elif action == "save_category":
                     category = clean_category_name(request.form.get("category"))
@@ -28075,6 +28052,26 @@ def delete_submission(submission_id):
 from dashboard_reaction_roles import create_reaction_roles_blueprint
 from dashboard_event_log import create_event_log_blueprint
 from dashboard_site_editor import create_site_editor_blueprint, get_published_page_copy
+from dashboard_levels import create_levels_blueprint, default_fetch_mee6
+
+
+def levels_discord_api(method, path):
+    """A small Discord API call for the Levels page (channel and role lists)."""
+    if not TOKEN:
+        return None, "Sana's bot token is not set for the website"
+    api_request = Request(
+        f"https://discord.com/api/v10{path}",
+        method=method,
+        headers={"Authorization": f"Bot {TOKEN}", "User-Agent": "Sana-Dashboard/4.0"},
+    )
+    try:
+        with urlopen(api_request, timeout=10) as response:
+            raw = response.read().decode("utf-8")
+            return (json.loads(raw) if raw else {}), ""
+    except HTTPError as error:
+        return None, f"Discord returned HTTP {error.code}"
+    except (URLError, TimeoutError, OSError, ValueError) as error:
+        return None, f"could not reach Discord: {error}"
 
 app.register_blueprint(create_password_reset_blueprint({
     "ADMIN_KEY": ADMIN_KEY,
@@ -28117,6 +28114,24 @@ app.register_blueprint(create_reaction_roles_blueprint({
     "published_page_copy": lambda guild_id, page_key, field, default="": get_published_page_copy(
         database, guild_id, page_key, field, default,
     ),
+}))
+
+app.register_blueprint(create_levels_blueprint({
+    "ADMIN_KEY": ADMIN_KEY,
+    "require_admin_login": lambda role="admin": require_admin_login(role),
+    "load_config": lambda: load_config(),
+    "save_config": lambda data: save_config(data),
+    "guild_options": lambda *args, **kwargs: guild_options(*args, **kwargs),
+    "can_access": lambda guild_id, minimum_role="admin": can_admin_access_guild(guild_id, minimum_role=minimum_role),
+    "require_csrf_token": lambda: require_csrf_token(),
+    "database": lambda: database(),
+    "add_admin_audit_log": lambda *args, **kwargs: add_admin_audit_log(*args, **kwargs),
+    "web_actor": lambda: web_actor(),
+    "utc_now_iso": lambda: utc_now_iso(),
+    "admin_tool_shell": lambda *args, **kwargs: admin_tool_shell(*args, **kwargs),
+    "discord_api": lambda method, path: levels_discord_api(method, path),
+    "public_url": lambda: configured_public_url(),
+    "fetch_mee6": lambda guild_id: default_fetch_mee6(guild_id),
 }))
 
 app.register_blueprint(create_site_editor_blueprint({

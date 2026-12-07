@@ -1,6 +1,6 @@
 # Sana-Chan Bot
 
-Current official backend: **4.5.0**. Current experimental backend: **4.5.9**: Game Library tags saved again, a shorter menu, and consistent light and dark modes.
+Current official backend: **4.5.0**. Current experimental backend: **4.6.0**: levels and XP with a one-time MEE6 import, level roles, activity streaks, member of the week, server anniversaries, and a Services page to turn each service on or off.
 
 ## One-Line Linux Install
 
