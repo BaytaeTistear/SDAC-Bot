@@ -3,7 +3,10 @@
 How XP works
 ------------
 A member earns a random 15-25 XP for a message, at most once a minute, so
-spamming does not help. XP is multiplied by the server's XP rate. The XP needed
+spamming does not help. XP is multiplied by the server's XP rate and by the
+best bonus among the member's roles (for example 1.5x for boosters). The
+once-a-minute limit is also checked against the saved time of the member's last
+XP, so restarting Sana does not let anyone earn XP early. The XP needed
 to go from level L to the next is ``5*L*L + 50*L + 100``, the same curve the
 server's previous levelling bot used, so imported levels carry on unchanged.
 
@@ -18,6 +21,7 @@ one-time MEE6 import and shows the public leaderboard.
 """
 
 import asyncio
+import io
 import json
 import random
 from datetime import date, datetime, timedelta, timezone
@@ -40,6 +44,12 @@ DEFAULT_LEVEL_UP_MESSAGE = "🎉 {player} just reached **level {level}**!"
 DEFAULT_MEMBER_OF_WEEK_MESSAGE = "🏆 Congratulations {player}, you are this week's Member of the Week!"
 DEFAULT_ANNIVERSARY_MESSAGE = "🎂 Happy server anniversary! Thank you for being part of {server}."
 MAX_MESSAGE_LENGTH = 500
+MAX_ROLE_MULTIPLIER = 5.0
+MAX_XP_CHANGE = 100_000_000
+XP_CHANGE_MODES = ("add", "remove", "set_xp", "set_level")
+RANK_CARD_STYLES = ("image", "text")
+MANAGE_ROLES_BIT = 1 << 28
+ADMINISTRATOR_BIT = 1 << 3
 MEE6_URL = "https://mee6.xyz/api/plugins/levels/leaderboard/{guild_id}?page={page}&limit=1000"
 MEE6_PAGE_SIZE = 1000
 MEE6_MAX_PAGES = 20
@@ -52,6 +62,8 @@ DEFAULT_LEVEL_SETTINGS = {
     "no_xp_channels": [],
     "no_xp_roles": [],
     "role_rewards": [],
+    "role_multipliers": [],
+    "rank_card": "image",
     "stack_rewards": True,
     "restore_roles_on_rejoin": True,
     "role_sync_requested": "",
@@ -114,6 +126,30 @@ def clean_role_rewards(rewards):
     return sorted(cleaned.values(), key=lambda item: (item["level"], item["role_id"]))
 
 
+def clean_role_multipliers(multipliers):
+    """[{role_id, multiplier}] with one entry per role, 1.05x to 5x."""
+    cleaned = {}
+    for item in multipliers or []:
+        if not isinstance(item, dict):
+            continue
+        role_id = _id_or_none(item.get("role_id"))
+        try:
+            multiplier = round(float(item.get("multiplier")), 2)
+        except (TypeError, ValueError):
+            continue
+        if not role_id or not 1.0 < multiplier <= MAX_ROLE_MULTIPLIER:
+            continue
+        cleaned[role_id] = {"role_id": role_id, "multiplier": multiplier}
+    return sorted(cleaned.values(), key=lambda item: (-item["multiplier"], item["role_id"]))
+
+
+def role_multiplier(settings, role_ids):
+    """The best XP bonus among a member's roles (1.0 when none apply)."""
+    role_ids = {str(role_id) for role_id in role_ids or ()}
+    return max((item["multiplier"] for item in settings.get("role_multipliers") or [] if item["role_id"] in role_ids),
+               default=1.0)
+
+
 def level_settings(guild_config):
     """This server's level settings, with defaults filled in and bad values fixed."""
     stored = (guild_config or {}).get(LEVELS_CONFIG_KEY) or {}
@@ -129,6 +165,9 @@ def level_settings(guild_config):
     settings["no_xp_channels"] = _id_list(settings.get("no_xp_channels"))
     settings["no_xp_roles"] = _id_list(settings.get("no_xp_roles"))
     settings["role_rewards"] = clean_role_rewards(settings.get("role_rewards"))
+    settings["role_multipliers"] = clean_role_multipliers(settings.get("role_multipliers"))
+    if settings.get("rank_card") not in RANK_CARD_STYLES:
+        settings["rank_card"] = "image"
     settings["stack_rewards"] = bool(settings.get("stack_rewards"))
     settings["restore_roles_on_rejoin"] = bool(settings.get("restore_roles_on_rejoin"))
     settings["motw_no_repeat"] = bool(settings.get("motw_no_repeat"))
@@ -214,6 +253,36 @@ def roll_xp(rate=1.0, rng=random):
     return max(1, round(rng.randint(XP_MIN, XP_MAX) * float(rate or 1.0)))
 
 
+def xp_after_change(xp, mode, amount):
+    """A member's XP after an admin's change. set_level puts them at the start of
+    that level."""
+    xp = max(0, int(xp or 0))
+    amount = int(amount)
+    if mode not in XP_CHANGE_MODES:
+        raise ValueError("Unknown XP change.")
+    if mode == "set_level":
+        if not 0 <= amount <= MAX_LEVEL:
+            raise ValueError(f"The level must be between 0 and {MAX_LEVEL}.")
+        return total_xp_for_level(amount)
+    if not 0 <= amount <= MAX_XP_CHANGE:
+        raise ValueError(f"The amount must be between 0 and {MAX_XP_CHANGE:,}.")
+    if mode == "add":
+        return min(MAX_XP_CHANGE * 10, xp + amount)
+    if mode == "remove":
+        return max(0, xp - amount)
+    return amount
+
+
+def describe_xp_change(mode, amount):
+    amount = int(amount)
+    return {
+        "add": f"added {amount:,} XP",
+        "remove": f"removed {amount:,} XP",
+        "set_xp": f"set XP to {amount:,}",
+        "set_level": f"set the level to {amount}",
+    }[mode]
+
+
 def reward_role_changes(rewards, level, stack=True):
     """(role ids to have, reward role ids to take away) for a member at this level."""
     earned = [reward for reward in rewards if reward["level"] <= level]
@@ -225,6 +294,38 @@ def reward_role_changes(rewards, level, stack=True):
     top_level = max(reward["level"] for reward in earned)
     keep = {reward["role_id"] for reward in earned if reward["level"] == top_level}
     return keep, reward_ids - keep
+
+
+def role_problems(roles, bot_role_ids, everyone_id):
+    """Why Sana can't give each role, from Discord's role list.
+
+    roles: Discord role objects (id, name, position, permissions, managed).
+    bot_role_ids: the ids of Sana's own roles in the server.
+    Returns (problem for the whole server or "", {role_id: problem})."""
+    by_id = {str(role.get("id")): role for role in roles or [] if isinstance(role, dict)}
+    own = [by_id[str(role_id)] for role_id in bot_role_ids or [] if str(role_id) in by_id]
+    everyone = by_id.get(str(everyone_id))
+    permissions = 0
+    for role in own + ([everyone] if everyone else []):
+        try:
+            permissions |= int(role.get("permissions") or 0)
+        except (TypeError, ValueError):
+            continue
+    overall = ""
+    if not permissions & (MANAGE_ROLES_BIT | ADMINISTRATOR_BIT):
+        overall = "Sana doesn't have the Manage Roles permission, so it can't give any level roles."
+    top = max((int(role.get("position") or 0) for role in own), default=0)
+    top_name = next((role.get("name", "") for role in own if int(role.get("position") or 0) == top), "")
+    problems = {}
+    for role_id, role in by_id.items():
+        if role_id == str(everyone_id):
+            continue
+        if role.get("managed"):
+            problems[role_id] = "This role belongs to an app or integration, so nobody can give it."
+        elif int(role.get("position") or 0) >= top:
+            where = f"Sana's role ({top_name})" if top_name else "Sana's role"
+            problems[role_id] = f"This role is above {where} in Discord's role list. Move Sana's role above it."
+    return overall, problems
 
 
 # -- database ------------------------------------------------------------
@@ -300,13 +401,32 @@ def _previous_day(day_text):
     return (date.fromisoformat(day_text) - timedelta(days=1)).isoformat()
 
 
-def award_xp(connection, guild_id, user_id, username, amount, day, now_iso):
-    """Add XP for one message and update the day's activity and the streak."""
+def _seconds_between(earlier_iso, later_iso):
+    try:
+        earlier = datetime.fromisoformat(earlier_iso)
+        later = datetime.fromisoformat(later_iso)
+    except (TypeError, ValueError):
+        return None
+    if (earlier.tzinfo is None) != (later.tzinfo is None):
+        earlier = earlier.replace(tzinfo=None)
+        later = later.replace(tzinfo=None)
+    return (later - earlier).total_seconds()
+
+
+def award_xp(connection, guild_id, user_id, username, amount, day, now_iso, cooldown_seconds=0):
+    """Add XP for one message and update the day's activity and the streak.
+
+    Returns None, and changes nothing, when the member's last XP was less than
+    cooldown_seconds ago (the saved time, so it also holds after a restart)."""
     guild_id, user_id = str(guild_id), str(user_id)
     row = connection.execute(
-        "SELECT xp, current_streak, best_streak, last_active_day FROM level_members WHERE guild_id = ? AND user_id = ?",
+        "SELECT xp, current_streak, best_streak, last_active_day, last_xp_at FROM level_members WHERE guild_id = ? AND user_id = ?",
         (guild_id, user_id),
     ).fetchone()
+    if row and cooldown_seconds and row["last_xp_at"]:
+        elapsed = _seconds_between(row["last_xp_at"], now_iso)
+        if elapsed is not None and 0 <= elapsed < cooldown_seconds:
+            return None
     old_xp = int(row["xp"]) if row else 0
     new_xp = old_xp + int(amount)
     last_day = row["last_active_day"] if row else ""
@@ -347,6 +467,56 @@ def award_xp(connection, guild_id, user_id, username, amount, day, now_iso):
         "streak": streak,
         "best_streak": best,
     }
+
+
+def change_member_xp(connection, guild_id, user_id, username, mode, amount, now_iso):
+    """An admin's change to one member's XP. It doesn't count as activity, so it
+    doesn't change streaks or member of the week. Returns old and new XP and level."""
+    guild_id, user_id = str(guild_id), str(user_id)
+    row = connection.execute(
+        "SELECT xp, username FROM level_members WHERE guild_id = ? AND user_id = ?", (guild_id, user_id),
+    ).fetchone()
+    old_xp = int(row["xp"]) if row else 0
+    new_xp = xp_after_change(old_xp, mode, amount)
+    if row:
+        connection.execute("""
+            UPDATE level_members SET xp = ?, level = ?, updated_at = ?,
+                username = CASE WHEN ? != '' THEN ? ELSE username END
+            WHERE guild_id = ? AND user_id = ?
+        """, (new_xp, level_from_xp(new_xp), now_iso, username or "", username or "", guild_id, user_id))
+    else:
+        connection.execute("""
+            INSERT INTO level_members (guild_id, user_id, username, xp, level, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+        """, (guild_id, user_id, username or "", new_xp, level_from_xp(new_xp), now_iso))
+    return {
+        "old_xp": old_xp,
+        "xp": new_xp,
+        "old_level": level_from_xp(old_xp),
+        "level": level_from_xp(new_xp),
+        "username": username or (row["username"] if row else ""),
+    }
+
+
+def find_level_member(connection, guild_id, text):
+    """A member by ID, mention or (case-insensitive) saved name. Returns
+    (row or None, problem text)."""
+    text = str(text or "").strip()
+    digits = text.strip("<@!>")
+    if digits.isdigit():
+        row = member_row(connection, guild_id, digits)
+        return (row or {"user_id": digits, "username": "", "xp": 0}), ""
+    if not text:
+        return None, "Enter a member's ID or name."
+    rows = connection.execute(
+        "SELECT * FROM level_members WHERE guild_id = ? AND username = ? COLLATE NOCASE LIMIT 2",
+        (str(guild_id), text),
+    ).fetchall()
+    if len(rows) == 1:
+        return dict(rows[0]), ""
+    if len(rows) > 1:
+        return None, f"More than one member is called {text}. Use their Discord ID instead."
+    return None, f"Nobody called {text} has XP here. Use their Discord ID instead."
 
 
 def member_row(connection, guild_id, user_id):
@@ -740,6 +910,120 @@ def reset_levels(connection, guild_id):
         connection.execute(f"DELETE FROM {table} WHERE guild_id = ?", (str(guild_id),))
 
 
+# -- rank card picture -----------------------------------------------------
+
+RANK_CARD_SIZE = (934, 282)
+RANK_CARD_FONTS = (
+    "DejaVuSans-Bold.ttf", "DejaVuSans.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "arialbd.ttf", "arial.ttf", "segoeuib.ttf", "segoeui.ttf",
+)
+
+
+def _card_font(size):
+    from PIL import ImageFont
+
+    for name in RANK_CARD_FONTS:
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:  # Pillow before 10.1
+        return ImageFont.load_default()
+
+
+def _fit_text(draw, text, font, width):
+    text = str(text)
+    if draw.textlength(text, font=font) <= width:
+        return text
+    while text and draw.textlength(text + "...", font=font) > width:
+        text = text[:-1]
+    return text + "..."
+
+
+def _short_number(value):
+    value = int(value)
+    for limit, suffix in ((1_000_000_000, "B"), (1_000_000, "M"), (10_000, "K")):
+        if value >= limit:
+            return f"{value / limit:.1f}".rstrip("0").rstrip(".") + suffix
+    return f"{value:,}"
+
+
+def render_rank_card(name, level, into, needed, rank, total_xp, streak=None, avatar_bytes=None,
+                     accent=(124, 156, 255)):
+    """A rank card picture (PNG bytes): avatar, name, rank, level and a progress bar."""
+    from PIL import Image, ImageDraw, ImageOps
+
+    width, height = RANK_CARD_SIZE
+    card = Image.new("RGBA", (width, height), (24, 26, 32, 255))
+    draw = ImageDraw.Draw(card)
+    draw.rounded_rectangle((12, 12, width - 12, height - 12), radius=24, fill=(35, 38, 46, 255))
+
+    avatar_size = 190
+    avatar_box = (40, (height - avatar_size) // 2)
+    avatar = None
+    if avatar_bytes:
+        try:
+            avatar = Image.open(io.BytesIO(avatar_bytes)).convert("RGBA")
+            avatar = ImageOps.fit(avatar, (avatar_size, avatar_size))
+        except Exception:
+            avatar = None
+    if avatar is None:
+        avatar = Image.new("RGBA", (avatar_size, avatar_size), accent + (255,))
+        initial = (str(name).strip()[:1] or "?").upper()
+        initial_font = _card_font(96)
+        avatar_draw = ImageDraw.Draw(avatar)
+        box = avatar_draw.textbbox((0, 0), initial, font=initial_font)
+        avatar_draw.text(((avatar_size - (box[2] - box[0])) / 2 - box[0], (avatar_size - (box[3] - box[1])) / 2 - box[1]),
+                         initial, font=initial_font, fill=(255, 255, 255, 255))
+    mask = Image.new("L", (avatar_size, avatar_size), 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, avatar_size - 1, avatar_size - 1), fill=255)
+    draw.ellipse((avatar_box[0] - 5, avatar_box[1] - 5, avatar_box[0] + avatar_size + 4, avatar_box[1] + avatar_size + 4),
+                 fill=accent + (255,))
+    card.paste(avatar, avatar_box, mask)
+
+    left = avatar_box[0] + avatar_size + 40
+    right = width - 48
+    big, medium, small = _card_font(44), _card_font(30), _card_font(24)
+    white, muted = (244, 245, 247, 255), (168, 173, 184, 255)
+
+    # rank and level, right-aligned on the top line
+    pieces = [("RANK", small, muted), (f" #{rank:,}" if rank else " -", big, white),
+              ("   LEVEL", small, muted), (f" {level}", big, accent + (255,))]
+    x = right - sum(draw.textlength(text, font=font) for text, font, _ in pieces)
+    top_line = 58
+    for text, font, colour in pieces:
+        offset = 14 if font is small else 0
+        draw.text((x, top_line + offset), text, font=font, fill=colour)
+        x += draw.textlength(text, font=font)
+
+    name_top = 128
+    xp_text = f"{_short_number(into)} / {_short_number(needed)} XP"
+    xp_width = draw.textlength(xp_text, font=small)
+    draw.text((right - xp_width, name_top + 8), xp_text, font=small, fill=muted)
+    draw.text((left, name_top), _fit_text(draw, name, medium, right - left - xp_width - 20), font=medium, fill=white)
+
+    bar_top, bar_height = 180, 34
+    draw.rounded_rectangle((left, bar_top, right, bar_top + bar_height), radius=bar_height // 2, fill=(72, 77, 90, 255))
+    share = 0 if needed <= 0 else max(0.0, min(1.0, into / needed))
+    if share > 0:
+        filled = max(bar_height, int((right - left) * share))
+        draw.rounded_rectangle((left, bar_top, left + filled, bar_top + bar_height), radius=bar_height // 2,
+                               fill=accent + (255,))
+
+    footer = f"Total XP {int(total_xp):,}"
+    if streak is not None:
+        footer += f"   Streak {int(streak)} day{'s' if int(streak) != 1 else ''}"
+    draw.text((left, bar_top + bar_height + 10), footer, font=small, fill=muted)
+
+    output = io.BytesIO()
+    card.convert("RGB").save(output, format="PNG", optimize=True)
+    return output.getvalue()
+
+
 # -- the bot side ----------------------------------------------------------
 
 
@@ -835,11 +1119,15 @@ class LevelTracker:
             if not self.cooldown_passed(message.guild.id, message.author.id, now.timestamp()):
                 return
             day = self.deps["guild_now"](guild_config).date().isoformat()
-            amount = roll_xp(settings["xp_rate"], self.rng)
+            role_ids = [role.id for role in getattr(message.author, "roles", []) or []]
+            amount = roll_xp(settings["xp_rate"] * role_multiplier(settings, role_ids), self.rng)
             username = getattr(message.author, "display_name", None) or getattr(message.author, "name", "")
             result = await self.run_db(
                 award_xp, message.guild.id, message.author.id, str(username)[:100], amount, day, now.isoformat(),
+                XP_COOLDOWN_SECONDS,
             )
+            if result is None:
+                return
             if result["level"] > result["old_level"] and features_of(guild_config).get("levels"):
                 await self.apply_role_rewards(message.author, result["level"], settings)
                 await self.announce_level_up(message, result["level"], settings)
@@ -872,15 +1160,19 @@ class LevelTracker:
         except (discord.Forbidden, discord.HTTPException) as error:
             print(f"Levels: could not send a level-up message in {message.guild.id}: {error}", flush=True)
 
-    async def apply_role_rewards(self, member, level, settings):
+    async def apply_role_rewards(self, member, level, settings, take_higher=False):
         """Give the level roles a member has earned (and in replace mode take
-        away the lower ones). Returns the number of roles changed."""
+        away the lower ones). take_higher also takes away level roles above the
+        member's level, after an admin lowered their XP. Returns the number of
+        roles changed."""
         import discord
 
         rewards = settings["role_rewards"]
         if not rewards or member is None:
             return 0
         wanted, unwanted = reward_role_changes(rewards, level, settings["stack_rewards"])
+        if take_higher:
+            unwanted |= {reward["role_id"] for reward in rewards if reward["level"] > level}
         current = {str(role.id) for role in getattr(member, "roles", []) or []}
         guild = member.guild
         to_add = [guild.get_role(int(role_id)) for role_id in wanted - current]

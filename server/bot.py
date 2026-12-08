@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import json
+import io
 import os
 import re
 import shutil
@@ -79,12 +80,17 @@ from reaction_roles import (
 )
 from levels import (
     LEADERBOARD_SIZE,
+    MAX_LEVEL,
+    change_member_xp,
+    describe_xp_change,
     ensure_levels_schema,
     level_progress,
+    level_settings,
     member_rank,
     member_row,
     progress_bar,
     register_level_listeners,
+    render_rank_card,
     shown_streak,
     streak_leaderboards,
     xp_leaderboard,
@@ -118,7 +124,7 @@ BACKUP_KEEP_COUNT = 30
 SCHEMA_VERSION = DATABASE_SCHEMA_VERSION
 ENABLE_ANIME_COMMANDS = os.getenv("SANA_ENABLE_ANIME_COMMANDS", os.getenv("SDAC_ENABLE_ANIME_COMMANDS", "1")).strip().casefold() not in {"0", "false", "no", "off"}
 SIMPLIFIED_SLASH_COMMANDS = os.getenv("SANA_SIMPLIFIED_COMMANDS", os.getenv("SDAC_SIMPLIFIED_COMMANDS", "1")).strip().casefold() not in {"0", "false", "no", "off"}
-CORE_SLASH_COMMANDS = {"sana", "submit", "mysubmissions", "guess", "hint", "createevent", "createmeetup", "eventlog", "rank", "leaderboard"}
+CORE_SLASH_COMMANDS = {"sana", "submit", "mysubmissions", "guess", "hint", "createevent", "createmeetup", "eventlog", "rank", "leaderboard", "xp"}
 GUILD_FAST_SLASH_COMMANDS = ("createevent", "createmeetup")
 GUILD_FAST_COMMAND_OBJECTS = {}
 PROJECT_GITHUB_URL = f"https://github.com/{ORIGINAL_REPO}"
@@ -160,52 +166,19 @@ WEEKDAY_CHOICES = [
 
 init_sentry("sdac-bot")
 
-DEFAULT_CONFIG = {
-    "guilds": {},
-    "limits": {
-        "max_file_bytes": 25 * 1024 * 1024,
-        "max_total_bytes": 50 * 1024 * 1024,
-        "max_text_length": 1500,
-        "wrong_guess_timeout_seconds": 600,
-        "submission_user_cooldown_seconds": 30,
-        "submission_category_cooldown_seconds": 5,
-        "guess_command_cooldown_seconds": 2,
-        "admin_action_cooldown_seconds": 1,
-        "rate_limit_retention_days": 30,
-        "orphan_media_cleanup_enabled": True,
-        "audit_retention_days": 365,
-        "pending_submission_retention_hours": 48,
-        "media_warning_bytes": 5 * 1024 * 1024 * 1024,
-        "database_warning_bytes": 512 * 1024 * 1024,
-        "restore_test_enabled": True,
-        "restore_test_weekday": "sunday",
-        "restore_test_time_utc": "03:30",
-        "restore_drill_enabled": True,
-        "monthly_digest_enabled": True,
-        "two_admin_approval_enabled": False,
-        "monthly_submission_limit_per_guild": 0,
-        "active_game_limit_per_guild": 0,
-        "guild_storage_limit_bytes": 0,
-        "offsite_backup_warning_hours": 72,
-        "local_original_retention_days": 30,
-        "thumbnail_max_dimension": 640,
-        "image_compression_enabled": True,
-        "image_compression_quality": 85,
-        "thumbnail_pregeneration_enabled": True,
-        "database_maintenance_enabled": True,
-        "archive_full_history_after_months": 18,
-        "spam_review_threshold": 40,
-        "spam_burst_count": 5,
-        "spam_burst_window_minutes": 10,
-    },
-    "offsite_backup": {
-        "provider": "",
-        "remote": "",
-        "last_success_at": "",
-        "last_status": "",
-        "last_details": "",
-    },
-}
+from bot_constants import (  # noqa: F401  (moved out of this file; still used here)
+    DEFAULT_CONFIG,
+    ANIME_ACTIVITY_CATALOG,
+    SETUP_PRESETS,
+    REQUIRED_TABLES,
+    NOTIFICATION_EVENT_LABELS,
+    ADMIN_COMMAND_HELP,
+    BACKUP_PROVIDER_GUIDES,
+    SDAC_SUBMENUS,
+    SDAC_SUBMENU_DETAILS,
+    BACKUP_EXPORT_TABLES,
+)
+
 
 # Every service a server can switch on or off (see sana_services.py).
 DEFAULT_FEATURES = default_features()
@@ -289,61 +262,6 @@ DEFAULT_GUILD_CONFIG = {
 }
 
 ANIME_ACTIVITY_RETIREMENT_NOTE = "Experimental anime activity idea; it may be changed or deleted in a future release."
-
-ANIME_ACTIVITY_CATALOG = [
-    {
-        "category": "Guessing Games",
-        "items": [
-            {"name": "Guess the anime from a screenshot", "summary": "Players identify the show from an uploaded scene or still frame."},
-            {"name": "Guess the character from a cropped image", "summary": "Admins post a cropped face, outfit, silhouette, or prop and players guess the character."},
-            {"name": "Guess the opening or ending", "summary": "Players identify an OP or ED from a short audio/video clip or clue."},
-            {"name": "Guess the anime from a quote", "summary": "Players identify the anime, character, or both from a quote prompt."},
-            {"name": "Guess the studio", "summary": "Players guess the animation studio from a title, screenshot, or production clue."},
-            {"name": "Guess the episode or arc", "summary": "Players identify the episode, season, or story arc from an image or clue."},
-        ],
-    },
-    {
-        "category": "Community Events",
-        "items": [
-            {"name": "Anime of the week/month voting", "summary": "Run recurring polls where the server picks a featured anime."},
-            {"name": "Seasonal watchlist polls", "summary": "Let members vote on currently airing shows to watch or follow together."},
-            {"name": "Best character tournament brackets", "summary": "Bracket-style polls for favorite characters, ships, villains, or mascots."},
-            {"name": "Opening song tournament", "summary": "Poll bracket for OPs, EDs, insert songs, or soundtrack tracks."},
-            {"name": "Screenshot theme contests", "summary": "Theme-based submissions like best fight scene, coziest scene, or funniest face."},
-            {"name": "Watch party RSVP and reminders", "summary": "Collect signups and remind members about anime watch parties."},
-        ],
-    },
-    {
-        "category": "Collection and Profiles",
-        "items": [
-            {"name": "User anime favorites list", "summary": "Members keep favorite shows, characters, genres, or studios on their profile."},
-            {"name": "Currently watching status", "summary": "Members can share what they are watching and optionally an episode progress note."},
-            {"name": "Server anime leaderboard", "summary": "Rank submissions, correct guesses, poll wins, and event participation."},
-            {"name": "Anime badges", "summary": "Award badges such as OP Expert, Screenshot Sage, Seasonal Voter, or Tournament Winner."},
-        ],
-    },
-    {
-        "category": "Moderation and Utility",
-        "items": [
-            {"name": "Spoiler-tagged submission categories", "summary": "Mark categories as spoiler-sensitive so submissions are labeled or hidden appropriately."},
-            {"name": "Anime spoiler warning presets", "summary": "Preset spoiler warnings by show, season, episode, or arc."},
-            {"name": "NSFW/ecchi category controls", "summary": "Extra category controls for servers that separate mature or sensitive anime content."},
-            {"name": "Per-anime channels or categories", "summary": "Organize submissions and reposts by anime title or franchise."},
-        ],
-    },
-    {
-        "category": "Advanced Ideas",
-        "items": [
-            {"name": "Anime challenge library", "summary": "Admins manage shows, aliases, screenshots, quotes, songs, studios, and characters for multiple game modes."},
-            {"name": "Daily anime challenge", "summary": "Automatically post one anime prompt per day with scoring and streak support."},
-            {"name": "Correct-guess streaks", "summary": "Track consecutive anime game wins or daily challenge participation."},
-            {"name": "Team-based guessing games", "summary": "Split members into teams for anime guessing events and score by team."},
-            {"name": "Who said it quote mode", "summary": "Players guess the speaker, show, or both from a quote."},
-            {"name": "Wrong answers only poll mode", "summary": "A light event mode where members vote on the funniest intentionally wrong answer."},
-            {"name": "Auto-generated hint ladder", "summary": "Reveal hints such as year, genre, studio, character initials, or source material over time."},
-        ],
-    },
-]
 
 
 BOT_INVITE_PERMISSIONS = "277361323200"
@@ -459,104 +377,8 @@ LIMIT_CHOICES = [
     for key, label in LIMIT_LABELS.items()
 ]
 
-SETUP_PRESETS = {
-    "simple": {
-        "label": "Simple Gallery",
-        "description": "Submissions, public gallery, weekly posts, and games.",
-        "approval_enabled": False,
-        "features": {
-            "submissions": True,
-            "approval_queue": False,
-            "guessing_games": True,
-            "weekly_posts": True,
-            "public_gallery": True,
-            "cross_server_leaderboard": True,
-        },
-    },
-    "approval": {
-        "label": "Approval Queue",
-        "description": "Submissions with admin approval before public posting.",
-        "approval_enabled": True,
-        "features": {
-            "submissions": True,
-            "approval_queue": True,
-            "guessing_games": True,
-            "weekly_posts": True,
-            "public_gallery": True,
-            "cross_server_leaderboard": True,
-        },
-    },
-    "game_only": {
-        "label": "Guessing Games Only",
-        "description": "Disable submissions and focus on media guessing games.",
-        "approval_enabled": False,
-        "features": {
-            "submissions": False,
-            "approval_queue": False,
-            "guessing_games": True,
-            "weekly_posts": False,
-            "public_gallery": False,
-            "cross_server_leaderboard": True,
-        },
-    },
-}
 
-REQUIRED_TABLES = {
-    "submissions",
-    "category_history",
-    "moderation_history",
-    "admin_audit_log",
-    "admin_notifications",
-    "background_jobs",
-    "backup_integrity",
-    "daily_runs",
-    "dashboard_admin_users",
-    "game_seasons",
-    "guess_games",
-    "guess_library_items",
-    "guess_points",
-    "guess_correct_guesses",
-    "guess_answer_history",
-    "guess_cooldowns",
-    "monthly_guess_runs",
-    "daily_guess_runs",
-    "monthly_submission_top",
-    "schema_version",
-    "rate_limit_events",
-    "restore_test_runs",
-    "submission_reports",
-    "setup_test_runs",
-    "support_bundles",
-    "content_moderation_events",
-    "offsite_backup_runs",
-    "privacy_actions",
-    "media_fingerprints",
-    "pending_admin_actions",
-    "media_quarantine",
-    "monthly_digest_runs",
-    "scheduled_games",
-    "user_streaks",
-    "user_achievements",
-    "backup_archives",
-}
 
-NOTIFICATION_EVENT_LABELS = {
-    "system_errors": "System Errors",
-    "backup_failed": "Backup Failed",
-    "restore_test_failed": "Restore Test Failed",
-    "storage_warning": "Storage Warning",
-    "repost_delete_failed": "Discord Repost Delete Failed",
-    "heartbeat_stale": "Bot Heartbeat Stale",
-    "permission_drift": "Permission Drift",
-    "restore_drill_failed": "Restore Drill Failed",
-    "monthly_digest": "Monthly Digest",
-    "release_announcements": "Release Announcements",
-    "community_event_submitted": "Submitted Events",
-    "community_meetup_submitted": "Submitted Meetups",
-    "community_quote_submitted": "Submitted Quotes",
-    "community_event_approved": "Approved Events",
-    "community_meetup_approved": "Approved Meetups",
-}
 
 NOTIFICATION_EVENT_CHOICES = [
     app_commands.Choice(name=label, value=key)
@@ -597,66 +419,6 @@ if ENABLE_ANIME_COMMANDS:
         ("/animechallenge mode prompt answer hint", "Create an experimental anime guessing library item."),
     ]
 
-ADMIN_COMMAND_HELP = [
-    ("/sana", "Open the guided Sana-Chan admin/user control center."),
-    ("/admincommands", "Show this admin command list."),
-    ("/setup", "Open the guided Discord setup wizard."),
-    ("/setupstatus", "Show setup progress."),
-    ("/setupchecklist", "Show the admin setup and production checklist."),
-    ("/setuptest", "Run setup checks."),
-    ("/diagnose", "Run setup and runtime diagnostics."),
-    ("/repository", "Show the configured user/fork repo and original repo."),
-    ("/settings", "Show Sana-Chan bot settings."),
-    ("/setsubmit #channel", "Set the submission channel."),
-    ("/clearsubmit", "Clear the submission channel."),
-    ("/setcategory category #channel", "Create or update a repost category."),
-    ("/editcategory oldname newname #channel", "Rename or move a category."),
-    ("/deletecategory category", "Delete a category."),
-    ("/setfeature feature enabled", "Enable or disable a feature."),
-    ("/checkpermissions", "Check bot permissions in configured channels."),
-    ("/repairpermissions", "Show missing permissions and the repair invite."),
-    ("/setbranding name accent logo_url", "Set dashboard branding."),
-    ("/setapproval enabled #channel", "Configure approval-before-repost."),
-    ("/setadminrole @role", "Allow a role to manage Sana-Chan."),
-    ("/removeadminrole @role", "Remove a Sana-Chan admin role."),
-    ("/setweeklychannel #channel", "Set weekly top channel."),
-    ("/clearweeklychannel", "Clear weekly top channel."),
-    ("/setweeklyday day", "Set weekly top posting day."),
-    ("/setweeklytime hour minute", "Set weekly top posting time."),
-    ("/settimezone timezone", "Set this server's timezone."),
-    ("/setguesstimeout minutes", "Set wrong-guess cooldown."),
-    ("/setgamesummarychannel #channel", "Set game summary channel."),
-    ("/cleargamesummarychannel", "Use game channel for summaries."),
-    ("/seterrorchannel #channel", "Set error notification channel."),
-    ("/clearerrorchannel", "Clear error notification channel."),
-    ("/setnotification event #channel enabled", "Route admin alerts."),
-    ("/setlimit limit value", "Set a safety limit."),
-    ("/setmoderation ...", "Set moderation controls."),
-    ("/setgamesettings ...", "Set default guessing-game controls."),
-    ("/setserverbackup ...", "Set per-server external backup target."),
-    ("/serverbackupstatus", "Show this server's backup settings."),
-    ("/backupguide provider", "Show setup steps for a backup provider."),
-    ("/backupsetup provider remote ...", "Configure backups from Discord."),
-    ("/backupnow upload", "Create a zip backup and optionally upload it."),
-    ("/backupstatus", "Show backup settings and prerequisites."),
-    ("/setdigest enabled frequency #channel", "Configure admin notification digest."),
-    ("/supportbundle", "Create a small diagnostic bundle."),
-    ("/sanapause paused reason", "Pause or resume Sana-Chan activity."),
-    ("/sanareset RESET reason", "Restart the Sana-Chan bot process."),
-    ("/schedulegame #channel start_time ...", "Schedule a saved library game."),
-    ("/scheduledgames", "List queued and running scheduled games."),
-    ("/cancelscheduledgame id", "Cancel a queued scheduled game."),
-    ("/reasonpresets", "Show standard admin action reasons."),
-    ("/startgame #channel answer media text category hint auto_hint_minutes", "Start a guessing game."),
-    ("/startlibrarygame #channel item_id category random_item", "Start a saved library game."),
-    ("/activegame", "Show active game details including the answer."),
-    ("/correct", "Reveal and close the active game."),
-    ("/cancelgame", "Cancel the active game."),
-    ("/sethint hint", "Reveal a manual hint."),
-    ("/revealhint", "Reveal the next generated hint."),
-    ("/removesubmission id reason_preset reason", "Remove a submission with an audit reason."),
-    ("/submissioninfo id", "Show submission details."),
-]
 
 ADMIN_COMMAND_GROUPS = {
     "All Admin Commands": ADMIN_COMMAND_HELP,
@@ -726,48 +488,6 @@ ADMIN_COMMAND_GROUPS = {
     ],
 }
 
-BACKUP_PROVIDER_GUIDES = {
-    "google_drive": {
-        "label": "Google Drive",
-        "remote_hint": "drive:sdac-backups/server-name",
-        "steps": "Run `rclone config`, choose Google Drive, then use the remote path from `/backupsetup`.",
-    },
-    "onedrive": {
-        "label": "Microsoft OneDrive",
-        "remote_hint": "onedrive:SDAC/server-name",
-        "steps": "Run `rclone config`, choose OneDrive, sign in, then use the remote path from `/backupsetup`.",
-    },
-    "dropbox": {
-        "label": "Dropbox",
-        "remote_hint": "dropbox:sdac/server-name",
-        "steps": "Run `rclone config`, choose Dropbox, sign in, then use the remote path from `/backupsetup`.",
-    },
-    "mega": {
-        "label": "Mega",
-        "remote_hint": "mega:sdac/server-name",
-        "steps": "Run `rclone config`, choose Mega, enter the account credentials, then use the remote path.",
-    },
-    "s3": {
-        "label": "Amazon S3 compatible",
-        "remote_hint": "s3:bucket/sana/server-name",
-        "steps": "Run `rclone config`, choose S3, enter keys/region/bucket provider, then use the remote path.",
-    },
-    "b2": {
-        "label": "Backblaze B2",
-        "remote_hint": "b2:bucket/sana/server-name",
-        "steps": "Run `rclone config`, choose Backblaze B2, enter key ID/application key, then use the remote path.",
-    },
-    "box": {
-        "label": "Box",
-        "remote_hint": "box:SDAC/server-name",
-        "steps": "Run `rclone config`, choose Box, sign in, then use the remote path from `/backupsetup`.",
-    },
-    "sftp": {
-        "label": "SFTP / another VPS",
-        "remote_hint": "sftp:sdac/server-name",
-        "steps": "Run `rclone config`, choose SFTP, enter SSH host/user/key settings, then use the remote path.",
-    },
-}
 
 BACKUP_PROVIDER_CHOICES = [
     app_commands.Choice(name=guide["label"], value=key)
@@ -878,169 +598,6 @@ SDAC_HUB_ADMIN_OPTIONS = [
     ("admin_help", "Admin Help", "Browse advanced admin commands by category."),
 ]
 
-SDAC_SUBMENUS = {
-    "submit": {
-        "title": "Submit Media",
-        "placeholder": "Choose a submission action",
-        "options": [
-            ("submit_start", "Start Submission", "Run /submit for the guided upload flow."),
-            ("submit_categories", "View Categories", "Show available destinations."),
-        ],
-    },
-    "events": {
-        "title": "Events And Meetups",
-        "placeholder": "Choose an events action",
-        "options": [
-            ("events_view_create", "Create/View Events", "Open Events to browse approved posts or submit one."),
-            ("meetups_view_create", "Create/View Meetups", "Open Meetups to browse approved posts or submit one."),
-            ("events_posting_setup", "Discord Posting Setup", "Choose whether approved Events or Meetups post to Discord and where."),
-        ],
-    },
-    "quotes": {
-        "title": "Community Quotes",
-        "placeholder": "Choose a quote action",
-        "options": [
-            ("quote_submit", "Submit Quote", "Save a quote and its speaker for admin review."),
-            ("quote_random", "Show Approved Quote", "Show one approved quote from this server."),
-            ("quote_queue", "Approval Queue", "Admins can review pending quote submissions."),
-            ("quote_review", "Approve Or Reject", "Admins approve or reject a quote by ID."),
-            ("quote_channel_setup", "Daily Quote Setup", "Admins choose the daily quote channel and posting time."),
-        ],
-    },
-    "guess": {
-        "title": "Guessing Games",
-        "placeholder": "Choose a guessing-game action",
-        "options": [
-            ("guess_answer", "Guess Answer", "Run /guess answer in the active game channel."),
-            ("guess_hint", "Show Hint", "Show the current game hint."),
-            ("guess_active", "Active Game", "Show the current game status."),
-        ],
-    },
-    "anime": {
-        "title": "Anime Profile",
-        "placeholder": "Choose an anime profile action",
-        "options": [
-            ("anime_save", "Save Profile", "Run /animeprofile favorites watching."),
-            ("anime_import", "Connect Anime Accounts", "Connect MyAnimeList or AniList, or import MAL XML."),
-            ("anime_view", "View Profile", "Choose a member and show their saved anime profile."),
-            ("anime_activities", "Activity List", "Run /animeactivities for activity keys."),
-        ],
-    },
-    "setup": {
-        "title": "Setup",
-        "placeholder": "Choose a setup action",
-        "options": [
-            ("setup_wizard", "Open Setup Wizard", "Use selectors and buttons for server setup."),
-            ("setup_admin_role", "Admin Role", "Set an admin role by picker, mention, name, or ID."),
-            ("setup_bot_name", "Bot Name", "Change the bot nickname shown in this server."),
-            ("setup_bot_image", "Bot Image", "Change the global bot avatar from an HTTPS image URL."),
-            ("setup_command_alias", "Command Name", "Choose this server's optional /command launcher."),
-            ("setup_sync_commands", "Sync Commands", "Refresh this server's Discord slash commands."),
-            ("setup_status", "Setup Status", "Review current setup progress."),
-            ("setup_test", "Run Setup Test", "Check channels, permissions, and required settings."),
-            ("diagnostics", "Diagnostics", "Run runtime diagnostics."),
-            ("live_status", "Live Status", "Show bot, dashboard, OAuth, scheduler, and backup health."),
-            ("self_tests", "Self Tests", "Run quick command and configuration self-tests."),
-            ("setup_doctor", "Doctor", "Run a guided release-readiness doctor."),
-        ],
-    },
-    "submission_admin": {
-        "title": "Admin Submissions",
-        "placeholder": "Choose a submission admin action",
-        "options": [
-            ("submission_setup_panel", "Submission Setup", "Set channel, add categories, and start or stop submissions."),
-            ("submission_set_channel", "Set Submit Channel", "Pick the channel where users run /submit."),
-            ("submission_create_category", "Create Category", "Create or update a category and repost destination."),
-            ("submission_open", "Open Submissions", "Resume submissions for this server."),
-            ("submission_pause", "Pause Submissions", "Pause submissions for this server."),
-            ("submit_categories", "View Categories", "Show available destinations."),
-        ],
-    },
-    "backup": {
-        "title": "Backups",
-        "placeholder": "Choose a backup action",
-        "options": [
-            ("backup_guide", "Provider Guide", "Run /backupguide provider."),
-            ("backup_setup", "Save Backup Target", "Run /backupsetup provider remote."),
-            ("backup_now", "Test Backup", "Run /backupnow upload:true."),
-            ("backup_status", "Backup Status", "Run /backupstatus."),
-        ],
-    },
-    "moderation": {
-        "title": "Moderation",
-        "placeholder": "Choose a moderation action",
-        "options": [
-            ("moderation_approval", "Approval Queue", "Run /setapproval enabled #channel."),
-            ("moderation_filters", "Moderation Filters", "Run /setmoderation to update filters."),
-            ("moderation_reasons", "Reason Presets", "Run /reasonpresets."),
-            ("moderation_permissions", "Permission Check", "Run /checkpermissions or /repairpermissions."),
-        ],
-    },
-    "games": {
-        "title": "Admin Guessing Games",
-        "placeholder": "Choose a game action",
-        "options": [
-            ("games_create", "Create Game", "Create a saved guessing-game item from the dashboard."),
-            ("games_set_channel", "Set Guessing Channel", "Save the default channel for guessing games."),
-            ("games_start_library", "Start Library Game", "Start a saved Game Library item."),
-            ("games_schedule", "Schedule Game", "Schedule one saved library game."),
-            ("games_bulk_schedule", "Bulk Schedule", "Ask a new saved-library question on a repeating cadence."),
-            ("games_timeout", "Guess Timeout", "Change the wrong-guess cooldown."),
-            ("games_active", "Active Game", "Show the active game in this channel."),
-            ("games_cancel_scheduled", "Cancel Scheduled", "Cancel all queued scheduled games."),
-            ("games_cancel", "Cancel Game", "Cancel the active game in this channel."),
-        ],
-    },
-}
-
-SDAC_SUBMENU_DETAILS = {
-    "submit_start": "**Start Submission**\nRun `/submit` to open the guided 3-step upload flow.",
-    "submit_categories": "**View Categories**\nShow this server configuration and submission category destinations.",
-    "events_view_create": "**Create/View Events**\nOpen the Events page to browse approved community-promoted events or submit one for admin review.",
-    "meetups_view_create": "**Create/View Meetups**\nOpen the Meetups page to browse approved individual or partner-community meetups or submit one for admin review.",
-    "guess_answer": "**Guess Answer**\nRun `/guess answer` in the channel where a guessing game is active.",
-    "guess_hint": "**Show Hint**\nShow the currently revealed hint for the active game in this channel.",
-    "guess_active": "**Active Game**\nShow the active guessing game status in this channel.",
-    "anime_save": "**Save Anime Profile**\nRun `/animeprofile favorites watching` to save favorites and currently watching notes.",
-    "anime_import": "**Connect Anime Accounts**\nSign into your own MyAnimeList account or your own AniList account to sync Anime and Manga lists. AniList connections can also download a JSON backup, and MyAnimeList `.xml` import remains available as a fallback. Public username import stays disabled.",
-    "anime_view": "**View Anime Profile**\nChoose a server member from `/sana` to view their saved anime profile.",
-    "anime_activities": "**Anime Activities**\nRun `/animeactivities` to see available activity keys and anime game/community ideas.",
-    "events_posting_setup": "**Discord Posting Setup**\nAdmins can choose Events or Meetups, pick the Discord channel, decide whether approved posts should be announced, and confirm the route.",
-    "quote_submit": "**Submit Quote**\nEnter the quote and the person who said it. It stays pending until a server admin approves it.",
-    "quote_random": "**Show Approved Quote**\nShow one approved quote saved for this server.",
-    "quote_queue": "**Quote Approval Queue**\nAdmins can view pending quote IDs, text, speakers, and submitters.",
-    "quote_review": "**Approve Or Reject Quote**\nAdmins can approve or reject a pending quote by its ID.",
-    "quote_channel_setup": "**Daily Quote Setup**\nAdmins choose the Discord channel and local server time for the approved daily quote. A manual channel ID is available as a fallback.",
-    "setup_bot_name": "**Bot Name**\nAdmins can set the bot nickname users see inside this server. Leave it blank to reset to the bot's global username.",
-    "setup_bot_image": "**Bot Image**\nBot owners can update the global Discord bot avatar from an HTTPS image URL. This affects every server and may be rate limited by Discord.",
-    "setup_command_alias": "**Command Name**\nAdmins can set a server-specific launcher like `/pepo`. `/sana` always remains available as the fallback.",
-    "setup_sync_commands": "**Sync Commands**\nRefresh this server's Discord command list without restarting the bot. This also clears copied guild duplicates.",
-    "live_status": "**Live Status**\nShow bot version, dashboard URL, OAuth setup, database status, active games, scheduled games, import jobs, and backup health from `/sana`.",
-    "self_tests": "**Self Tests**\nRun quick admin checks for setup, command visibility, submission channel, guessing channel, active games, scheduler, OAuth, dashboard URL, and backup readiness.",
-    "setup_doctor": "**Sana-Chan Doctor**\nRun a guided server doctor from `/sana`: setup checklist, permissions, command sync, release, public URL, and next dashboard links.",
-    "submission_setup_panel": "**Submission Setup**\nUse guided buttons to choose the submit channel, add repost categories, and open or pause submissions.",
-    "submission_set_channel": "**Set Submit Channel**\nChoose the text channel where users should run `/submit`. Sana-Chan will post the channel instructions there.",
-    "submission_create_category": "**Create Category**\nChoose a repost destination channel, then enter the category name users should select during `/submit`.",
-    "submission_open": "**Open Submissions**\nResume submissions for this server.",
-    "submission_pause": "**Pause Submissions**\nPause submissions for this server and show users the saved reason.",
-    "backup_guide": "**Backup Provider Guide**\nRun `/backupguide provider` for provider-specific setup steps.",
-    "backup_setup": "**Save Backup Target**\nRun `/backupsetup provider remote` to save the backup destination.",
-    "backup_now": "**Test Backup**\nRun `/backupnow upload:true` to create and upload a backup now.",
-    "backup_status": "**Backup Status**\nRun `/backupstatus` to confirm the latest backup result.",
-    "moderation_approval": "**Approval Queue**\nRun `/setapproval enabled #channel` to route approval-before-repost items.",
-    "moderation_filters": "**Moderation Filters**\nRun `/setmoderation blocked_words media_types quarantine retention_days enabled` for filter controls.",
-    "moderation_reasons": "**Reason Presets**\nRun `/reasonpresets` to see standard admin action reasons.",
-    "moderation_permissions": "**Permission Check**\nRun `/checkpermissions` to inspect access or `/repairpermissions` to get a repair invite.",
-    "games_create": "**Create Guessing Game**\nOpen the dashboard Game Library to create a reusable game item with answer aliases, hints, media, category, pack, and tags.",
-    "games_set_channel": "**Set Guessing Channel**\nChoose this action to save the default channel where Sana-Chan should start and schedule guessing games.",
-    "games_start_library": "**Start Library Game**\nChoose this action to pick a channel, optionally enter one library item ID, an ID range such as `301-486`, or a comma-separated list, and start the game directly from `/sana`.",
-    "games_schedule": "**Schedule Game**\nUse this action for one saved library game, or choose Bulk Schedule to queue a repeating run.",
-    "games_bulk_schedule": "**Bulk Schedule**\nChoose a game channel, then enter how often Sana-Chan should ask a new saved-library question as `DD:HH:MM`, such as `00:00:30`, `00:03:00`, or `07:00:00`.",
-    "games_timeout": "**Guess Timeout**\nSet how many minutes a user waits after a wrong guess before they can guess again.",
-    "games_active": "**Active Game**\nShow admin details for the active guessing game in this channel.",
-    "games_cancel_scheduled": "**Cancel Scheduled Games**\nCancel all queued or starting scheduled games for this server. Current live games are handled by Cancel Game.",
-    "games_cancel": "**Cancel Game**\nCancel the active guessing game in this channel without using a hidden command.",
-}
 
 
 def sdac_hub_content(is_admin=False, notice=""):
@@ -5427,34 +4984,6 @@ def create_daily_database_backup():
             )
     return backup_path, created, message
 
-
-BACKUP_EXPORT_TABLES = (
-    "submissions",
-    "monthly_submission_top",
-    "category_history",
-    "moderation_history",
-    "admin_audit_log",
-    "admin_notifications",
-    "game_seasons",
-    "guess_games",
-    "guess_library_items",
-    "guess_answer_history",
-    "guess_points",
-    "guess_correct_guesses",
-    "guess_cooldowns",
-    "monthly_guess_runs",
-    "daily_guess_runs",
-    "rate_limit_events",
-    "submission_reports",
-    "setup_test_runs",
-    "support_bundles",
-    "content_moderation_events",
-    "privacy_actions",
-    "scheduled_games",
-    "user_streaks",
-    "user_achievements",
-    "backup_archives",
-)
 
 
 def table_has_column(connection, table_name, column_name):
@@ -12498,17 +12027,116 @@ async def rank(interaction, member: discord.Member = None):
         await interaction.response.send_message(f"{who} earned any XP here yet. Chat in the server to start levelling up!", ephemeral=True)
         return
     level, into, needed = level_progress(row["xp"])
+    show_streak = feature_enabled(guild_config, "activity_streaks")
+    if level_settings(guild_config)["rank_card"] == "image":
+        await interaction.response.defer()
+        picture = await rank_card_picture(member, row, level, into, needed, show_streak)
+        if picture is not None:
+            await interaction.followup.send(file=discord.File(io.BytesIO(picture), filename="rank.png"))
+            return
+        await interaction.followup.send(embed=rank_embed(member, row, level, into, needed, show_streak))
+        return
+    await interaction.response.send_message(embed=rank_embed(member, row, level, into, needed, show_streak))
+
+
+async def rank_card_picture(member, row, level, into, needed, show_streak):
+    """The /rank picture, or None if it could not be drawn (the text card is used then)."""
+    avatar_bytes = None
+    try:
+        avatar = getattr(member, "display_avatar", None)
+        if avatar is not None:
+            avatar_bytes = await avatar.replace(size=256, format="png").read()
+    except Exception:
+        avatar_bytes = None
+    try:
+        return await asyncio.to_thread(
+            render_rank_card, member.display_name, level, into, needed, int(row["rank"]), int(row["xp"]),
+            row["streak"] if show_streak else None, avatar_bytes,
+        )
+    except Exception as error:
+        print(f"Levels: could not draw a rank card: {error}", flush=True)
+        return None
+
+
+def rank_embed(member, row, level, into, needed, show_streak):
     embed = discord.Embed(title=f"{member.display_name}'s rank", color=0x7C9CFF)
     embed.add_field(name="Rank", value=f"#{row['rank']:,}")
     embed.add_field(name="Level", value=str(level))
     embed.add_field(name="Total XP", value=f"{int(row['xp']):,}")
     embed.add_field(name=f"Progress to level {level + 1}", value=f"{progress_bar(into, needed)} {into:,} / {needed:,} XP", inline=False)
     embed.add_field(name="Messages", value=f"{int(row['message_count']):,}")
-    if feature_enabled(guild_config, "activity_streaks"):
+    if show_streak:
         embed.add_field(name="Activity streak", value=f"{row['streak']} day{'s' if row['streak'] != 1 else ''} (best {row['best_streak']})")
     if getattr(member, "display_avatar", None):
         embed.set_thumbnail(url=member.display_avatar.url)
-    await interaction.response.send_message(embed=embed)
+    return embed
+
+
+XP_CHANGE_CHOICES = [
+    app_commands.Choice(name="Add XP", value="add"),
+    app_commands.Choice(name="Remove XP", value="remove"),
+    app_commands.Choice(name="Set XP to", value="set_xp"),
+    app_commands.Choice(name="Set level to", value="set_level"),
+]
+
+
+def save_xp_change(guild_id, user_id, username, mode, amount):
+    with database() as connection:
+        ensure_levels_schema(connection)
+        return change_member_xp(connection, guild_id, user_id, username, mode, amount, utc_now_iso())
+
+
+@tree.command(name="xp", description="Add or remove a member's XP, or set their XP or level (admins)")
+@app_commands.guild_only()
+@app_commands.default_permissions(manage_guild=True)
+@app_commands.choices(change=XP_CHANGE_CHOICES)
+@app_commands.describe(member="Whose XP to change", change="What to do", amount="How much XP, or the level for 'Set level to'")
+async def xp_command(interaction, member: discord.Member, change: app_commands.Choice[str], amount: app_commands.Range[int, 0, 100_000_000]):
+    if not interaction.user.guild_permissions.manage_guild:
+        await interaction.response.send_message("You need the Manage Server permission to change XP.", ephemeral=True)
+        return
+    if getattr(member, "bot", False):
+        await interaction.response.send_message("Bots don't earn XP.", ephemeral=True)
+        return
+    if change.value == "set_level" and amount > MAX_LEVEL:
+        await interaction.response.send_message(f"The level must be between 0 and {MAX_LEVEL}.", ephemeral=True)
+        return
+    guild_config = get_guild_config(interaction.guild_id, create=False)
+    await interaction.response.defer(ephemeral=True)
+    try:
+        result = await asyncio.to_thread(
+            save_xp_change, interaction.guild_id, member.id, member.display_name[:100], change.value, amount,
+        )
+    except ValueError as error:
+        await interaction.followup.send(str(error), ephemeral=True)
+        return
+    settings = level_settings(guild_config)
+    roles_changed = 0
+    if result["level"] != result["old_level"]:
+        roles_changed = await bot.level_tracker.apply_role_rewards(
+            member, result["level"], settings, take_higher=result["level"] < result["old_level"],
+        )
+    summary = (
+        f"{describe_xp_change(change.value, amount).capitalize()} for {member.mention}: "
+        f"now level **{result['level']}** with **{result['xp']:,}** XP (was level {result['old_level']}, {result['old_xp']:,} XP)."
+    )
+    if roles_changed:
+        summary += f" {roles_changed} level role{'s' if roles_changed != 1 else ''} updated."
+    await interaction.followup.send(summary, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+    await asyncio.to_thread(
+        record_xp_change_audit, interaction.guild_id, interaction.user, member, summary,
+    )
+
+
+def record_xp_change_audit(guild_id, actor, member, summary):
+    try:
+        with database() as connection:
+            add_admin_audit_log(
+                connection, str(guild_id), "discord_change_xp", str(actor.id), str(actor), "member", str(member.id),
+                re.sub(r"<@!?\d+>", member.display_name, summary).replace("**", ""),
+            )
+    except Exception as error:
+        print(f"Levels: could not record an XP change in the audit log: {error}", flush=True)
 
 
 LEADERBOARD_BOARDS = [

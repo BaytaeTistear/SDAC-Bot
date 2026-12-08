@@ -1,3 +1,15 @@
+# Sana-Chan Version 4.7.0 Experimental
+
+Version 4.7.0 adds MEE6-style extras to levels, and moves the website's page templates out of the main code files.
+
+- **Picture rank cards.** `/rank` now shows a card with the member's avatar, rank, level, a progress bar, total XP and streak. A server can switch back to the text card on the Levels & Activity page ("/rank shows"). If the picture can't be drawn, Sana sends the text card instead.
+- **Change a member's XP.** Admins can add or remove XP, or set someone's XP or level, with the new `/xp` command (needs Manage Server) or on the Levels & Activity page. Level roles are updated straight away; lowering someone's level takes away the level roles above it. The change doesn't count as activity, so streaks and member of the week are not affected. Every change is written to the audit log.
+- **XP bonuses for roles.** Give members with certain roles more XP per message, for example 1.5x for server boosters (up to 5x). If a member has more than one, the biggest bonus counts. It is multiplied by the server's XP rate.
+- **Warnings for roles Sana can't give.** The Levels & Activity page now says when Sana is missing the Manage Roles permission, and marks each level role (and the member of the week role) that sits above Sana's own role or belongs to an app.
+- **The once-a-minute XP limit survives restarts.** Sana now checks the saved time of each member's last XP, so restarting Sana no longer lets anyone earn XP early.
+- **Smaller main files.** The website's 58 page templates moved from `dashboard.py` to the new `dashboard_templates.py`, and the bot's fixed menus, help text and table lists moved from `bot.py` to the new `bot_constants.py`. `dashboard.py` is about 7,300 lines shorter. Nothing about how they work changed; every moved template and table was checked to be identical.
+- The release script now works when started from Git Bash (it used Git Bash's `tar`, which can't read Windows paths).
+
 # Sana-Chan Version 4.6.2 Experimental
 
 Version 4.6.2 adds Change Nickname to the permissions Sana asks for when it is invited.

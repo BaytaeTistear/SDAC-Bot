@@ -1,6 +1,6 @@
 # Sana-Chan Bot
 
-Current official backend: **4.5.0**. Current experimental backend: **4.6.2**: the invite link now asks for Manage Roles (needed for level roles) and Change Nickname. 4.6.0 added levels and XP with a one-time MEE6 import, level roles, activity streaks, member of the week, server anniversaries, and a Services page to turn each service on or off.
+Current official backend: **4.5.0**. Current experimental backend: **4.7.0**: picture rank cards, `/xp` for admins, XP bonuses for roles, warnings for level roles Sana can't give, and the website's page templates moved to `dashboard_templates.py`. 4.6.0 added levels and XP with a one-time MEE6 import, level roles, activity streaks, member of the week, server anniversaries, and a Services page to turn each service on or off.
 
 ## One-Line Linux Install
 

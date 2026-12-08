@@ -38,7 +38,7 @@ check "Python compile" "$PYTHON" -m py_compile \
     event_log.py \
     dashboard_event_log.py \
     levels.py \
-    sana_services.py \
+    sana_services.py dashboard_templates.py bot_constants.py \
     dashboard_levels.py \
     dashboard_password_reset.py \
     dashboard_site_editor.py \

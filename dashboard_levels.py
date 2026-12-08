@@ -2,7 +2,8 @@
 
 /admin/services        turn each Sana service on or off for a server
 /admin/levels          level, streak, member of the week and anniversary settings,
-                       level roles and the one-time MEE6 import
+                       level roles, XP bonuses for roles, changing a member's XP
+                       and the one-time MEE6 import
 /levels/<guild_id>     public leaderboard: XP, streaks and member of the week
 """
 
@@ -17,18 +18,28 @@ from levels import (
     LEVELS_CONFIG_KEY,
     MAX_LEVEL,
     MAX_MESSAGE_LENGTH,
+    MAX_ROLE_MULTIPLIER,
+    MAX_XP_CHANGE,
+    RANK_CARD_STYLES,
     WEEKDAYS,
+    XP_CHANGE_MODES,
     LevelImportError,
     apply_import,
+    change_member_xp,
+    clean_role_multipliers,
     clean_role_rewards,
+    describe_xp_change,
     discard_staged_import,
     ensure_levels_schema,
     features_of,
     fetch_mee6_leaderboard,
+    find_level_member,
     level_settings,
     member_of_week_history,
     parse_mee6_pages,
     reset_levels,
+    reward_role_changes,
+    role_problems,
     stage_import,
     staged_import,
     streak_leaderboards,
@@ -39,6 +50,7 @@ from sana_services import SERVICE_KEYS, SERVICE_LABELS, service_rows
 
 LEVEL_SERVICES = ("levels", "activity_streaks", "member_of_week", "member_anniversaries")
 REWARD_ROWS = 25
+MULTIPLIER_ROWS = 10
 PUBLIC_PAGE_SIZE = 100
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 TEXT_CHANNEL_TYPES = {0, 5}
@@ -209,6 +221,12 @@ LEVELS_BODY = """
             <label>XP rate
                 <input type="number" name="xp_rate" min="0.1" max="5" step="0.05" value="{{ settings.xp_rate }}">
             </label>
+            <label>/rank shows
+                <select name="rank_card">
+                    <option value="image" {% if settings.rank_card == 'image' %}selected{% endif %}>A picture card (avatar and progress bar)</option>
+                    <option value="text" {% if settings.rank_card == 'text' %}selected{% endif %}>A text card</option>
+                </select>
+            </label>
             <label>No XP in these channels or categories
                 {% if channels %}
                     <select name="no_xp_channels" multiple>
@@ -241,6 +259,7 @@ LEVELS_BODY = """
 <section class="panel">
     <h2>Level roles</h2>
     <p class="lv-help">Members get the role when they reach the level. Sana's own role must be above these roles in Discord's role list, and Sana needs Manage Roles.</p>
+    {% if role_overall_problem %}<p class="bad">{{ role_overall_problem }} Give Sana's role Manage Roles in Server Settings &gt; Roles.</p>{% endif %}
     <form method="post">
         <input type="hidden" name="key" value="{{ admin_key }}">
         <input type="hidden" name="guild_id" value="{{ guild_id }}">
@@ -253,7 +272,8 @@ LEVELS_BODY = """
                     <tr>
                         <td><input type="number" name="reward_level_{{ loop.index }}" min="1" max="{{ max_level }}" value="{{ reward.level or '' }}" aria-label="Level for role row {{ loop.index }}"></td>
                         <td>{{ role_picker('reward_role_' ~ loop.index, reward.role_id) }}
-                            {% if reward.role_id and reward.missing %}<span class="bad">This role no longer exists in Discord.</span>{% endif %}</td>
+                            {% if reward.role_id and reward.missing %}<span class="bad">This role no longer exists in Discord.</span>
+                            {% elif reward.role_id and role_problem_map.get(reward.role_id) %}<span class="bad">Sana can't give this role: {{ role_problem_map[reward.role_id] }}</span>{% endif %}</td>
                     </tr>
                 {% endfor %}
             </tbody>
@@ -272,6 +292,53 @@ LEVELS_BODY = """
 </section>
 
 <section class="panel">
+    <h2>XP bonuses for roles</h2>
+    <p class="lv-help">Members with one of these roles get more XP per message, for example 1.5x for server boosters. If a member has more than one, the biggest bonus counts. It is multiplied by the XP rate above.</p>
+    <form method="post">
+        <input type="hidden" name="key" value="{{ admin_key }}">
+        <input type="hidden" name="guild_id" value="{{ guild_id }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="save_multipliers">
+        <table class="lv-table">
+            <thead><tr><th>Role</th><th style="width: 160px">XP bonus</th></tr></thead>
+            <tbody>
+                {% for item in multiplier_rows %}
+                    <tr>
+                        <td>{{ role_picker('multiplier_role_' ~ loop.index, item.role_id) }}</td>
+                        <td><input type="number" name="multiplier_value_{{ loop.index }}" min="1.05" max="{{ max_multiplier }}" step="0.05" value="{{ item.multiplier or '' }}" placeholder="e.g. 1.5" aria-label="XP bonus for role row {{ loop.index }}"></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <div class="lv-row-actions"><button type="submit">Save XP bonuses</button></div>
+    </form>
+</section>
+
+<section class="panel">
+    <h2>Change a member's XP</h2>
+    <p class="lv-help">Fix a wrong import, or take away XP someone farmed. This doesn't count as activity, so streaks and member of the week are not changed. Sana updates the member's level roles straight away; lowering someone's level takes away level roles above it. In Discord, admins can do the same with <code>/xp</code>.</p>
+    <form method="post">
+        <input type="hidden" name="key" value="{{ admin_key }}">
+        <input type="hidden" name="guild_id" value="{{ guild_id }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="change_xp">
+        <div class="lv-grid">
+            <label>Member (Discord ID, or their name as shown on the leaderboard)<input name="member" required></label>
+            <label>Change
+                <select name="change">
+                    <option value="add">Add XP</option>
+                    <option value="remove">Remove XP</option>
+                    <option value="set_xp">Set XP to</option>
+                    <option value="set_level">Set level to</option>
+                </select>
+            </label>
+            <label>Amount (XP, or the level)<input type="number" name="amount" min="0" max="{{ max_xp_change }}" required></label>
+        </div>
+        <div class="lv-row-actions"><button type="submit">Change XP</button></div>
+    </form>
+</section>
+
+<section class="panel">
     <h2>Member of the week</h2>
     <p class="lv-help">Once a week Sana picks the member with the best score for the 7 days before: XP gained, plus 10% for each day they were active, so chatting every day beats one busy evening. Last week's winner can be skipped.</p>
     <form method="post">
@@ -285,7 +352,8 @@ LEVELS_BODY = """
                 <select name="motw_day">{% for day in weekdays %}<option value="{{ day }}" {% if settings.motw_day == day %}selected{% endif %}>{{ day|title }}</option>{% endfor %}</select>
             </label>
             <label>Time ({{ timezone }})<input type="time" name="motw_time" value="{{ settings.motw_time }}"></label>
-            <label>Winner role (optional) {{ role_picker('motw_role', settings.motw_role) }}</label>
+            <label>Winner role (optional) {{ role_picker('motw_role', settings.motw_role) }}
+                {% if settings.motw_role and role_problem_map.get(settings.motw_role) %}<span class="bad">Sana can't give this role: {{ role_problem_map[settings.motw_role] }}</span>{% endif %}</label>
             <label class="lv-check"><input type="checkbox" name="motw_no_repeat" value="1" {% if settings.motw_no_repeat %}checked{% endif %}> Last week's winner can't win twice in a row</label>
         </div>
         <div class="lv-block">
@@ -605,7 +673,9 @@ def create_levels_blueprint(deps):
     # -- levels settings ---------------------------------------------------
 
     def discord_lists(guild_id):
+        """(channels, roles, error text, problem for the whole server, {role_id: problem})."""
         channels, roles, errors = [], [], []
+        overall, problems = "", {}
         data, error = deps["discord_api"]("GET", f"/guilds/{guild_id}/channels")
         if error:
             errors.append(error)
@@ -627,7 +697,44 @@ def create_levels_blueprint(deps):
                 if str(item.get("id")) == str(guild_id) or item.get("managed"):
                     continue
                 roles.append({"id": str(item["id"]), "name": item.get("name", "")})
-        return channels, roles, "; ".join(dict.fromkeys(errors))
+            bot_role_ids = sana_role_ids(guild_id)
+            if bot_role_ids is not None:
+                overall, problems = role_problems(data, bot_role_ids, guild_id)
+        return channels, roles, "; ".join(dict.fromkeys(errors)), overall, problems
+
+    def sana_role_ids(guild_id):
+        """Sana's own role ids in the server, or None if Discord didn't say."""
+        user, error = deps["discord_api"]("GET", "/users/@me")
+        if error or not isinstance(user, dict) or not user.get("id"):
+            return None
+        member, error = deps["discord_api"]("GET", f"/guilds/{guild_id}/members/{user['id']}")
+        if error or not isinstance(member, dict):
+            return None
+        return [str(role_id) for role_id in member.get("roles") or []]
+
+    def update_member_roles(guild_id, user_id, level, settings, take_higher):
+        """Give or take away one member's level roles through Discord's API.
+        Returns (roles changed, problem text)."""
+        rewards = settings["role_rewards"]
+        if not rewards:
+            return 0, ""
+        member, error = deps["discord_api"]("GET", f"/guilds/{guild_id}/members/{user_id}")
+        if error or not isinstance(member, dict):
+            return 0, "the member isn't in the server" if error and "404" in error else (error or "")
+        current = {str(role_id) for role_id in member.get("roles") or []}
+        wanted, unwanted = reward_role_changes(rewards, level, settings["stack_rewards"])
+        if take_higher:
+            unwanted |= {reward["role_id"] for reward in rewards if reward["level"] > level}
+        steps = [("PUT", role_id) for role_id in sorted(wanted - current)]
+        steps += [("DELETE", role_id) for role_id in sorted(unwanted & current)]
+        changed, problems = 0, []
+        for method, role_id in steps:
+            _, error = deps["discord_api"](method, f"/guilds/{guild_id}/members/{user_id}/roles/{role_id}")
+            if error:
+                problems.append(error)
+            else:
+                changed += 1
+        return changed, "; ".join(dict.fromkeys(problems))
 
     def save_level_settings(config_data, guild_id, updates):
         guild_config = config_data.setdefault("guilds", {}).setdefault(guild_id, {})
@@ -665,7 +772,9 @@ def create_levels_blueprint(deps):
                 return back("levels.manage", guild_id, "The XP rate must be a number.", True)
             if not 0.1 <= rate <= 5:
                 return back("levels.manage", guild_id, "The XP rate must be between 0.1 and 5.", True)
+            rank_card = request.form.get("rank_card", "image")
             save_level_settings(config_data, guild_id, {
+                "rank_card": rank_card if rank_card in RANK_CARD_STYLES else "image",
                 "announce": announce,
                 "announce_channel": channel or None,
                 "xp_rate": round(rate, 2),
@@ -700,6 +809,58 @@ def create_levels_blueprint(deps):
                 message += " Sana will check everyone's roles within 5 minutes."
             save_level_settings(config_data, guild_id, updates)
             audit(guild_id, "dashboard_save_level_roles", message)
+            return back("levels.manage", guild_id, message)
+        if action == "save_multipliers":
+            multipliers = []
+            for index in range(1, MULTIPLIER_ROWS + 1):
+                role_id = request.form.get(f"multiplier_role_{index}", "").strip()
+                value_text = request.form.get(f"multiplier_value_{index}", "").strip()
+                if not role_id and not value_text:
+                    continue
+                try:
+                    value = float(value_text)
+                except ValueError:
+                    value = 0
+                if not role_id.isdigit() or not 1.0 < value <= MAX_ROLE_MULTIPLIER:
+                    return back("levels.manage", guild_id,
+                                f"XP bonus row {index} needs a role and a bonus above 1 and up to {MAX_ROLE_MULTIPLIER:g}.", True)
+                multipliers.append({"role_id": role_id, "multiplier": value})
+            if len({item["role_id"] for item in multipliers}) != len(multipliers):
+                return back("levels.manage", guild_id, "Each role can only have one XP bonus.", True)
+            save_level_settings(config_data, guild_id, {"role_multipliers": clean_role_multipliers(multipliers)})
+            message = f"XP bonuses saved ({len(multipliers)} role{'s' if len(multipliers) != 1 else ''})."
+            audit(guild_id, "dashboard_save_xp_bonuses", message)
+            return back("levels.manage", guild_id, message)
+        if action == "change_xp":
+            mode = request.form.get("change", "")
+            amount_text = request.form.get("amount", "").strip()
+            if mode not in XP_CHANGE_MODES:
+                return back("levels.manage", guild_id, "Choose how to change the XP.", True)
+            if not amount_text.isdigit():
+                return back("levels.manage", guild_id, "The amount must be a whole number of 0 or more.", True)
+            amount = int(amount_text)
+            with deps["database"]() as connection:
+                ensure_levels_schema(connection)
+                found, problem = find_level_member(connection, guild_id, request.form.get("member", ""))
+                if not found:
+                    return back("levels.manage", guild_id, problem, True)
+                try:
+                    result = change_member_xp(connection, guild_id, found["user_id"], found.get("username") or "",
+                                              mode, amount, now_iso)
+                except ValueError as error:
+                    return back("levels.manage", guild_id, str(error), True)
+            name = result["username"] or found["user_id"]
+            message = (f"{describe_xp_change(mode, amount).capitalize()} for {name}: now level {result['level']} "
+                       f"with {result['xp']:,} XP (was level {result['old_level']}, {result['old_xp']:,} XP).")
+            if result["level"] != result["old_level"]:
+                settings = level_settings((config_data.get("guilds") or {}).get(guild_id) or {})
+                changed, role_error = update_member_roles(guild_id, found["user_id"], result["level"], settings,
+                                                          result["level"] < result["old_level"])
+                if changed:
+                    message += f" {changed} level role{'s' if changed != 1 else ''} updated."
+                if role_error:
+                    message += f" Level roles were not updated ({role_error})."
+            audit(guild_id, "dashboard_change_xp", message)
             return back("levels.manage", guild_id, message)
         if action == "save_motw":
             day = request.form.get("motw_day", "monday")
@@ -797,11 +958,14 @@ def create_levels_blueprint(deps):
         guild_config = (config_data.get("guilds") or {}).get(guild_id) or {}
         settings = level_settings(guild_config)
         features = features_of(guild_config)
-        channels, roles, discord_error = discord_lists(guild_id)
+        channels, roles, discord_error, role_overall_problem, role_problem_map = discord_lists(guild_id)
         role_ids = {role["id"] for role in roles}
         reward_rows = [dict(reward, missing=bool(roles) and reward["role_id"] not in role_ids) for reward in settings["role_rewards"]]
         blank_rows = max(0, min(REWARD_ROWS, len(reward_rows) + 3) - len(reward_rows))
         reward_rows += [{"level": "", "role_id": "", "missing": False} for _ in range(blank_rows)]
+        multiplier_rows = list(settings["role_multipliers"])[:MULTIPLIER_ROWS]
+        multiplier_rows += [{"role_id": "", "multiplier": ""}
+                            for _ in range(max(0, min(MULTIPLIER_ROWS, len(multiplier_rows) + 3) - len(multiplier_rows)))]
         with deps["database"]() as connection:
             ensure_levels_schema(connection)
             staged = staged_import(connection, guild_id)
@@ -824,6 +988,11 @@ def create_levels_blueprint(deps):
             imported_count=imported_count,
             max_level=MAX_LEVEL,
             max_message=MAX_MESSAGE_LENGTH,
+            max_multiplier=MAX_ROLE_MULTIPLIER,
+            max_xp_change=MAX_XP_CHANGE,
+            multiplier_rows=multiplier_rows,
+            role_overall_problem=role_overall_problem if settings["role_rewards"] or settings["motw_role"] else "",
+            role_problem_map=role_problem_map,
             mee6_url=f"https://mee6.xyz/api/plugins/levels/leaderboard/{guild_id}?page=0&limit=1000",
             member_total=member_total,
             motw_history=history,

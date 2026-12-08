@@ -459,3 +459,160 @@ class BotLevelCommandTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LevelExtrasTests(unittest.TestCase):
+    """Role XP bonuses, admin XP changes, the saved cooldown, role warnings and rank cards."""
+
+    def setUp(self):
+        self.connection, self.database = memory_database()
+
+    def test_role_bonus_uses_the_best_role(self):
+        settings = levels.level_settings({"levels": {"role_multipliers": [
+            {"role_id": "1", "multiplier": "1.5"}, {"role_id": "2", "multiplier": 2},
+            {"role_id": "3", "multiplier": 0.5}, {"role_id": "x", "multiplier": 3},
+        ]}})
+        self.assertEqual([item["role_id"] for item in settings["role_multipliers"]], ["2", "1"])
+        self.assertEqual(levels.role_multiplier(settings, [1, 2]), 2.0)
+        self.assertEqual(levels.role_multiplier(settings, ["1"]), 1.5)
+        self.assertEqual(levels.role_multiplier(settings, []), 1.0)
+
+    def test_xp_changes(self):
+        self.assertEqual(levels.xp_after_change(500, "add", 100), 600)
+        self.assertEqual(levels.xp_after_change(500, "remove", 900), 0)
+        self.assertEqual(levels.xp_after_change(500, "set_xp", 42), 42)
+        self.assertEqual(levels.xp_after_change(500, "set_level", 2), 255)
+        with self.assertRaises(ValueError):
+            levels.xp_after_change(0, "set_level", levels.MAX_LEVEL + 1)
+        levels.award_xp(self.connection, 1, 9, "Amy", 300, "2026-12-07", "now")
+        result = levels.change_member_xp(self.connection, 1, 9, "", "remove", 250, "later")
+        self.assertEqual((result["old_level"], result["level"], result["xp"]), (2, 0, 50))
+        row = levels.member_row(self.connection, 1, 9)
+        self.assertEqual((row["username"], row["current_streak"]), ("Amy", 1))  # not activity
+        self.assertEqual(levels.weekly_xp(self.connection, 1, "2026-12-01", "2026-12-08")["9"], (300, 1))
+
+    def test_find_member_by_id_mention_or_name(self):
+        levels.award_xp(self.connection, 1, 9, "Amy", 30, "2026-12-07", "now")
+        self.assertEqual(levels.find_level_member(self.connection, 1, "<@9>")[0]["username"], "Amy")
+        self.assertEqual(levels.find_level_member(self.connection, 1, "amy")[0]["user_id"], "9")
+        self.assertEqual(levels.find_level_member(self.connection, 1, "12345")[0]["user_id"], "12345")
+        row, problem = levels.find_level_member(self.connection, 1, "Bob")
+        self.assertIsNone(row)
+        self.assertIn("Bob", problem)
+
+    def test_cooldown_is_saved_so_restarts_do_not_reset_it(self):
+        start = datetime(2026, 12, 7, 12, tzinfo=timezone.utc)
+        self.assertIsNotNone(levels.award_xp(self.connection, 1, 9, "Amy", 20, "2026-12-07", start.isoformat(), 60))
+        soon = (start + timedelta(seconds=30)).isoformat()
+        self.assertIsNone(levels.award_xp(self.connection, 1, 9, "Amy", 20, "2026-12-07", soon, 60))
+        later = (start + timedelta(seconds=61)).isoformat()
+        self.assertEqual(levels.award_xp(self.connection, 1, 9, "Amy", 20, "2026-12-07", later, 60)["xp"], 40)
+
+    def test_role_problems(self):
+        roles = [
+            {"id": "1", "name": "@everyone", "position": 0, "permissions": "0"},
+            {"id": "10", "name": "Sana", "position": 5, "permissions": str(levels.MANAGE_ROLES_BIT)},
+            {"id": "20", "name": "Low", "position": 2, "permissions": "0"},
+            {"id": "30", "name": "High", "position": 8, "permissions": "0"},
+            {"id": "40", "name": "Booster", "position": 1, "permissions": "0", "managed": True},
+        ]
+        overall, problems = levels.role_problems(roles, ["10"], "1")
+        self.assertEqual(overall, "")
+        self.assertNotIn("20", problems)
+        self.assertIn("Move Sana's role above it", problems["30"])
+        self.assertIn("integration", problems["40"])
+        roles[1]["permissions"] = "0"
+        overall, _ = levels.role_problems(roles, ["10"], "1")
+        self.assertIn("Manage Roles", overall)
+
+    def test_rank_card_is_a_png(self):
+        png = levels.render_rank_card("Amy", 3, 40, 245, 1, 555, streak=4)
+        self.assertTrue(png.startswith(b"\x89PNG"))
+        from PIL import Image
+        self.assertEqual(Image.open(io.BytesIO(png)).size, levels.RANK_CARD_SIZE)
+
+    def test_tracker_uses_role_bonus_and_admin_lowering_takes_higher_roles(self):
+        config = {"features": {"levels": True}, "levels": {
+            "role_rewards": [{"level": 1, "role_id": "900"}, {"level": 5, "role_id": "901"}],
+            "role_multipliers": [{"role_id": "77", "multiplier": 2}],
+        }}
+        tracker = levels.LevelTracker(None, {
+            "database": self.database,
+            "get_guild_config": lambda guild_id, create=False: config,
+            "guild_now": lambda guild_config: datetime(2026, 12, 7, 12, tzinfo=timezone.utc),
+        }, rng=SimpleNamespace(randint=lambda low, high: 20))
+        guild = FakeGuild()
+        guild.role_objects[901] = FakeRole(901)
+        member = FakeMember(9, guild, roles=[FakeRole(77)])
+        asyncio.run(tracker.on_message(SimpleNamespace(guild=guild, author=member, channel=FakeChannel(5), webhook_id=None)))
+        self.assertEqual(levels.member_row(self.connection, 1, 9)["xp"], 40)
+        member.roles += [guild.role_objects[900], guild.role_objects[901]]
+        settings = levels.level_settings(config)
+        asyncio.run(tracker.apply_role_rewards(member, 2, settings, take_higher=True))
+        self.assertEqual(sorted(role.id for role in member.roles), [77, 900])
+
+
+class LevelWebsiteExtrasTests(LevelWebsiteTests):
+    """The XP bonus, XP change and role warning parts of the Levels page."""
+
+    def test_xp_bonuses_and_rank_card_setting_save(self):
+        self.post("/admin/levels", {"action": "save_multipliers", "multiplier_role_1": "77", "multiplier_value_1": "1.5"})
+        self.post("/admin/levels", {"action": "save_levels", "announce": "current", "xp_rate": "1", "rank_card": "text"})
+        stored = self.dashboard.load_config()["guilds"]["111"]["levels"]
+        self.assertEqual(stored["role_multipliers"], [{"role_id": "77", "multiplier": 1.5}])
+        self.assertEqual(stored["rank_card"], "text")
+        response = self.post("/admin/levels", {"action": "save_multipliers", "multiplier_role_1": "77", "multiplier_value_1": "9"})
+        self.assertIn("error=1", response.headers["Location"])
+
+    def test_change_xp_updates_level_roles(self):
+        self.post("/admin/levels", {"action": "save_rewards", "reward_level_1": "1", "reward_role_1": "900",
+                                    "reward_level_2": "3", "reward_role_2": "901", "stack_rewards": "1"})
+        with self.dashboard.database() as connection:
+            levels.ensure_levels_schema(connection)
+            levels.award_xp(connection, "111", "9", "Amy", 600, "2026-12-07", "now")
+        calls = []
+
+        def api(method, path):
+            calls.append((method, path))
+            if path == "/guilds/111/members/9":
+                return {"roles": ["900", "901"]}, ""
+            return {}, ""
+
+        self.api.stop()
+        with mock.patch.object(self.dashboard, "levels_discord_api", api):
+            response = self.post("/admin/levels", {"action": "change_xp", "member": "Amy", "change": "set_level", "amount": "1"})
+        self.api.start()
+        self.assertNotIn("error=1", response.headers["Location"])
+        with self.dashboard.database() as connection:
+            self.assertEqual(levels.member_row(connection, "111", "9")["xp"], 100)
+        self.assertIn(("DELETE", "/guilds/111/members/9/roles/901"), calls)
+        self.assertNotIn(("DELETE", "/guilds/111/members/9/roles/900"), calls)
+
+    def test_roles_sana_cannot_give_are_flagged(self):
+        self.post("/admin/levels", {"action": "save_rewards", "reward_level_1": "5", "reward_role_1": "30", "stack_rewards": "1"})
+
+        def api(method, path):
+            if path.endswith("/roles"):
+                return [{"id": "111", "name": "@everyone", "position": 0, "permissions": "0"},
+                        {"id": "10", "name": "Sana", "position": 5, "permissions": str(levels.MANAGE_ROLES_BIT)},
+                        {"id": "30", "name": "High", "position": 8, "permissions": "0"}], ""
+            if path == "/users/@me":
+                return {"id": "500"}, ""
+            if path == "/guilds/111/members/500":
+                return {"roles": ["10"]}, ""
+            return [], ""
+
+        self.api.stop()
+        with mock.patch.object(self.dashboard, "levels_discord_api", api):
+            page = self.client.get(f"/admin/levels?key={self.dashboard.ADMIN_KEY}&guild_id=111").get_data(as_text=True)
+        self.api.start()
+        self.assertIn("Sana can&#39;t give this role", page.replace("Sana can't", "Sana can&#39;t"))
+        self.assertIn("Move Sana", page)
+
+
+class BotXpCommandTests(BotLevelCommandTests):
+    def test_xp_command_is_registered_for_admins(self):
+        command = self.bot.tree.get_command("xp")
+        self.assertIsNotNone(command)
+        self.assertEqual(sana_services.service_for_command("xp"), "levels")
+        self.assertTrue(command.default_permissions.manage_guild)
