@@ -1,3 +1,11 @@
+# Sana-Chan Version 4.6.2 Experimental
+
+Version 4.6.2 adds Change Nickname to the permissions Sana asks for when it is invited.
+
+- **The "Invite Sana" link now includes Change Nickname** (permissions number `277361323200`, was `277294214336`). Sana uses it to set its own nickname from setup.
+- Servers Sana is already in keep their old permissions: re-invite Sana with the new link, or give Sana's role Change Nickname under Server Settings > Roles.
+- If your `.env` still has an older Sana number in `SDAC_BOT_PERMISSIONS` (`277294214336`, `277025778880` or `274878221376`), Sana uses the new number instead. Any other value you set is still used as it is.
+
 # Sana-Chan Version 4.6.1 Experimental
 
 Version 4.6.1 adds Manage Roles to the permissions Sana asks for when it is invited.

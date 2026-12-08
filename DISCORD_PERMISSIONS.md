@@ -14,6 +14,7 @@ Recommended bot permissions for the current SDAC features:
 - Read Message History
 - Manage Messages
 - Manage Roles
+- Change Nickname
 - View Audit Log
 - Use Slash Commands / Application Commands
 - Add Reactions
@@ -25,6 +26,8 @@ timed out a member, changed nicknames or roles, edited channels and roles, and
 deleted other people's messages, along with the reason they gave. Without it,
 Sana still records every event but shows the moderator as unknown. Embed Links
 is needed for Sana's embed-style messages and for event-log posts in Discord.
+
+Change Nickname lets Sana set its own nickname from setup.
 
 Manage Roles is for level roles, the member of the week role, event and meetup
 roles, and self-assignable reaction roles.
@@ -38,13 +41,14 @@ this when no eligible roles are available.
 Current permissions integer:
 
 ```text
-277294214336
+277361323200
 ```
 
 This is the number Sana's own invite links use (set `SDAC_BOT_PERMISSIONS` to
 change it). Before 4.5.6 the invite links used `274878221376`, which left out
 Manage Messages, Read Message History, View Audit Log and Use Slash Commands.
-From 4.5.6 to 4.6.0 they used `277025778880`, which left out Manage Roles.
+From 4.5.6 to 4.6.0 they used `277025778880`, which left out Manage Roles, and
+4.6.1 used `277294214336`, which left out Change Nickname.
 Servers that invited Sana with an older link can add the missing permissions to
 Sana's role in Server Settings > Roles instead of re-inviting.
 

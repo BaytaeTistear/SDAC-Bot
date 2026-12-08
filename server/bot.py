@@ -346,11 +346,12 @@ ANIME_ACTIVITY_CATALOG = [
 ]
 
 
-BOT_INVITE_PERMISSIONS = "277294214336"
+BOT_INVITE_PERMISSIONS = "277361323200"
 # Numbers Sana's invite links used before (274878221376 before 4.5.6,
-# 277025778880 before 4.6.1, which had no Manage Roles). .env files copied from
-# an old example still hold them, so they are treated as "not set".
-OLD_BOT_INVITE_PERMISSIONS = {"274878221376", "277025778880"}
+# 277025778880 before 4.6.1, which had no Manage Roles, and 277294214336 in
+# 4.6.1, which had no Change Nickname). .env files copied from an old example
+# still hold them, so they are treated as "not set".
+OLD_BOT_INVITE_PERMISSIONS = {"274878221376", "277025778880", "277294214336"}
 
 
 def bot_invite_permissions():
