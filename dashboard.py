@@ -192,10 +192,11 @@ APP_LOGIN_DEEP_LINK_SCHEME = (
 BASE_DIR = Path(__file__).resolve().parent
 
 
-BOT_INVITE_PERMISSIONS = "277025778880"
-# Invite links used this number before 4.5.6; .env files copied from the old
-# example still hold it, so it is treated as "not set".
-OLD_BOT_INVITE_PERMISSIONS = {"274878221376"}
+BOT_INVITE_PERMISSIONS = "277294214336"
+# Numbers Sana's invite links used before (274878221376 before 4.5.6,
+# 277025778880 before 4.6.1, which had no Manage Roles). .env files copied from
+# an old example still hold them, so they are treated as "not set".
+OLD_BOT_INVITE_PERMISSIONS = {"274878221376", "277025778880"}
 
 
 def bot_invite_permissions():

@@ -1,6 +1,6 @@
 # Sana-Chan Bot
 
-Current official backend: **4.5.0**. Current experimental backend: **4.6.0**: levels and XP with a one-time MEE6 import, level roles, activity streaks, member of the week, server anniversaries, and a Services page to turn each service on or off.
+Current official backend: **4.5.0**. Current experimental backend: **4.6.1**: the invite link now asks for Manage Roles, which level roles need. 4.6.0 added levels and XP with a one-time MEE6 import, level roles, activity streaks, member of the week, server anniversaries, and a Services page to turn each service on or off.
 
 ## One-Line Linux Install
 

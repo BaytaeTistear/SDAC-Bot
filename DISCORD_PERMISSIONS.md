@@ -13,6 +13,7 @@ Recommended bot permissions for the current SDAC features:
 - Attach Files
 - Read Message History
 - Manage Messages
+- Manage Roles
 - View Audit Log
 - Use Slash Commands / Application Commands
 - Add Reactions
@@ -25,11 +26,11 @@ deleted other people's messages, along with the reason they gave. Without it,
 Sana still records every event but shows the moderator as unknown. Embed Links
 is needed for Sana's embed-style messages and for event-log posts in Discord.
 
-For moderator-created self-assignable reaction roles, also grant:
+Manage Roles is for level roles, the member of the week role, event and meetup
+roles, and self-assignable reaction roles.
 
-- Manage Roles
-
-Move Sana's bot role above every role that members can self-assign. Discord does
+Move Sana's bot role above every level role and every role that members can
+self-assign. Discord does
 not let a bot assign roles above its highest role. The moderator website hides
 roles Sana cannot safely assign, and the event/meetup approval controls explain
 this when no eligible roles are available.
@@ -37,14 +38,15 @@ this when no eligible roles are available.
 Current permissions integer:
 
 ```text
-277025778880
+277294214336
 ```
 
 This is the number Sana's own invite links use (set `SDAC_BOT_PERMISSIONS` to
 change it). Before 4.5.6 the invite links used `274878221376`, which left out
 Manage Messages, Read Message History, View Audit Log and Use Slash Commands.
-Servers that invited Sana with it can add those permissions to Sana's role in
-Server Settings > Roles instead of re-inviting.
+From 4.5.6 to 4.6.0 they used `277025778880`, which left out Manage Roles.
+Servers that invited Sana with an older link can add the missing permissions to
+Sana's role in Server Settings > Roles instead of re-inviting.
 
 The bot does not need Administrator for normal use. Server admins should only
 grant access to the channels where SDAC submissions, approvals, weekly posts,
