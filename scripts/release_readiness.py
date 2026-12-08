@@ -255,6 +255,51 @@ def check_release_metadata(runner: CheckRunner) -> None:
     runner.ok("Release metadata", f"top version {version}")
 
 
+def shell_script_paths() -> list[Path]:
+    """Every tracked shell script: *.sh files, and files without an extension
+    that start with #! (sdac-doctor, sana-update and friends)."""
+    try:
+        listed = subprocess.run(
+            ["git", "ls-files"], cwd=ROOT, text=True, capture_output=True, timeout=30, check=True,
+        ).stdout.splitlines()
+    except (OSError, subprocess.SubprocessError):
+        listed = [str(path.relative_to(ROOT)) for path in ROOT.rglob("*.sh") if ".git" not in path.parts]
+    paths = []
+    for relative in listed:
+        path = ROOT / relative
+        if not path.is_file():
+            continue
+        if path.suffix == ".sh":
+            paths.append(path)
+        elif not path.suffix:
+            with path.open("rb") as handle:
+                if handle.read(2) == b"#!":
+                    paths.append(path)
+    return paths
+
+
+def windows_line_ending_files(paths: list[Path]) -> list[str]:
+    """Shell scripts with Windows (CRLF) line endings. bash fails on those with
+    errors like "$'\\r': command not found", so they must never ship."""
+    bad = []
+    for path in paths:
+        if b"\r\n" in path.read_bytes():
+            bad.append(path.relative_to(ROOT).as_posix())
+    return bad
+
+
+def check_line_endings(runner: CheckRunner) -> None:
+    paths = shell_script_paths()
+    bad = windows_line_ending_files(paths)
+    if bad:
+        runner.fail(
+            "Shell script line endings",
+            "Windows line endings in " + ", ".join(bad[:12]) + " (convert them with: sed -i 's/\\r$//' FILE)",
+        )
+    else:
+        runner.ok("Shell script line endings", f"{len(paths)} script(s) use Linux line endings")
+
+
 def check_support_tools(runner: CheckRunner) -> None:
     required = [
         "scripts/check_production.sh",
@@ -295,6 +340,7 @@ def main() -> int:
     check_dashboard_packaging(runner)
     check_release_metadata(runner)
     check_support_tools(runner)
+    check_line_endings(runner)
     if not args.skip_tests:
         run_tests(runner)
 

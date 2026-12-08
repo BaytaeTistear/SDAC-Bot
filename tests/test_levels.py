@@ -616,3 +616,336 @@ class BotXpCommandTests(BotLevelCommandTests):
         self.assertIsNotNone(command)
         self.assertEqual(sana_services.service_for_command("xp"), "levels")
         self.assertTrue(command.default_permissions.manage_guild)
+
+
+def sample_picture(size=(1200, 500), colour=(200, 40, 90)):
+    from PIL import Image
+
+    output = io.BytesIO()
+    Image.new("RGB", size, colour).save(output, format="PNG")
+    return output.getvalue()
+
+
+class FakeVoiceMember(FakeMember):
+    def __init__(self, member_id, guild, deaf=False, bot=False, roles=()):
+        super().__init__(member_id, guild, roles)
+        self.bot = bot
+        self.voice = SimpleNamespace(self_deaf=deaf, deaf=False)
+
+
+class FakeVoiceChannel(FakeChannel):
+    def __init__(self, channel_id, guild, members=()):
+        super().__init__(channel_id)
+        self.guild = guild
+        self.category_id = None
+        self.members = list(members)
+
+
+class FakeEmbedChannel(FakeChannel):
+    def __init__(self, channel_id):
+        super().__init__(channel_id)
+        self.embeds = []
+
+    async def send(self, content=None, embed=None, **kwargs):
+        self.sent.append(content)
+        self.embeds.append(embed)
+
+
+class VoiceXpTests(unittest.TestCase):
+    def setUp(self):
+        self.connection, self.database = memory_database()
+
+    def test_who_earns_voice_xp(self):
+        self.assertEqual(levels.voice_earners([{"id": 1}]), [])
+        self.assertEqual(levels.voice_earners([{"id": 1}, {"id": 2, "deaf": True}]), [])
+        self.assertEqual(levels.voice_earners([{"id": 1}, {"id": 2, "bot": True}]), [])
+        self.assertEqual(levels.voice_earners([{"id": 1}, {"id": 2}, {"id": 3, "deaf": True}]), ["1", "2"])
+
+    def test_voice_xp_counts_as_activity_but_not_as_a_message(self):
+        start = datetime(2026, 12, 7, 12, tzinfo=timezone.utc)
+        levels.award_xp(self.connection, 1, 9, "Amy", 20, "2026-12-07", start.isoformat(), 60)
+        soon = (start + timedelta(seconds=10)).isoformat()
+        levels.award_voice_xp(self.connection, 1, [("9", "Amy", 5), ("8", "Bob", 5)], "2026-12-08", soon)
+        row = levels.member_row(self.connection, 1, 9)
+        self.assertEqual((row["xp"], row["message_count"], row["voice_minutes"], row["current_streak"]), (25, 1, 1, 2))
+        self.assertEqual(row["last_xp_at"], start.isoformat())  # the message limit isn't moved by voice XP
+        self.assertIsNone(levels.award_xp(self.connection, 1, 9, "Amy", 20, "2026-12-08",
+                                          (start + timedelta(seconds=30)).isoformat(), 60))
+        day = self.connection.execute(
+            "SELECT xp, messages FROM level_daily_activity WHERE user_id = '8'").fetchone()
+        self.assertEqual(tuple(day), (5, 0))
+        self.assertEqual(levels.format_minutes(754), "12 h 34 min")
+        self.assertEqual(levels.format_minutes(5), "5 min")
+
+    def test_tracker_gives_voice_xp_once_a_minute_and_announces_in_the_voice_chat(self):
+        config = {"features": {"levels": True}, "levels": {"voice_xp": True, "voice_xp_per_minute": 50,
+                                                           "role_rewards": [{"level": 1, "role_id": "900"}]}}
+        guild = FakeGuild()
+        guild.afk_channel = None
+        amy, bob, deaf = FakeVoiceMember(9, guild), FakeVoiceMember(8, guild), FakeVoiceMember(7, guild, deaf=True)
+        channel = FakeVoiceChannel(40, guild, [amy, bob, deaf])
+        guild.voice_channels = [channel]
+        guild.stage_channels = []
+        tracker = levels.LevelTracker(SimpleNamespace(guilds=[guild]), {
+            "database": self.database,
+            "get_guild_config": lambda guild_id, create=False: config,
+            "guild_now": lambda guild_config: datetime(2026, 12, 7, 12, tzinfo=timezone.utc),
+        })
+        levels.award_xp(self.connection, 1, 9, "member9", 60, "2026-12-07", "2026-12-07T11:00:00+00:00")
+        asyncio.run(tracker.run_voice_minute())
+        self.assertEqual(levels.member_row(self.connection, 1, 9)["xp"], 110)
+        self.assertEqual(levels.member_row(self.connection, 1, 8)["voice_minutes"], 1)
+        self.assertIsNone(levels.member_row(self.connection, 1, 7))
+        self.assertEqual(channel.sent, ["🎉 <@9> just reached **level 1**!"])
+        self.assertEqual([role.id for role in amy.added], [900])
+        asyncio.run(tracker.run_voice_minute())  # same minute: nothing more
+        self.assertEqual(levels.member_row(self.connection, 1, 9)["xp"], 110)
+        guild.afk_channel = channel
+        tracker.voice_ticks.clear()
+        asyncio.run(tracker.run_voice_minute())
+        self.assertEqual(levels.member_row(self.connection, 1, 9)["xp"], 110)
+
+    def test_voice_xp_is_off_by_default(self):
+        self.assertFalse(levels.level_settings({})["voice_xp"])
+        settings = levels.level_settings({"levels": {"voice_xp": True, "voice_xp_per_minute": 999, "xp_rate": 2}})
+        self.assertEqual(settings["voice_xp_per_minute"], levels.VOICE_XP_MAX)
+        self.assertEqual(levels.voice_xp_amount(settings, []), levels.VOICE_XP_MAX * 2)
+
+
+class RankCardStyleTests(unittest.TestCase):
+    def test_colours(self):
+        self.assertEqual(levels.clean_color("#ABC"), "#aabbcc")
+        self.assertEqual(levels.clean_color("FF66AA"), "#ff66aa")
+        self.assertEqual(levels.clean_color("Pink"), levels.NAMED_CARD_COLORS["pink"])
+        self.assertIsNone(levels.clean_color("nope"))
+        self.assertEqual(levels.color_rgb("#ff0080"), (255, 0, 128))
+        settings = levels.level_settings({"levels": {"card_color": "#112233"}})
+        self.assertEqual(levels.card_color_for(settings, {"card_color": "#445566"}), "#445566")
+        settings["member_card_colors"] = False
+        self.assertEqual(levels.card_color_for(settings, {"card_color": "#445566"}), "#112233")
+        self.assertEqual(levels.card_color_for(levels.level_settings({}), None), levels.DEFAULT_CARD_COLOR)
+
+    def test_background_is_cropped_and_drawn(self):
+        from PIL import Image
+
+        background = levels.prepare_card_background(sample_picture())
+        self.assertEqual(Image.open(io.BytesIO(background)).size, levels.RANK_CARD_SIZE)
+        png = levels.render_rank_card("Amy", 3, 40, 245, 1, 555, 4, None, "#ff0080", background, 125)
+        card = Image.open(io.BytesIO(png)).convert("RGB")
+        self.assertEqual(card.size, levels.RANK_CARD_SIZE)
+        self.assertNotEqual(card.getpixel((4, 4)), (24, 26, 32))  # the picture shows at the edge
+        with self.assertRaises(ValueError):
+            levels.prepare_card_background(b"not a picture")
+        with self.assertRaises(ValueError):
+            levels.prepare_card_background(b"")
+
+    def test_member_colour_is_saved(self):
+        connection, _ = memory_database()
+        levels.set_card_color(connection, 1, 9, "Amy", "#123456", "now")
+        self.assertEqual(levels.member_row(connection, 1, 9)["card_color"], "#123456")
+        levels.set_card_color(connection, 1, 9, "Amy", "", "now")
+        self.assertEqual(levels.member_row(connection, 1, 9)["card_color"], "")
+
+    def test_old_databases_get_the_new_columns(self):
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        connection.execute("""CREATE TABLE level_members (guild_id TEXT, user_id TEXT, username TEXT DEFAULT '',
+            xp INTEGER DEFAULT 0, level INTEGER DEFAULT 0, message_count INTEGER DEFAULT 0,
+            imported_xp INTEGER DEFAULT 0, imported_messages INTEGER DEFAULT 0, current_streak INTEGER DEFAULT 0,
+            best_streak INTEGER DEFAULT 0, last_active_day TEXT DEFAULT '', last_xp_at TEXT DEFAULT '',
+            first_joined_at TEXT DEFAULT '', updated_at TEXT DEFAULT '', PRIMARY KEY (guild_id, user_id))""")
+        levels.ensure_levels_schema(connection)
+        columns = {row["name"] for row in connection.execute("PRAGMA table_info(level_members)")}
+        self.assertTrue({"voice_minutes", "card_color"} <= columns)
+
+
+class SeasonAndUndoTests(unittest.TestCase):
+    def setUp(self):
+        self.connection, self.database = memory_database()
+
+    def test_season_dates_and_names(self):
+        self.assertEqual(levels.season_due(date(2026, 11, 15), date(2026, 12, 1), "monthly"), date(2026, 12, 1))
+        self.assertIsNone(levels.season_due(date(2026, 11, 15), date(2026, 11, 30), "monthly"))
+        self.assertIsNone(levels.season_due(date(2026, 11, 15), date(2026, 12, 31), "quarterly"))
+        self.assertEqual(levels.season_due(date(2026, 11, 15), date(2027, 1, 2), "quarterly"), date(2027, 1, 1))
+        self.assertIsNone(levels.season_due(date(2026, 11, 15), date(2027, 1, 2), "off"))
+        self.assertEqual(levels.season_name(date(2026, 12, 1), date(2027, 1, 1), "monthly"), "December 2026")
+        self.assertEqual(levels.season_name(date(2026, 10, 1), date(2027, 1, 1), "quarterly"), "Q4 2026")
+        self.assertEqual(levels.season_name(date(2026, 12, 1), date(2026, 12, 8), "manual"), "Season 2026-12-01 to 2026-12-08")
+
+    def test_season_ends_saves_results_and_can_be_undone(self):
+        settings = levels.level_settings({"levels": {"season_length": "monthly", "season_started": "2026-11-15"}})
+        levels.award_xp(self.connection, 1, 9, "Amy", 500, "2026-11-20", "a")
+        levels.award_xp(self.connection, 1, 8, "Bob", 900, "2026-11-21", "a")
+        self.assertIsNone(levels.end_season_if_due(self.connection, 1, settings, date(2026, 11, 30), "now"))
+        summary = levels.end_season_if_due(self.connection, 1, settings, date(2026, 12, 1), "now")
+        self.assertEqual((summary["name"], summary["members"]), ("November 2026", 2))
+        self.assertEqual([row["username"] for row in summary["top"]], ["Bob", "Amy"])
+        self.assertEqual(levels.member_row(self.connection, 1, 9)["xp"], 0)
+        self.assertEqual(levels.member_row(self.connection, 1, 9)["current_streak"], 1)  # streaks are kept
+        self.assertIsNone(levels.end_season_if_due(self.connection, 1, settings, date(2026, 12, 1), "now"))
+        self.assertEqual(len(levels.claim_season_announcements(self.connection, 1, "now")), 1)
+        self.assertEqual(levels.claim_season_announcements(self.connection, 1, "now"), [])
+        levels.award_xp(self.connection, 1, 9, "Amy", 30, "2026-12-02", "b")
+        self.assertEqual(levels.undo_season(self.connection, 1, summary["id"], "later"), 2)
+        self.assertEqual(levels.member_row(self.connection, 1, 9)["xp"], 530)
+        self.assertEqual(levels.member_row(self.connection, 1, 9)["message_count"], 2)
+        with self.assertRaises(ValueError):
+            levels.undo_season(self.connection, 1, summary["id"], "later")
+        self.assertEqual(levels.season_list(self.connection, 1), [])
+        # undoing doesn't make the scheduler end the same season again
+        self.assertIsNone(levels.end_season_if_due(self.connection, 1, settings, date(2026, 12, 2), "now"))
+
+    def test_only_the_latest_season_can_be_undone(self):
+        first = levels.end_season(self.connection, 1, "One", None, date(2026, 12, 1), "now")
+        second = levels.end_season(self.connection, 1, "Two", date(2026, 12, 1), date(2026, 12, 5), "now")
+        with self.assertRaises(ValueError):
+            levels.undo_season(self.connection, 1, first["id"], "now")
+        levels.undo_season(self.connection, 1, second["id"], "now")
+        levels.undo_season(self.connection, 1, first["id"], "now")
+
+    def test_undo_an_xp_change_keeps_xp_earned_since(self):
+        levels.award_xp(self.connection, 1, 9, "Amy", 100, "2026-12-07", "a")
+        change = levels.change_member_xp(self.connection, 1, 9, "Amy", "add", 500, "b", actor_name="Admin", source="website")
+        levels.award_xp(self.connection, 1, 9, "Amy", 20, "2026-12-07", "c")
+        history = levels.recent_xp_changes(self.connection, 1)
+        self.assertEqual((history[0]["description"], history[0]["actor_name"]), ("added 500 XP", "Admin"))
+        result = levels.undo_xp_change(self.connection, 1, change["change_id"], "Admin", "d")
+        self.assertEqual((result["old_xp"], result["xp"]), (620, 120))
+        with self.assertRaises(ValueError):
+            levels.undo_xp_change(self.connection, 1, change["change_id"], "Admin", "d")
+        with self.assertRaises(ValueError):
+            levels.undo_xp_change(self.connection, 2, change["change_id"], "Admin", "d")  # another server's change
+
+    def test_undo_the_mee6_import(self):
+        levels.apply_import(self.connection, 1, [{"user_id": "9", "xp": 1000, "message_count": 50}], "a")
+        levels.award_xp(self.connection, 1, 9, "Amy", 20, "2026-12-07", "b")
+        self.assertEqual(levels.undo_import(self.connection, 1, "c"), (1, 1000))
+        row = levels.member_row(self.connection, 1, 9)
+        self.assertEqual((row["xp"], row["message_count"], row["imported_xp"]), (20, 1, 0))
+        self.assertEqual(levels.undo_import(self.connection, 1, "c"), (0, 0))
+
+    def test_tracker_announces_the_season_and_takes_roles(self):
+        config = {"features": {"levels": True}, "levels": {
+            "season_length": "monthly", "season_started": "2026-11-01", "season_channel": "55",
+            "season_take_roles": True, "role_rewards": [{"level": 1, "role_id": "900"}],
+        }}
+        guild = FakeGuild()
+        channel = FakeEmbedChannel(55)
+        guild.get_channel = lambda channel_id: channel if channel_id == 55 else None
+        member = FakeMember(9, guild, roles=[guild.role_objects[900]])
+        guild.members = [member]
+        tracker = levels.LevelTracker(SimpleNamespace(guilds=[guild]), {
+            "database": self.database,
+            "get_guild_config": lambda guild_id, create=False: config,
+            "guild_now": lambda guild_config: datetime(2026, 12, 1, 0, 5, tzinfo=timezone.utc),
+            "dashboard_url": "https://sana.example",
+        })
+        levels.award_xp(self.connection, 1, 9, "Amy", 300, "2026-11-20", "a")
+
+        async def run():
+            ended = await tracker.run_seasons(guild, config, levels.level_settings(config))
+            await asyncio.gather(*[task for task in asyncio.all_tasks() if task is not asyncio.current_task()])
+            return ended
+
+        ended = asyncio.run(run())
+        self.assertEqual([season["name"] for season in ended], ["November 2026"])
+        self.assertEqual(channel.embeds[0].title, "Final standings: November 2026")
+        self.assertIn("<@9>", channel.embeds[0].description)
+        self.assertIn("season=", channel.embeds[0].url)
+        self.assertEqual(member.roles, [])
+        self.assertEqual(asyncio.run(tracker.run_seasons(guild, config, levels.level_settings(config))), [])
+
+
+class LevelWebsiteSeasonTests(LevelWebsiteTests):
+    """Voice XP, the rank card, seasons and undo on the Levels page."""
+
+    def page(self):
+        return self.client.get(f"/admin/levels?key={self.dashboard.ADMIN_KEY}&guild_id=111").get_data(as_text=True)
+
+    def stored(self):
+        return self.dashboard.load_config()["guilds"]["111"]["levels"]
+
+    def test_voice_settings_and_rank_card(self):
+        self.post("/admin/levels", {"action": "save_levels", "announce": "current", "xp_rate": "1",
+                                    "voice_xp": "1", "voice_xp_per_minute": "8"})
+        self.assertEqual((self.stored()["voice_xp"], self.stored()["voice_xp_per_minute"]), (True, 8))
+        response = self.post("/admin/levels", {"action": "save_levels", "announce": "current", "xp_rate": "1",
+                                               "voice_xp_per_minute": "500"})
+        self.assertIn("error=1", response.headers["Location"])
+        upload = (io.BytesIO(sample_picture()), "background.png")
+        response = self.post("/admin/levels", {"action": "save_card", "card_color": "#ff0080", "member_card_colors": "1",
+                                               "card_background": upload}, content_type="multipart/form-data")
+        self.assertNotIn("error=1", response.headers["Location"])
+        self.assertEqual(self.stored()["card_color"], "#ff0080")
+        with self.dashboard.database() as connection:
+            self.assertIsNotNone(levels.card_background(connection, "111"))
+        preview = self.client.get(f"/admin/levels/card-preview?key={self.dashboard.ADMIN_KEY}&guild_id=111")
+        self.assertEqual(preview.mimetype, "image/png")
+        self.assertTrue(preview.data.startswith(b"\x89PNG"))
+        self.assertIn("Remove the background picture", self.page())
+        self.post("/admin/levels", {"action": "save_card", "card_color": "#ff0080", "remove_background": "1"},
+                  content_type="multipart/form-data")
+        with self.dashboard.database() as connection:
+            self.assertIsNone(levels.card_background(connection, "111"))
+        self.assertFalse(self.stored()["member_card_colors"])
+        response = self.post("/admin/levels", {"action": "save_card", "card_color": "#ff0080",
+                                               "card_background": (io.BytesIO(b"nope"), "x.png")},
+                             content_type="multipart/form-data")
+        self.assertIn("error=1", response.headers["Location"])
+
+    def test_seasons_end_show_publicly_and_undo(self):
+        self.post("/admin/services", {"service_levels": "1"})
+        self.post("/admin/levels", {"action": "save_seasons", "season_length": "monthly", "season_channel": "",
+                                    "season_message": ""})
+        self.assertTrue(self.stored()["season_started"])
+        with self.dashboard.database() as connection:
+            levels.ensure_levels_schema(connection)
+            levels.award_xp(connection, "111", "9", "Amy", 300, "2026-12-01", "now")
+        response = self.post("/admin/levels", {"action": "end_season"})
+        self.assertIn("error=1", response.headers["Location"])
+        response = self.post("/admin/levels", {"action": "end_season", "confirm_end_season": "1"})
+        self.assertNotIn("error=1", response.headers["Location"])
+        with self.dashboard.database() as connection:
+            self.assertEqual(levels.member_row(connection, "111", "9")["xp"], 0)
+            season_id = levels.season_list(connection, "111")[0]["id"]
+        page = self.page()
+        self.assertIn("Amy", page)  # the winner column
+        public = self.client.get(f"/levels/111?season={season_id}").get_data(as_text=True)
+        self.assertIn("final standings", public)
+        self.assertIn("Amy", public)
+        self.assertIn("Past seasons", self.client.get("/levels/111").get_data(as_text=True))
+        self.post("/admin/levels", {"action": "undo_season", "season_id": str(season_id)})
+        with self.dashboard.database() as connection:
+            self.assertEqual(levels.member_row(connection, "111", "9")["xp"], 300)
+
+    def test_undo_xp_change_and_import_from_the_website(self):
+        with self.dashboard.database() as connection:
+            levels.ensure_levels_schema(connection)
+            levels.award_xp(connection, "111", "9", "Amy", 50, "2026-12-01", "now")
+        self.post("/admin/levels", {"action": "change_xp", "member": "Amy", "change": "add", "amount": "400"})
+        self.assertIn("Recent XP changes", self.page())
+        with self.dashboard.database() as connection:
+            change = levels.recent_xp_changes(connection, "111")[0]
+        self.assertEqual(change["source"], "website")
+        response = self.post("/admin/levels", {"action": "undo_xp_change", "change_id": str(change["id"])})
+        self.assertNotIn("error=1", response.headers["Location"])
+        with self.dashboard.database() as connection:
+            self.assertEqual(levels.member_row(connection, "111", "9")["xp"], 50)
+            levels.apply_import(connection, "111", [{"user_id": "9", "xp": 1000, "message_count": 5}], "now")
+        self.assertIn("Undo the MEE6 import", self.page())
+        self.post("/admin/levels", {"action": "undo_import"})
+        with self.dashboard.database() as connection:
+            self.assertEqual(levels.member_row(connection, "111", "9")["xp"], 50)
+
+
+class BotRankColorTests(BotLevelCommandTests):
+    def test_rankcolor_command_and_coloured_text_card(self):
+        self.assertIsNotNone(self.bot.tree.get_command("rankcolor"))
+        self.assertEqual(sana_services.service_for_command("rankcolor"), "levels")
+        member = SimpleNamespace(display_name="Amy", display_avatar=None)
+        row = {"rank": 1, "xp": 300, "message_count": 4, "streak": 2, "best_streak": 3, "voice_minutes": 75}
+        settings = levels.level_settings({"levels": {"voice_xp": True}})
+        embed = self.bot.rank_embed(member, row, 2, 45, 220, True, "#ff0080", settings)
+        self.assertEqual(embed.colour.value, 0xFF0080)
+        self.assertIn("1 h 15 min", [field.value for field in embed.fields])

@@ -1,5 +1,7 @@
+import importlib.util
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -19,6 +21,31 @@ class BackendReleaseReadinessTests(unittest.TestCase):
         if result.returncode != 0:
             self.fail(result.stdout + result.stderr)
         self.assertIn("Release readiness passed.", result.stdout)
+
+    def test_line_ending_check_finds_windows_line_endings(self):
+        spec = importlib.util.spec_from_file_location("release_readiness_for_test", ROOT / "scripts" / "release_readiness.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as folder:
+            good = Path(folder) / "good.sh"
+            bad = Path(folder) / "bad.sh"
+            good.write_bytes(b"#!/usr/bin/env bash\necho ok\n")
+            bad.write_bytes(b"#!/usr/bin/env bash\r\necho broken\r\n")
+            original_root = module.ROOT
+            module.ROOT = Path(folder)
+            try:
+                self.assertEqual(module.windows_line_ending_files([good, bad]), ["bad.sh"])
+            finally:
+                module.ROOT = original_root
+
+    def test_every_shell_script_uses_linux_line_endings(self):
+        spec = importlib.util.spec_from_file_location("release_readiness_for_test", ROOT / "scripts" / "release_readiness.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        paths = module.shell_script_paths()
+        self.assertTrue(any(path.name == "install_ubuntu.sh" for path in paths))
+        self.assertTrue(any(path.name == "sdac-doctor" for path in paths))
+        self.assertEqual(module.windows_line_ending_files(paths), [])
 
     def test_release_readiness_is_packaged(self):
         filename = "scripts/release_readiness.py"

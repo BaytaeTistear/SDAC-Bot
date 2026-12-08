@@ -81,9 +81,14 @@ from reaction_roles import (
 from levels import (
     LEADERBOARD_SIZE,
     MAX_LEVEL,
+    NAMED_CARD_COLORS,
+    card_background,
+    card_color_for,
     change_member_xp,
+    clean_color,
     describe_xp_change,
     ensure_levels_schema,
+    format_minutes,
     level_progress,
     level_settings,
     member_rank,
@@ -91,6 +96,7 @@ from levels import (
     progress_bar,
     register_level_listeners,
     render_rank_card,
+    set_card_color,
     shown_streak,
     streak_leaderboards,
     xp_leaderboard,
@@ -124,7 +130,7 @@ BACKUP_KEEP_COUNT = 30
 SCHEMA_VERSION = DATABASE_SCHEMA_VERSION
 ENABLE_ANIME_COMMANDS = os.getenv("SANA_ENABLE_ANIME_COMMANDS", os.getenv("SDAC_ENABLE_ANIME_COMMANDS", "1")).strip().casefold() not in {"0", "false", "no", "off"}
 SIMPLIFIED_SLASH_COMMANDS = os.getenv("SANA_SIMPLIFIED_COMMANDS", os.getenv("SDAC_SIMPLIFIED_COMMANDS", "1")).strip().casefold() not in {"0", "false", "no", "off"}
-CORE_SLASH_COMMANDS = {"sana", "submit", "mysubmissions", "guess", "hint", "createevent", "createmeetup", "eventlog", "rank", "leaderboard", "xp"}
+CORE_SLASH_COMMANDS = {"sana", "submit", "mysubmissions", "guess", "hint", "createevent", "createmeetup", "eventlog", "rank", "leaderboard", "xp", "rankcolor"}
 GUILD_FAST_SLASH_COMMANDS = ("createevent", "createmeetup")
 GUILD_FAST_COMMAND_OBJECTS = {}
 PROJECT_GITHUB_URL = f"https://github.com/{ORIGINAL_REPO}"
@@ -7408,6 +7414,7 @@ bot.level_tracker = register_level_listeners(bot, {
     "get_guild_config": lambda guild_id, create=False: get_guild_config(guild_id, create=create),
     "guild_now": lambda guild_config: guild_now(guild_config),
     "capture_exception": lambda error: capture_exception(error),
+    "dashboard_url": DASHBOARD_BASE_URL,
 })
 members_intent_warning_sent = False
 
@@ -12011,6 +12018,12 @@ def load_rank_card(guild_id, user_id, today):
         return row
 
 
+def load_card_background(guild_id):
+    with database() as connection:
+        ensure_levels_schema(connection)
+        return card_background(connection, guild_id)
+
+
 @tree.command(name="rank", description="Show your level, XP and activity streak (or another member's)")
 @app_commands.guild_only()
 @app_commands.describe(member="Whose rank to show. Leave empty for your own.")
@@ -12028,19 +12041,22 @@ async def rank(interaction, member: discord.Member = None):
         return
     level, into, needed = level_progress(row["xp"])
     show_streak = feature_enabled(guild_config, "activity_streaks")
-    if level_settings(guild_config)["rank_card"] == "image":
+    settings = level_settings(guild_config)
+    color = card_color_for(settings, row)
+    if settings["rank_card"] == "image":
         await interaction.response.defer()
-        picture = await rank_card_picture(member, row, level, into, needed, show_streak)
+        picture = await rank_card_picture(member, row, level, into, needed, show_streak, settings)
         if picture is not None:
             await interaction.followup.send(file=discord.File(io.BytesIO(picture), filename="rank.png"))
             return
-        await interaction.followup.send(embed=rank_embed(member, row, level, into, needed, show_streak))
+        await interaction.followup.send(embed=rank_embed(member, row, level, into, needed, show_streak, color, settings))
         return
-    await interaction.response.send_message(embed=rank_embed(member, row, level, into, needed, show_streak))
+    await interaction.response.send_message(embed=rank_embed(member, row, level, into, needed, show_streak, color, settings))
 
 
-async def rank_card_picture(member, row, level, into, needed, show_streak):
+async def rank_card_picture(member, row, level, into, needed, show_streak, settings=None):
     """The /rank picture, or None if it could not be drawn (the text card is used then)."""
+    settings = settings or level_settings({})
     avatar_bytes = None
     try:
         avatar = getattr(member, "display_avatar", None)
@@ -12049,27 +12065,71 @@ async def rank_card_picture(member, row, level, into, needed, show_streak):
     except Exception:
         avatar_bytes = None
     try:
+        background = await asyncio.to_thread(load_card_background, member.guild.id)
+    except Exception as error:
+        print(f"Levels: could not load the rank card background: {error}", flush=True)
+        background = None
+    try:
         return await asyncio.to_thread(
             render_rank_card, member.display_name, level, into, needed, int(row["rank"]), int(row["xp"]),
-            row["streak"] if show_streak else None, avatar_bytes,
+            row["streak"] if show_streak else None, avatar_bytes, card_color_for(settings, row), background,
+            int(row.get("voice_minutes") or 0) if settings["voice_xp"] else None,
         )
     except Exception as error:
         print(f"Levels: could not draw a rank card: {error}", flush=True)
         return None
 
 
-def rank_embed(member, row, level, into, needed, show_streak):
-    embed = discord.Embed(title=f"{member.display_name}'s rank", color=0x7C9CFF)
+def rank_embed(member, row, level, into, needed, show_streak, color=None, settings=None):
+    settings = settings or level_settings({})
+    embed = discord.Embed(title=f"{member.display_name}'s rank", color=int((clean_color(color) or "#7c9cff")[1:], 16))
     embed.add_field(name="Rank", value=f"#{row['rank']:,}")
     embed.add_field(name="Level", value=str(level))
     embed.add_field(name="Total XP", value=f"{int(row['xp']):,}")
     embed.add_field(name=f"Progress to level {level + 1}", value=f"{progress_bar(into, needed)} {into:,} / {needed:,} XP", inline=False)
     embed.add_field(name="Messages", value=f"{int(row['message_count']):,}")
+    if settings["voice_xp"]:
+        embed.add_field(name="Time in voice chat", value=format_minutes(row.get("voice_minutes")))
     if show_streak:
         embed.add_field(name="Activity streak", value=f"{row['streak']} day{'s' if row['streak'] != 1 else ''} (best {row['best_streak']})")
     if getattr(member, "display_avatar", None):
         embed.set_thumbnail(url=member.display_avatar.url)
     return embed
+
+
+def save_card_color(guild_id, user_id, username, color):
+    with database() as connection:
+        ensure_levels_schema(connection)
+        set_card_color(connection, guild_id, user_id, username, color, utc_now_iso())
+
+
+@tree.command(name="rankcolor", description="Choose the colour of your /rank card")
+@app_commands.guild_only()
+@app_commands.describe(color="A colour like #ff66aa or a name like pink, or reset for the server's colour")
+async def rankcolor(interaction, color: app_commands.Range[str, 1, 20]):
+    guild_config = get_guild_config(interaction.guild_id, create=False)
+    settings = level_settings(guild_config)
+    if not settings["member_card_colors"]:
+        await interaction.response.send_message("This server's admins chose one colour for everyone's rank card.", ephemeral=True)
+        return
+    text = color.strip().casefold()
+    if text in {"reset", "default", "none", "off"}:
+        chosen = ""
+    else:
+        chosen = clean_color(text)
+        if not chosen:
+            await interaction.response.send_message(
+                "That isn't a colour Sana knows. Use a code like `#ff66aa`, or one of: " + ", ".join(NAMED_CARD_COLORS) + ".",
+                ephemeral=True,
+            )
+            return
+    await asyncio.to_thread(save_card_color, interaction.guild_id, interaction.user.id,
+                            interaction.user.display_name[:100], chosen)
+    if not chosen:
+        await interaction.response.send_message("Your rank card uses the server's colour again.", ephemeral=True)
+        return
+    embed = discord.Embed(description=f"Your rank card colour is now **{chosen}**. Try `/rank` to see it.", color=int(chosen[1:], 16))
+    await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
 XP_CHANGE_CHOICES = [
@@ -12080,10 +12140,11 @@ XP_CHANGE_CHOICES = [
 ]
 
 
-def save_xp_change(guild_id, user_id, username, mode, amount):
+def save_xp_change(guild_id, user_id, username, mode, amount, actor_id="", actor_name=""):
     with database() as connection:
         ensure_levels_schema(connection)
-        return change_member_xp(connection, guild_id, user_id, username, mode, amount, utc_now_iso())
+        return change_member_xp(connection, guild_id, user_id, username, mode, amount, utc_now_iso(),
+                                actor_id=actor_id, actor_name=actor_name, source="discord")
 
 
 @tree.command(name="xp", description="Add or remove a member's XP, or set their XP or level (admins)")
@@ -12106,6 +12167,7 @@ async def xp_command(interaction, member: discord.Member, change: app_commands.C
     try:
         result = await asyncio.to_thread(
             save_xp_change, interaction.guild_id, member.id, member.display_name[:100], change.value, amount,
+            str(interaction.user.id), str(interaction.user)[:100],
         )
     except ValueError as error:
         await interaction.followup.send(str(error), ephemeral=True)
@@ -12122,7 +12184,8 @@ async def xp_command(interaction, member: discord.Member, change: app_commands.C
     )
     if roles_changed:
         summary += f" {roles_changed} level role{'s' if roles_changed != 1 else ''} updated."
-    await interaction.followup.send(summary, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+    reply = summary + "\nMade a mistake? Undo it on the website's Levels & Activity page."
+    await interaction.followup.send(reply, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
     await asyncio.to_thread(
         record_xp_change_audit, interaction.guild_id, interaction.user, member, summary,
     )
@@ -12204,6 +12267,19 @@ async def levels_scheduler():
 
 @levels_scheduler.before_loop
 async def before_levels_scheduler():
+    await bot.wait_until_ready()
+
+
+@tasks.loop(minutes=1)
+async def levels_voice_xp():
+    try:
+        await bot.level_tracker.run_voice_minute()
+    except Exception as error:
+        await report_background_error("levels_voice_xp", error)
+
+
+@levels_voice_xp.before_loop
+async def before_levels_voice_xp():
     await bot.wait_until_ready()
 
 
@@ -16797,6 +16873,8 @@ async def on_ready():
         bot_status_scheduler.start()
     if not levels_scheduler.is_running():
         levels_scheduler.start()
+    if not levels_voice_xp.is_running():
+        levels_voice_xp.start()
     await warn_if_members_intent_missing()
     write_bot_status("ready")
     print(f"Logged in as {bot.user}", flush=True)

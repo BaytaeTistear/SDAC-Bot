@@ -2,47 +2,69 @@
 
 /admin/services        turn each Sana service on or off for a server
 /admin/levels          level, streak, member of the week and anniversary settings,
-                       level roles, XP bonuses for roles, changing a member's XP
+                       level roles, XP bonuses for roles, voice XP, the rank card,
+                       seasons, changing a member's XP (and undoing changes)
                        and the one-time MEE6 import
-/levels/<guild_id>     public leaderboard: XP, streaks and member of the week
+/admin/levels/card-preview   a sample rank card with this server's colour and background
+/levels/<guild_id>     public leaderboard: XP, streaks, member of the week and past seasons
 """
 
 import json
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
-from flask import Blueprint, abort, redirect, render_template_string, request, url_for
+from flask import Blueprint, Response, abort, redirect, render_template_string, request, url_for
 
 from levels import (
     ANNOUNCE_MODES,
+    CARD_BACKGROUND_MAX_BYTES,
     DEFAULT_LEVEL_SETTINGS,
     LEVELS_CONFIG_KEY,
     MAX_LEVEL,
     MAX_MESSAGE_LENGTH,
     MAX_ROLE_MULTIPLIER,
     MAX_XP_CHANGE,
+    NAMED_CARD_COLORS,
     RANK_CARD_STYLES,
+    SEASON_LENGTHS,
+    VOICE_XP_MAX,
     WEEKDAYS,
     XP_CHANGE_MODES,
     LevelImportError,
     apply_import,
+    card_background,
     change_member_xp,
+    clean_color,
     clean_role_multipliers,
     clean_role_rewards,
+    current_season_start,
     describe_xp_change,
     discard_staged_import,
+    end_season,
     ensure_levels_schema,
     features_of,
     fetch_mee6_leaderboard,
     find_level_member,
+    format_minutes,
+    level_progress,
     level_settings,
     member_of_week_history,
     parse_mee6_pages,
+    prepare_card_background,
+    recent_xp_changes,
+    render_rank_card,
     reset_levels,
     reward_role_changes,
     role_problems,
+    save_card_background,
+    season_list,
+    season_name,
+    season_results,
     stage_import,
     staged_import,
     streak_leaderboards,
+    undo_import,
+    undo_season,
+    undo_xp_change,
     xp_leaderboard,
     xp_member_count,
 )
@@ -245,7 +267,12 @@ LEVELS_BODY = """
                     <input name="no_xp_roles" value="{{ settings.no_xp_roles|join(' ') }}" placeholder="Role IDs, space separated">
                 {% endif %}
             </label>
+            <label class="lv-check"><input type="checkbox" name="voice_xp" value="1" {% if settings.voice_xp %}checked{% endif %}> Give XP for time in voice chat</label>
+            <label>Voice XP per minute (times the XP rate)
+                <input type="number" name="voice_xp_per_minute" min="1" max="{{ voice_xp_max }}" value="{{ settings.voice_xp_per_minute }}">
+            </label>
         </div>
+        <p class="lv-help">Voice XP: members get XP every minute they are in a voice channel with at least one other person who isn't deafened. Deafened members, the AFK channel and the no-XP channels and roles above get none. A minute in voice counts as an active day for streaks and member of the week.</p>
         <div class="lv-block">
             <label>Level-up message
                 <textarea name="message" rows="2" maxlength="{{ max_message }}">{{ settings.message }}</textarea>
@@ -336,6 +363,122 @@ LEVELS_BODY = """
         </div>
         <div class="lv-row-actions"><button type="submit">Change XP</button></div>
     </form>
+    {% if xp_changes %}
+        <h3>Recent XP changes</h3>
+        <p class="lv-help">Undo takes back only what the change did, so XP the member earned since is kept.</p>
+        <table class="lv-table">
+            <thead><tr><th>When (UTC)</th><th>Member</th><th>Change</th><th>XP</th><th>By</th><th></th></tr></thead>
+            <tbody>
+                {% for change in xp_changes %}
+                    <tr>
+                        <td>{{ change.created_at[:16].replace('T', ' ') }}</td>
+                        <td>{{ change.username or change.user_id }}</td>
+                        <td>{{ change.description }}</td>
+                        <td>{{ '{:,}'.format(change.old_xp) }} &rarr; {{ '{:,}'.format(change.new_xp) }}</td>
+                        <td>{{ change.actor_name or 'Unknown' }}{% if change.source %} ({{ 'Discord' if change.source == 'discord' else 'website' }}){% endif %}</td>
+                        <td>
+                            {% if change.undone_at %}
+                                <span class="lv-help">Undone{% if change.undone_by %} by {{ change.undone_by }}{% endif %}</span>
+                            {% else %}
+                                <form method="post" style="margin:0">
+                                    <input type="hidden" name="key" value="{{ admin_key }}">
+                                    <input type="hidden" name="guild_id" value="{{ guild_id }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="action" value="undo_xp_change">
+                                    <input type="hidden" name="change_id" value="{{ change.id }}">
+                                    <button type="submit" class="secondary">Undo</button>
+                                </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+</section>
+
+<section class="panel">
+    <h2>Rank card</h2>
+    <p class="lv-help">How the <code>/rank</code> picture looks. Members can pick their own colour with <code>/rankcolor</code> if you allow it.</p>
+    <form method="post" enctype="multipart/form-data">
+        <input type="hidden" name="key" value="{{ admin_key }}">
+        <input type="hidden" name="guild_id" value="{{ guild_id }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="save_card">
+        <div class="lv-grid">
+            <label>Colour <input type="color" name="card_color" value="{{ settings.card_color }}"></label>
+            <label class="lv-check"><input type="checkbox" name="member_card_colors" value="1" {% if settings.member_card_colors %}checked{% endif %}> Members can choose their own colour</label>
+            <label>Background picture (optional, PNG, JPEG or WebP, under {{ background_max_mb }} MB)
+                <input type="file" name="card_background" accept="image/png,image/jpeg,image/webp">
+            </label>
+            {% if has_background %}<label class="lv-check"><input type="checkbox" name="remove_background" value="1"> Remove the background picture</label>{% endif %}
+        </div>
+        <p class="lv-help">The picture is cropped to 934 &times; 282 pixels and darkened behind the text.</p>
+        <div class="lv-row-actions"><button type="submit">Save rank card</button></div>
+    </form>
+    <p><img src="{{ card_preview_url }}" alt="A sample rank card with these settings" style="border-radius: 12px; max-width: 100%; width: 467px"></p>
+</section>
+
+<section class="panel">
+    <h2>Seasons</h2>
+    <p class="lv-help">At the end of each season Sana saves the final leaderboard (shown on the public leaderboard page) and everyone's XP starts again from 0. Streaks, member of the week and server anniversaries are not affected. Seasons end at the first check after midnight ({{ timezone }}) on the first day of a month or quarter.</p>
+    <form method="post">
+        <input type="hidden" name="key" value="{{ admin_key }}">
+        <input type="hidden" name="guild_id" value="{{ guild_id }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="save_seasons">
+        <div class="lv-grid">
+            <label>A season lasts
+                <select name="season_length">
+                    {% for value, label in season_labels %}<option value="{{ value }}" {% if settings.season_length == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+            </label>
+            <label>Announce the final standings in {{ channel_picker('season_channel', settings.season_channel) }}</label>
+            <label class="lv-check"><input type="checkbox" name="season_take_roles" value="1" {% if settings.season_take_roles %}checked{% endif %}> Take level roles away when a season ends</label>
+        </div>
+        <div class="lv-block">
+            <label>Message<textarea name="season_message" rows="2" maxlength="{{ max_message }}">{{ settings.season_message }}</textarea></label>
+            <p class="lv-help">You can use <code>{season}</code> and <code>{server}</code>. The top 10 are listed under it.</p>
+        </div>
+        <button type="submit">Save seasons</button>
+    </form>
+    {% if settings.season_length != 'off' %}<p class="lv-help">This season started {{ season_started }}{% if next_season_end %} and ends on {{ next_season_end }}{% endif %}.</p>{% endif %}
+    <form method="post" class="lv-row-actions" onsubmit="return confirm('End the season now? Everyone\\'s XP starts again from 0. You can undo this.');">
+        <input type="hidden" name="key" value="{{ admin_key }}">
+        <input type="hidden" name="guild_id" value="{{ guild_id }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="end_season">
+        <label class="lv-check"><input type="checkbox" name="confirm_end_season" value="1"> I want to end the season now</label>
+        <button type="submit" class="secondary">End the season now</button>
+    </form>
+    {% if seasons %}
+        <table class="lv-table" style="margin-top: 12px">
+            <thead><tr><th>Season</th><th>Ended</th><th>Members with XP</th><th>Winner</th><th></th></tr></thead>
+            <tbody>
+                {% for season in seasons %}
+                    <tr>
+                        <td><a href="{{ url_for('levels.public_board', guild_id=guild_id, season=season.id) }}">{{ season.name }}</a></td>
+                        <td>{{ season.created_at[:16].replace('T', ' ') }} UTC{% if season.ended_by %} ({{ season.ended_by }}){% endif %}</td>
+                        <td>{{ '{:,}'.format(season.member_count) }}</td>
+                        <td>{{ season.winner or '' }}</td>
+                        <td>
+                            {% if season.undone_at %}<span class="lv-help">Undone</span>
+                            {% elif season.id == undoable_season_id %}
+                                <form method="post" style="margin:0" onsubmit="return confirm('Give everyone back the XP they had when this season ended? XP earned since is kept.');">
+                                    <input type="hidden" name="key" value="{{ admin_key }}">
+                                    <input type="hidden" name="guild_id" value="{{ guild_id }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="action" value="undo_season">
+                                    <input type="hidden" name="season_id" value="{{ season.id }}">
+                                    <button type="submit" class="secondary">Undo</button>
+                                </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
 </section>
 
 <section class="panel">
@@ -430,7 +573,16 @@ LEVELS_BODY = """
             <button type="submit">Upload</button>
         </form>
     {% endif %}
-    {% if imported_count %}<p class="lv-help">{{ '{:,}'.format(imported_count) }} member(s) have imported XP.</p>{% endif %}
+    {% if imported_count %}
+        <p class="lv-help">{{ '{:,}'.format(imported_count) }} member(s) have imported XP.</p>
+        <form method="post" class="lv-row-actions" onsubmit="return confirm('Take away the XP and messages the MEE6 import added? XP earned with Sana is kept.');">
+            <input type="hidden" name="key" value="{{ admin_key }}">
+            <input type="hidden" name="guild_id" value="{{ guild_id }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="undo_import">
+            <button type="submit" class="secondary">Undo the MEE6 import</button>
+        </form>
+    {% endif %}
 </section>
 
 <section class="panel">
@@ -519,9 +671,24 @@ PUBLIC_LEVELS_HTML = """
             </section>
         </div>
     {% endif %}
-    {% if show_xp %}
+    {% if show_xp and season %}
         <section class="board">
-            <h2>Levels</h2>
+            <h2>{{ season.name }}: final standings</h2>
+            <p class="muted" style="text-align:center">{{ '{:,}'.format(season.member_count) }} members earned XP this season. <a href="{{ url_for('levels.public_board', guild_id=guild_id) }}">Back to the current season</a></p>
+            {% if season_rows %}
+                <table>
+                    <thead><tr><th>#</th><th>Member</th><th>Level</th><th>XP</th><th>Messages</th>{% if show_voice %}<th>Voice</th>{% endif %}</tr></thead>
+                    <tbody>
+                        {% for row in season_rows %}
+                            <tr><td>{{ row.rank }}</td><td>{{ row.username or 'Member' }}</td><td>{{ row.level }}</td><td>{{ '{:,}'.format(row.xp) }}</td><td>{{ '{:,}'.format(row.message_count) }}</td>{% if show_voice %}<td>{{ row.voice_text }}</td>{% endif %}</tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% else %}<p class="empty">Nobody earned XP this season.</p>{% endif %}
+        </section>
+    {% elif show_xp %}
+        <section class="board">
+            <h2>{{ 'Levels: current season' if seasons else 'Levels' }}</h2>
             {% if rows %}
                 <table>
                     <thead><tr><th>#</th><th>Member</th><th>Level</th><th>XP</th><th>Messages</th></tr></thead>
@@ -543,6 +710,12 @@ PUBLIC_LEVELS_HTML = """
                     {% if page < total_pages %}<a href="{{ url_for('levels.public_board', guild_id=guild_id, page=page + 1) }}">Next</a>{% endif %}
                 </div>
             {% else %}<p class="empty">Nobody has XP yet.</p>{% endif %}
+        </section>
+    {% endif %}
+    {% if show_xp and seasons %}
+        <section class="board">
+            <h2>Past seasons</h2>
+            <nav>{% for item in seasons %}<a href="{{ url_for('levels.public_board', guild_id=guild_id, season=item.id) }}">{{ item.name }}</a>{% endfor %}</nav>
         </section>
     {% endif %}
 </main>
@@ -773,7 +946,12 @@ def create_levels_blueprint(deps):
             if not 0.1 <= rate <= 5:
                 return back("levels.manage", guild_id, "The XP rate must be between 0.1 and 5.", True)
             rank_card = request.form.get("rank_card", "image")
+            voice_text = request.form.get("voice_xp_per_minute", "").strip() or "5"
+            if not voice_text.isdigit() or not 1 <= int(voice_text) <= VOICE_XP_MAX:
+                return back("levels.manage", guild_id, f"Voice XP per minute must be a whole number from 1 to {VOICE_XP_MAX}.", True)
             save_level_settings(config_data, guild_id, {
+                "voice_xp": checkbox("voice_xp"),
+                "voice_xp_per_minute": int(voice_text),
                 "rank_card": rank_card if rank_card in RANK_CARD_STYLES else "image",
                 "announce": announce,
                 "announce_channel": channel or None,
@@ -806,6 +984,7 @@ def create_levels_blueprint(deps):
             message = f"Level roles saved ({len(rewards)} role{'s' if len(rewards) != 1 else ''})."
             if checkbox("also_sync"):
                 updates["role_sync_requested"] = now_iso
+                updates["role_sync_take"] = False
                 message += " Sana will check everyone's roles within 5 minutes."
             save_level_settings(config_data, guild_id, updates)
             audit(guild_id, "dashboard_save_level_roles", message)
@@ -844,9 +1023,11 @@ def create_levels_blueprint(deps):
                 found, problem = find_level_member(connection, guild_id, request.form.get("member", ""))
                 if not found:
                     return back("levels.manage", guild_id, problem, True)
+                actor_id, actor_name = deps["web_actor"]()
                 try:
                     result = change_member_xp(connection, guild_id, found["user_id"], found.get("username") or "",
-                                              mode, amount, now_iso)
+                                              mode, amount, now_iso, actor_id=actor_id, actor_name=actor_name,
+                                              source="website")
                 except ValueError as error:
                     return back("levels.manage", guild_id, str(error), True)
             name = result["username"] or found["user_id"]
@@ -861,6 +1042,124 @@ def create_levels_blueprint(deps):
                 if role_error:
                     message += f" Level roles were not updated ({role_error})."
             audit(guild_id, "dashboard_change_xp", message)
+            return back("levels.manage", guild_id, message)
+        if action == "undo_xp_change":
+            change_id = request.form.get("change_id", "").strip()
+            if not change_id.isdigit():
+                return back("levels.manage", guild_id, "Choose an XP change to undo.", True)
+            _, actor_name = deps["web_actor"]()
+            with deps["database"]() as connection:
+                ensure_levels_schema(connection)
+                try:
+                    result = undo_xp_change(connection, guild_id, int(change_id), actor_name, now_iso)
+                except ValueError as error:
+                    return back("levels.manage", guild_id, str(error), True)
+            name = result["username"] or result["user_id"]
+            message = (f"Undid \"{result['description']}\" for {name}: now level {result['level']} with {result['xp']:,} XP "
+                       f"(was level {result['old_level']}, {result['old_xp']:,} XP).")
+            if result["level"] != result["old_level"]:
+                settings = level_settings((config_data.get("guilds") or {}).get(guild_id) or {})
+                changed, role_error = update_member_roles(guild_id, result["user_id"], result["level"], settings,
+                                                          result["level"] < result["old_level"])
+                if changed:
+                    message += f" {changed} level role{'s' if changed != 1 else ''} updated."
+                if role_error:
+                    message += f" Level roles were not updated ({role_error})."
+            audit(guild_id, "dashboard_undo_xp_change", message)
+            return back("levels.manage", guild_id, message)
+        if action == "save_card":
+            color = clean_color(request.form.get("card_color", ""))
+            if not color:
+                return back("levels.manage", guild_id, "Choose a colour for the rank card.", True)
+            upload = request.files.get("card_background")
+            background = None
+            if upload and upload.filename:
+                try:
+                    background = prepare_card_background(upload.read(CARD_BACKGROUND_MAX_BYTES + 1))
+                except ValueError as error:
+                    return back("levels.manage", guild_id, str(error), True)
+            save_level_settings(config_data, guild_id, {
+                "card_color": color,
+                "member_card_colors": checkbox("member_card_colors"),
+            })
+            message = "Rank card saved."
+            if background is not None or checkbox("remove_background"):
+                with deps["database"]() as connection:
+                    ensure_levels_schema(connection)
+                    save_card_background(connection, guild_id, background, now_iso)
+                message = "Rank card saved with the new background." if background is not None else "Rank card saved without a background."
+            audit(guild_id, "dashboard_save_rank_card", message)
+            return back("levels.manage", guild_id, message)
+        if action == "save_seasons":
+            length = request.form.get("season_length", "off")
+            if length not in SEASON_LENGTHS:
+                return back("levels.manage", guild_id, "Choose how long a season lasts.", True)
+            guild_config = (config_data.get("guilds") or {}).get(guild_id) or {}
+            previous = level_settings(guild_config)
+            updates = {
+                "season_length": length,
+                "season_channel": request.form.get("season_channel", "").strip() or None,
+                "season_take_roles": checkbox("season_take_roles"),
+                "season_message": request.form.get("season_message", "").strip()[:MAX_MESSAGE_LENGTH],
+            }
+            if length != "off" and previous["season_length"] == "off":
+                updates["season_started"] = guild_today(guild_config)
+            save_level_settings(config_data, guild_id, updates)
+            message = "Season settings saved." if length == "off" else f"Season settings saved. Seasons now last {'a month' if length == 'monthly' else 'a quarter'}."
+            audit(guild_id, "dashboard_save_seasons", message)
+            return back("levels.manage", guild_id, message)
+        if action == "end_season":
+            if not checkbox("confirm_end_season"):
+                return back("levels.manage", guild_id, "Tick the box to confirm ending the season.", True)
+            guild_config = (config_data.get("guilds") or {}).get(guild_id) or {}
+            settings = level_settings(guild_config)
+            today = date.fromisoformat(guild_today(guild_config))
+            _, actor_name = deps["web_actor"]()
+            with deps["database"]() as connection:
+                ensure_levels_schema(connection)
+                started_on = current_season_start(connection, guild_id, settings, today)
+                summary = end_season(connection, guild_id, season_name(started_on, today, "manual"), started_on, today,
+                                     now_iso, ended_by=actor_name or "website")
+            message = (f"{summary['name']} ended. Its final leaderboard ({summary['members']:,} member(s) with XP) is saved, "
+                       "and everyone's XP starts again from 0.")
+            follow_ups = []
+            if settings["season_channel"]:
+                follow_ups.append("post the final standings")
+            if settings["season_take_roles"] and settings["role_rewards"]:
+                follow_ups.append("take away level roles")
+            if follow_ups:
+                message += " Sana will " + " and ".join(follow_ups) + " within 5 minutes."
+            audit(guild_id, "dashboard_end_season", message)
+            return back("levels.manage", guild_id, message)
+        if action == "undo_season":
+            season_id = request.form.get("season_id", "").strip()
+            if not season_id.isdigit():
+                return back("levels.manage", guild_id, "Choose a season to undo.", True)
+            with deps["database"]() as connection:
+                ensure_levels_schema(connection)
+                try:
+                    count = undo_season(connection, guild_id, int(season_id), now_iso)
+                except ValueError as error:
+                    return back("levels.manage", guild_id, str(error), True)
+            message = f"Season end undone: {count:,} member(s) got their XP back, on top of XP earned since."
+            settings = level_settings((config_data.get("guilds") or {}).get(guild_id) or {})
+            if settings["role_rewards"]:
+                save_level_settings(config_data, guild_id, {"role_sync_requested": now_iso, "role_sync_take": False})
+                message += " Sana will give back level roles within 5 minutes."
+            audit(guild_id, "dashboard_undo_season", message)
+            return back("levels.manage", guild_id, message)
+        if action == "undo_import":
+            with deps["database"]() as connection:
+                ensure_levels_schema(connection)
+                count, taken = undo_import(connection, guild_id, now_iso)
+            if not count:
+                return back("levels.manage", guild_id, "Nobody has imported XP.", True)
+            message = f"MEE6 import undone: took {taken:,} imported XP away from {count:,} member(s). XP earned with Sana is kept."
+            settings = level_settings((config_data.get("guilds") or {}).get(guild_id) or {})
+            if settings["role_rewards"]:
+                save_level_settings(config_data, guild_id, {"role_sync_requested": now_iso, "role_sync_take": True})
+                message += " Sana will take away level roles members no longer have the level for within 5 minutes."
+            audit(guild_id, "dashboard_undo_mee6_import", message)
             return back("levels.manage", guild_id, message)
         if action == "save_motw":
             day = request.form.get("motw_day", "monday")
@@ -928,6 +1227,7 @@ def create_levels_blueprint(deps):
                 save_level_settings(config_data, guild_id, {
                     "role_rewards": staged["role_rewards"],
                     "role_sync_requested": now_iso,
+                    "role_sync_take": False,
                 })
                 message += f" {len(staged['role_rewards'])} level role(s) set up; Sana will add any missing ones within 5 minutes."
             audit(guild_id, "dashboard_import_mee6_levels", message)
@@ -975,12 +1275,37 @@ def create_levels_blueprint(deps):
             imported_count = int(connection.execute(
                 "SELECT COUNT(*) FROM level_members WHERE guild_id = ? AND imported_xp > 0", (guild_id,),
             ).fetchone()[0])
+            xp_changes = recent_xp_changes(connection, guild_id)
+            has_background = card_background(connection, guild_id) is not None
+            seasons = season_list(connection, guild_id, include_undone=True)
+            for season in seasons:
+                winner = season_results(connection, guild_id, season["id"], 1)
+                season["winner"] = (winner[0]["username"] or winner[0]["user_id"]) if winner else ""
+            today = date.fromisoformat(guild_today(guild_config))
+            season_started = current_season_start(connection, guild_id, settings, today)
+        undoable_season_id = next((season["id"] for season in seasons if not season["undone_at"]), None)
+        next_season_end = ""
+        if settings["season_length"] in ("monthly", "quarterly"):
+            months = 1 if settings["season_length"] == "monthly" else 3
+            start = date(today.year, today.month, 1) if months == 1 else date(today.year, 3 * ((today.month - 1) // 3) + 1, 1)
+            month_index = start.month - 1 + months
+            next_season_end = date(start.year + month_index // 12, month_index % 12 + 1, 1).isoformat()
         return deps["admin_tool_shell"](
             "Levels & Activity",
-            "XP and levels, level roles, activity streaks, member of the week, server anniversaries and the MEE6 import.",
+            "XP and levels, voice XP, level roles, the rank card, seasons, activity streaks, member of the week, server anniversaries and the MEE6 import.",
             LEVELS_BODY,
             announce_labels=[("current", "The channel the member is chatting in"), ("channel", "A set channel"),
                              ("dm", "A direct message"), ("off", "Nowhere (no message)")],
+            background_max_mb=CARD_BACKGROUND_MAX_BYTES // (1024 * 1024),
+            card_preview_url=url_for("levels.card_preview", key=admin_key, guild_id=guild_id, v=settings["card_color"].lstrip("#")),
+            has_background=has_background,
+            next_season_end=next_season_end,
+            season_labels=[("off", "Forever (no seasons)"), ("monthly", "A month"), ("quarterly", "A quarter (3 months)")],
+            season_started=season_started.isoformat(),
+            seasons=seasons,
+            undoable_season_id=undoable_season_id,
+            voice_xp_max=VOICE_XP_MAX,
+            xp_changes=xp_changes,
             channels=channels,
             discord_error=discord_error,
             guild_id=guild_id,
@@ -1006,6 +1331,28 @@ def create_levels_blueprint(deps):
             top=top,
             weekdays=WEEKDAYS,
         )
+
+    @bp.route("/admin/levels/card-preview")
+    def card_preview():
+        """A sample rank card with this server's colour and background."""
+        login_response = deps["require_admin_login"]("admin")
+        if login_response:
+            return login_response
+        config_data = deps["load_config"]()
+        options = deps["guild_options"](config_data, minimum_role="admin")
+        guild_id = pick_guild(options)
+        if not guild_id:
+            abort(404)
+        settings = level_settings((config_data.get("guilds") or {}).get(guild_id) or {})
+        with deps["database"]() as connection:
+            ensure_levels_schema(connection)
+            background = card_background(connection, guild_id)
+        level, into, needed = level_progress(23_456)
+        picture = render_rank_card("Sample member", level, into, needed, 3, 23_456, 12, None, settings["card_color"],
+                                   background, 754 if settings["voice_xp"] else None)
+        response = Response(picture, mimetype="image/png")
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     # -- public pages ------------------------------------------------------
 
@@ -1040,6 +1387,7 @@ def create_levels_blueprint(deps):
         except ValueError:
             page = 1
         rows, current, best, motw, total = [], [], [], [], 0
+        seasons, season, season_rows = [], None, []
         with deps["database"]() as connection:
             ensure_levels_schema(connection)
             if features.get("levels"):
@@ -1047,12 +1395,23 @@ def create_levels_blueprint(deps):
                 total_pages = max(1, -(-total // PUBLIC_PAGE_SIZE))
                 page = min(page, total_pages)
                 rows = xp_leaderboard(connection, guild_id, PUBLIC_PAGE_SIZE, (page - 1) * PUBLIC_PAGE_SIZE)
+                seasons = season_list(connection, guild_id)
+                wanted = request.args.get("season", "")
+                season = next((item for item in seasons if str(item["id"]) == wanted), None)
+                if season is not None:
+                    season_rows = season_results(connection, guild_id, season["id"], PUBLIC_PAGE_SIZE)
+                    for row in season_rows:
+                        row["voice_text"] = format_minutes(row["voice_minutes"])
             if features.get("activity_streaks"):
                 current, best = streak_leaderboards(connection, guild_id, guild_today(guild_config))
             if features.get("member_of_week"):
                 motw = member_of_week_history(connection, guild_id, 5)
         return render_template_string(
             PUBLIC_LEVELS_HTML,
+            season=season,
+            season_rows=season_rows,
+            seasons=seasons,
+            show_voice=any(int(row["voice_minutes"]) for row in season_rows),
             best_streaks=best,
             current_streaks=current,
             guild_id=guild_id,
