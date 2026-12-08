@@ -38,6 +38,11 @@ not let a bot assign roles above its highest role. The moderator website hides
 roles Sana cannot safely assign, and the event/meetup approval controls explain
 this when no eligible roles are available.
 
+Voice chat XP (off unless a server turns it on) needs no extra permission, but
+Sana must be able to see a voice channel (View Channel) to give XP to the
+members in it. Level-up messages for voice XP are posted in the voice channel's
+chat, which needs Send Messages there.
+
 Current permissions integer:
 
 ```text

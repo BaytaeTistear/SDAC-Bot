@@ -10,6 +10,8 @@ ID_TABLES = {
     "moderation_history",
     "admin_audit_log",
     "discord_event_log",
+    "level_xp_changes",
+    "level_seasons",
     "background_jobs",
     "setup_test_runs",
     "admin_notifications",

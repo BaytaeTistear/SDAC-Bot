@@ -14345,9 +14345,21 @@ def top_release_notes_entry(limit=6000):
     return text[:limit]
 
 
-def command_cleanup_audit_rows():
+def bot_source_text():
+    """bot.py and the part files it loads with load_bot_part() (bot_menus.py and so on)."""
     bot_path = BASE_DIR / "bot.py"
-    source = bot_path.read_text(encoding="utf-8", errors="replace") if bot_path.is_file() else ""
+    if not bot_path.is_file():
+        return ""
+    source = bot_path.read_text(encoding="utf-8", errors="replace")
+    for name in re.findall(r'^load_bot_part\("([A-Za-z0-9_]+\.py)"\)$', source, re.MULTILINE):
+        part_path = BASE_DIR / name
+        if part_path.is_file():
+            source += "\n" + part_path.read_text(encoding="utf-8", errors="replace")
+    return source
+
+
+def command_cleanup_audit_rows():
+    source = bot_source_text()
     names = sorted(set(re.findall(r'@tree\.command\(name="([^"]+)"', source)))
     core = {"sana", "submit", "guess", "hint"}
     pruned_match = re.search(r'PRUNED_SLASH_COMMANDS\s*=\s*prune_simplified_slash_commands\(\)', source)

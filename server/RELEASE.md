@@ -1,3 +1,14 @@
+# Sana-Chan Version 4.8.0 Experimental
+
+Version 4.8.0 adds voice chat XP, rank card colours and backgrounds, seasons and undo to levels, and splits `bot.py` into smaller files.
+
+- **XP for voice chat (off until you turn it on).** On the Levels & Activity page, tick "Give XP for time in voice chat" and choose the XP per minute (5 by default). Members earn it every minute they are in a voice channel with at least one other person who isn't deafened. Deafened members, the AFK channel, bots and the no-XP channels and roles get none, and the XP rate and role bonuses apply. A minute in voice counts as an active day for streaks and member of the week. Level-ups from voice are posted in the voice channel's chat. `/rank` shows each member's time in voice.
+- **Rank card colour and background.** Choose the card's colour and upload a background picture on the Levels & Activity page, with a live preview. Members can pick their own colour with the new `/rankcolor` command (a code like `#ff66aa` or a name like `pink`; `reset` goes back to the server's colour), unless you turn that off.
+- **Seasons.** Seasons can last a month or a quarter, or you can end one yourself with "End the season now". When a season ends, Sana saves its final leaderboard (shown under "Past seasons" on the public leaderboard page) and everyone's XP, messages and voice time start again from 0. Streaks, member of the week and server anniversaries are kept. Sana can post the final top 10 in a channel and, if you choose, take level roles away. Seasons are off unless you turn them on.
+- **Undo.** The Levels & Activity page lists recent XP changes made with `/xp` or on the website, each with an Undo button. Undo reverses only what the change did, so XP the member earned since is kept. The most recent season end and the MEE6 import can be undone too; level roles are updated to match.
+- **`bot.py` is split into smaller files.** `bot.py` went from about 17,000 lines to about 1,000. The rest moved into 11 part files (`bot_menus.py`, `bot_core.py`, `bot_admin_commands.py`, `bot_level_commands.py`, `bot_game_commands.py` and others), which `bot.py` runs in place. The code is unchanged: putting the parts back gives exactly the same program. The installers, `sana-update` and the release checks all include the new files.
+- **Release checks catch Windows line endings in shell scripts.** A Linux script with Windows line endings fails to run on the server. The release check now fails if any shell script has them. It found six on the release PC, which were fixed; none had reached a release.
+
 # Sana-Chan Version 4.7.0 Experimental
 
 Version 4.7.0 adds MEE6-style extras to levels, and moves the website's page templates out of the main code files.

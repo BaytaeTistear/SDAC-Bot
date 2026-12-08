@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 import dashboard
+from tests.bot_source import bot_part_files, combined_bot_source
 from tests.site_owner import ensure_site_owner
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,8 +40,13 @@ class NoUndefinedNamesTests(unittest.TestCase):
     @unittest.skipIf(pyflakes_api is None, "pyflakes is not installed")
     def test_no_undefined_names(self):
         reporter = _CollectingReporter()
+        parts = set(bot_part_files())
         for path in sorted(ROOT.glob("*.py")):
-            pyflakes_api.checkPath(str(path), reporter)
+            if path.name == "bot.py":
+                # bot.py's part files only make sense together with bot.py
+                pyflakes_api.check(combined_bot_source(), "bot.py with its part files", reporter)
+            elif path.name not in parts:
+                pyflakes_api.checkPath(str(path), reporter)
         self.assertEqual(reporter.messages, [])
 
 

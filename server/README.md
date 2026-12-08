@@ -1,6 +1,6 @@
 # Sana-Chan Bot
 
-Current official backend: **4.5.0**. Current experimental backend: **4.7.0**: picture rank cards, `/xp` for admins, XP bonuses for roles, warnings for level roles Sana can't give, and the website's page templates moved to `dashboard_templates.py`. 4.6.0 added levels and XP with a one-time MEE6 import, level roles, activity streaks, member of the week, server anniversaries, and a Services page to turn each service on or off.
+Current official backend: **4.5.0**. Current experimental backend: **4.8.0**: XP for voice chat, rank card colours and backgrounds with `/rankcolor`, monthly or quarterly seasons, undo for XP changes, season ends and the MEE6 import, and `bot.py` split into smaller files. 4.7.0 added picture rank cards, `/xp` for admins, XP bonuses for roles and warnings for level roles Sana can't give. 4.6.0 added levels and XP with a one-time MEE6 import, level roles, activity streaks, member of the week, server anniversaries, and a Services page to turn each service on or off.
 
 ## One-Line Linux Install
 

@@ -8,6 +8,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+from tests.bot_source import class_source
+
 
 class BotStartupTests(unittest.TestCase):
     def test_bot_import_initializes_database(self):
@@ -354,14 +356,14 @@ class BotStartupTests(unittest.TestCase):
         self.assertTrue(hasattr(bot, "BulkScheduleHintTimingView"))
         self.assertTrue(hasattr(bot, "BulkScheduleHintTimingButton"))
         import inspect
-        bulk_modal_source = inspect.getsource(bot.BulkScheduleGameModal)
+        bulk_modal_source = class_source(bot.BulkScheduleGameModal)
         self.assertIn("Start when?", bulk_modal_source)
         self.assertIn("Repeat every (DD:HH:MM)", bulk_modal_source)
         self.assertIn("parse_scheduled_start_time", bulk_modal_source)
         self.assertIn("Question count (0 = all selected IDs)", bulk_modal_source)
         self.assertIn("parse_library_item_selection", bulk_modal_source)
         self.assertIn("item_ids[index]", bulk_modal_source)
-        schedule_modal_source = inspect.getsource(bot.ScheduleGameModal)
+        schedule_modal_source = class_source(bot.ScheduleGameModal)
         self.assertIn("Library item IDs or range", schedule_modal_source)
         self.assertIn("parse_library_item_selection", schedule_modal_source)
         self.assertTrue(hasattr(bot, "GuessTimeoutModal"))
