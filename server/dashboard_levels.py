@@ -178,6 +178,42 @@ LEVELS_BODY = """
     .lv-help { color: var(--ui-muted, #94a3b8); font-size: 14px; }
     .lv-row-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
     .lv-danger { border-color: var(--ui-danger, #dc3545) !important; }
+    .lv-step { border: 1px solid var(--ui-border, #30333b); border-radius: 10px; margin: 0 0 16px; padding: 14px 16px 16px; }
+    .lv-step legend { font-size: 1.05rem; font-weight: 700; padding: 0 6px; }
+    .lv-step > .lv-help:first-of-type { margin-top: 0; }
+    .lv-step label { display: block; margin-top: 10px; }
+    .lv-step textarea, .lv-step select, .lv-step input[type=number], .lv-step input[type=search], .lv-step input:not([type]) { box-sizing: border-box; display: block; margin-top: 4px; width: 100%; }
+    .lv-options { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+    .lv-option, .lv-switch-row { align-items: flex-start; border: 1px solid var(--ui-border, #30333b); border-radius: 8px; cursor: pointer; display: flex !important; gap: 10px; margin: 0 !important; padding: 10px 12px; }
+    .lv-option:has(input:checked) { border-color: var(--ui-primary, #7c9cff); box-shadow: 0 0 0 1px var(--ui-primary, #7c9cff) inset; }
+    .lv-option input, .lv-switch-row input { margin-top: 3px; width: auto !important; }
+    .lv-option span, .lv-switch-row span { display: flex; flex-direction: column; gap: 2px; }
+    .lv-option small, .lv-switch-row small { color: var(--ui-muted, #94a3b8); font-size: 13px; }
+    .lv-reveal { margin-top: 12px; }
+    .lv-insert { align-items: center; display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 6px; }
+    .lv-insert button { font-size: 13px; margin: 0; padding: 4px 10px; width: auto !important; }
+    .lv-preview { background: var(--ui-surface-2, rgba(255, 255, 255, .04)); border-radius: 8px; margin-top: 8px; padding: 8px 12px; }
+    .lv-preview > div { margin-top: 2px; overflow-wrap: anywhere; }
+    .lv-mention { background: rgba(88, 101, 242, .3); border-radius: 4px; color: #c9cdfb; padding: 0 3px; }
+    .lv-rate { align-items: center; display: flex; gap: 14px; margin-top: 8px; }
+    .lv-rate input[type=range] { flex: 1; }
+    .lv-rate-number { align-items: center; display: flex !important; gap: 6px; margin: 0 !important; white-space: nowrap; }
+    .lv-rate-number input { width: 90px !important; }
+    .lv-rate-explain { font-size: 14px; margin: 6px 0 0; }
+    .lv-two { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+    .lv-sub { display: block; margin: 10px 0 6px; }
+    .lv-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; min-height: 28px; }
+    .lv-chip { background: var(--ui-primary, #7c9cff); border: 0; border-radius: 999px; color: #fff; cursor: pointer; font-size: 13px; margin: 0; padding: 3px 10px; width: auto !important; }
+    .lv-chip:hover, .lv-chip:focus-visible { filter: brightness(1.15); }
+    .lv-picker-list { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-top: 6px; max-height: 220px; overflow-y: auto; padding: 4px; }
+    .lv-picker-item { align-items: center; border-radius: 6px; cursor: pointer; display: flex !important; gap: 8px; margin: 0 !important; padding: 5px 8px; }
+    .lv-picker-item:hover { background: rgba(255, 255, 255, .05); }
+    .lv-picker-item[hidden] { display: none !important; }
+    .lv-picker-item input { width: auto !important; }
+    .lv-picker-item small { color: var(--ui-muted, #94a3b8); }
+    .lv-small-input { max-width: 140px; }
+    .lv-savebar { align-items: center; background: var(--ui-surface, #1b1d22); border-top: 1px solid var(--ui-border, #30333b); bottom: 0; display: flex; gap: 14px; padding: 12px 0 4px; position: sticky; z-index: 2; }
+    [data-show-if][hidden] { display: none !important; }
 </style>
 
 <section class="panel">
@@ -223,65 +259,289 @@ LEVELS_BODY = """
     {% endif %}
 {% endmacro %}
 
+{% macro check_picker(name, items, selected, kind) %}
+    <div class="lv-picker" data-picker>
+        <div class="lv-chips" data-chips aria-live="polite"></div>
+        <input type="search" class="lv-picker-search" data-picker-search placeholder="Search {{ kind }}s" aria-label="Search {{ kind }}s">
+        <div class="lv-picker-list" role="group" aria-label="{{ kind|title }}s">
+            {% for item in items %}
+                <label class="lv-picker-item">
+                    <input type="checkbox" name="{{ name }}" value="{{ item.id }}" {% if item.id in selected %}checked{% endif %}>
+                    {% if item.category %}<span data-label="All of {{ item.label[10:] }}">📁 {{ item.label[10:] }} <small>(whole category)</small></span>
+                    {% else %}<span data-label="{{ item.label if kind == 'channel' else item.name }}">{{ item.label if kind == 'channel' else item.name }}</span>{% endif %}
+                </label>
+            {% endfor %}
+            <p class="lv-help lv-picker-empty" data-picker-empty hidden>Nothing matches.</p>
+        </div>
+    </div>
+{% endmacro %}
+
 <section class="panel">
     <h2>Levels &amp; XP</h2>
-    <p class="lv-help">Members get 15-25 XP (times the XP rate) for a message, at most once a minute. Bots, webhooks and the channels and roles below get none.</p>
-    <form method="post">
+    <p class="lv-help">Members earn XP by chatting and level up as it adds up. Change what you like below, then press <strong>Save level settings</strong> at the bottom.</p>
+    <form method="post" id="lv-settings">
         <input type="hidden" name="key" value="{{ admin_key }}">
         <input type="hidden" name="guild_id" value="{{ guild_id }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="action" value="save_levels">
-        <div class="lv-grid">
-            <label>Level-up message goes to
-                <select name="announce">
-                    {% for mode, label in announce_labels %}<option value="{{ mode }}" {% if settings.announce == mode %}selected{% endif %}>{{ label }}</option>{% endfor %}
-                </select>
+
+        <fieldset class="lv-step">
+            <legend>Level-up messages</legend>
+            <p class="lv-help">Where Sana tells everyone that a member reached a new level.</p>
+            <div class="lv-options">
+                {% for mode, title, detail in announce_options %}
+                    <label class="lv-option">
+                        <input type="radio" name="announce" value="{{ mode }}" {% if settings.announce == mode %}checked{% endif %}>
+                        <span><strong>{{ title }}</strong><small>{{ detail }}</small></span>
+                    </label>
+                {% endfor %}
+            </div>
+            <div class="lv-reveal" data-show-if="announce=channel">
+                <label>Channel for level-up messages
+                    {{ channel_picker('announce_channel', settings.announce_channel) }}
+                </label>
+            </div>
+            <div class="lv-reveal" data-show-if="announce!=off">
+                <label for="lv-message">Message</label>
+                <div class="lv-insert" role="group" aria-label="Add to the message">
+                    <span class="lv-help">Add:</span>
+                    <button type="button" class="secondary" data-insert="{player}">Member (mention)</button>
+                    <button type="button" class="secondary" data-insert="{player_name}">Member's name</button>
+                    <button type="button" class="secondary" data-insert="{level}">Level</button>
+                    <button type="button" class="secondary" data-insert="{server}">Server name</button>
+                </div>
+                <textarea id="lv-message" name="message" rows="2" maxlength="{{ max_message }}">{{ settings.message }}</textarea>
+                <div class="lv-preview" aria-live="polite">
+                    <span class="lv-help">Preview</span>
+                    <div data-message-preview data-server="{{ guild_name }}">{{ settings.message }}</div>
+                </div>
+            </div>
+        </fieldset>
+
+        <fieldset class="lv-step">
+            <legend>How fast members level up</legend>
+            <p class="lv-help">Each message (at most one a minute) gives 15 to 25 XP, multiplied by this speed.</p>
+            <div class="lv-rate">
+                <input type="range" min="0.1" max="5" step="0.05" value="{{ settings.xp_rate }}" data-rate-slider aria-label="XP speed">
+                <label class="lv-rate-number">
+                    <input type="number" name="xp_rate" min="0.1" max="5" step="0.05" value="{{ settings.xp_rate }}" data-rate-number aria-label="XP speed (times)"> &times;
+                </label>
+            </div>
+            <div class="lv-insert" role="group" aria-label="Speed presets">
+                <button type="button" class="secondary" data-rate="0.5">Slower (0.5&times;)</button>
+                <button type="button" class="secondary" data-rate="1">Normal (1&times;)</button>
+                <button type="button" class="secondary" data-rate="1.5">Faster (1.5&times;)</button>
+                <button type="button" class="secondary" data-rate="2">Much faster (2&times;)</button>
+            </div>
+            <p class="lv-rate-explain" data-rate-explain>At {{ settings.xp_rate }}&times;, a message gives about {{ (20 * settings.xp_rate)|round|int }} XP.</p>
+        </fieldset>
+
+        <fieldset class="lv-step">
+            <legend>Where XP doesn't count</legend>
+            <p class="lv-help">Bots and webhooks never get XP. Tick channels (or whole categories) and roles that shouldn't either, such as spam, bot-command or muted roles.</p>
+            <div class="lv-two">
+                <div>
+                    <strong class="lv-sub">Channels and categories</strong>
+                    {% if channels %}
+                        {{ check_picker('no_xp_channels', channels, settings.no_xp_channels, 'channel') }}
+                    {% else %}
+                        <input name="no_xp_channels" value="{{ settings.no_xp_channels|join(' ') }}" placeholder="Channel IDs, space separated">
+                    {% endif %}
+                </div>
+                <div>
+                    <strong class="lv-sub">Roles</strong>
+                    {% if roles %}
+                        {{ check_picker('no_xp_roles', roles, settings.no_xp_roles, 'role') }}
+                    {% else %}
+                        <input name="no_xp_roles" value="{{ settings.no_xp_roles|join(' ') }}" placeholder="Role IDs, space separated">
+                    {% endif %}
+                </div>
+            </div>
+        </fieldset>
+
+        <fieldset class="lv-step">
+            <legend>Voice chat</legend>
+            <label class="lv-switch-row">
+                <input type="checkbox" name="voice_xp" value="1" {% if settings.voice_xp %}checked{% endif %}>
+                <span><strong>Give XP for time in voice chat</strong>
+                    <small>Every minute in a voice channel with at least one other person who isn't deafened. Deafened members, the AFK channel and the channels and roles above get none. It also counts as an active day for streaks.</small></span>
             </label>
-            <label>Level-up channel (when "a set channel")
-                {{ channel_picker('announce_channel', settings.announce_channel) }}
-            </label>
-            <label>XP rate
-                <input type="number" name="xp_rate" min="0.1" max="5" step="0.05" value="{{ settings.xp_rate }}">
-            </label>
-            <label>/rank shows
-                <select name="rank_card">
-                    <option value="image" {% if settings.rank_card == 'image' %}selected{% endif %}>A picture card (avatar and progress bar)</option>
-                    <option value="text" {% if settings.rank_card == 'text' %}selected{% endif %}>A text card</option>
-                </select>
-            </label>
-            <label>No XP in these channels or categories
-                {% if channels %}
-                    <select name="no_xp_channels" multiple>
-                        {% for channel in channels %}<option value="{{ channel.id }}" {% if channel.id in settings.no_xp_channels %}selected{% endif %}>{{ channel.label }}</option>{% endfor %}
-                    </select>
-                {% else %}
-                    <input name="no_xp_channels" value="{{ settings.no_xp_channels|join(' ') }}" placeholder="Channel IDs, space separated">
-                {% endif %}
-            </label>
-            <label>No XP for members with these roles
-                {% if roles %}
-                    <select name="no_xp_roles" multiple>
-                        {% for role in roles %}<option value="{{ role.id }}" {% if role.id in settings.no_xp_roles %}selected{% endif %}>{{ role.name }}</option>{% endfor %}
-                    </select>
-                {% else %}
-                    <input name="no_xp_roles" value="{{ settings.no_xp_roles|join(' ') }}" placeholder="Role IDs, space separated">
-                {% endif %}
-            </label>
-            <label class="lv-check"><input type="checkbox" name="voice_xp" value="1" {% if settings.voice_xp %}checked{% endif %}> Give XP for time in voice chat</label>
-            <label>Voice XP per minute (times the XP rate)
-                <input type="number" name="voice_xp_per_minute" min="1" max="{{ voice_xp_max }}" value="{{ settings.voice_xp_per_minute }}">
-            </label>
+            <div class="lv-reveal" data-show-if="voice_xp">
+                <label>XP per minute in voice (multiplied by the speed above)
+                    <input type="number" name="voice_xp_per_minute" min="1" max="{{ voice_xp_max }}" value="{{ settings.voice_xp_per_minute }}" class="lv-small-input">
+                </label>
+            </div>
+        </fieldset>
+
+        <fieldset class="lv-step">
+            <legend>What /rank shows</legend>
+            <div class="lv-options">
+                <label class="lv-option">
+                    <input type="radio" name="rank_card" value="image" {% if settings.rank_card == 'image' %}checked{% endif %}>
+                    <span><strong>A picture card</strong><small>Avatar, level and a progress bar. Change its colour and background in "Rank card" below.</small></span>
+                </label>
+                <label class="lv-option">
+                    <input type="radio" name="rank_card" value="text" {% if settings.rank_card == 'text' %}checked{% endif %}>
+                    <span><strong>A text card</strong><small>The same details as a plain Discord message.</small></span>
+                </label>
+            </div>
+        </fieldset>
+
+        <div class="lv-savebar">
+            <button type="submit">Save level settings</button>
+            <span class="lv-help" data-unsaved hidden>You have unsaved changes.</span>
         </div>
-        <p class="lv-help">Voice XP: members get XP every minute they are in a voice channel with at least one other person who isn't deafened. Deafened members, the AFK channel and the no-XP channels and roles above get none. A minute in voice counts as an active day for streaks and member of the week.</p>
-        <div class="lv-block">
-            <label>Level-up message
-                <textarea name="message" rows="2" maxlength="{{ max_message }}">{{ settings.message }}</textarea>
-            </label>
-            <p class="lv-help">You can use <code>{player}</code> (mention), <code>{player_name}</code>, <code>{level}</code> and <code>{server}</code>.</p>
-        </div>
-        <button type="submit">Save level settings</button>
     </form>
 </section>
+<script>
+(function () {
+    var form = document.getElementById("lv-settings");
+    if (!form) { return; }
+
+    // Show parts of the form only when they apply.
+    function updateReveals() {
+        form.querySelectorAll("[data-show-if]").forEach(function (box) {
+            var rule = box.getAttribute("data-show-if");
+            var show;
+            if (rule.indexOf("!=") > 0) {
+                var parts = rule.split("!=");
+                var picked = form.querySelector('input[name="' + parts[0] + '"]:checked');
+                show = !picked || picked.value !== parts[1];
+            } else if (rule.indexOf("=") > 0) {
+                var pair = rule.split("=");
+                var chosen = form.querySelector('input[name="' + pair[0] + '"]:checked');
+                show = !!chosen && chosen.value === pair[1];
+            } else {
+                var box2 = form.querySelector('input[name="' + rule + '"]');
+                show = !!box2 && box2.checked;
+            }
+            box.hidden = !show;
+        });
+    }
+
+    // Searchable tick-box lists with the chosen items shown as tags.
+    form.querySelectorAll("[data-picker]").forEach(function (picker) {
+        var chips = picker.querySelector("[data-chips]");
+        var search = picker.querySelector("[data-picker-search]");
+        var empty = picker.querySelector("[data-picker-empty]");
+        var items = Array.prototype.slice.call(picker.querySelectorAll(".lv-picker-item"));
+        function drawChips() {
+            chips.textContent = "";
+            var count = 0;
+            items.forEach(function (item) {
+                var box = item.querySelector("input");
+                if (!box.checked) { return; }
+                count += 1;
+                var chip = document.createElement("button");
+                chip.type = "button";
+                chip.className = "lv-chip";
+                chip.textContent = item.querySelector("[data-label]").getAttribute("data-label") + " ×";
+                chip.title = "Remove";
+                chip.addEventListener("click", function () {
+                    box.checked = false;
+                    drawChips();
+                    form.dispatchEvent(new Event("change"));
+                });
+                chips.appendChild(chip);
+            });
+            if (!count) {
+                var none = document.createElement("span");
+                none.className = "lv-help";
+                none.textContent = "None chosen: XP counts everywhere.";
+                chips.appendChild(none);
+            }
+        }
+        picker.addEventListener("change", drawChips);
+        search.addEventListener("keydown", function (event) {
+            if (event.key === "Enter") { event.preventDefault(); }
+        });
+        search.addEventListener("input", function () {
+            var text = search.value.trim().toLowerCase();
+            var shown = 0;
+            items.forEach(function (item) {
+                var match = !text || item.textContent.toLowerCase().indexOf(text) !== -1;
+                item.hidden = !match;
+                if (match) { shown += 1; }
+            });
+            empty.hidden = shown > 0;
+        });
+        drawChips();
+    });
+
+    // XP speed: slider, number and presets stay in step, with a plain explanation.
+    var slider = form.querySelector("[data-rate-slider]");
+    var number = form.querySelector("[data-rate-number]");
+    var explain = form.querySelector("[data-rate-explain]");
+    function totalXp(level) {
+        var total = 0;
+        for (var step = 0; step < level; step += 1) { total += 5 * step * step + 50 * step + 100; }
+        return total;
+    }
+    function describeRate() {
+        var rate = parseFloat(number.value);
+        if (!(rate >= 0.1 && rate <= 5)) {
+            explain.textContent = "Choose a speed from 0.1× to 5×.";
+            return;
+        }
+        var perMessage = 20 * rate;
+        var messages = function (level) { return Math.ceil(totalXp(level) / perMessage).toLocaleString(); };
+        var speed = rate < 0.95 ? "Slower than normal" : rate > 1.05 ? "Faster than normal" : "Normal speed";
+        explain.textContent = speed + ": a message gives about " + Math.round(perMessage) + " XP, so level 5 takes about " +
+            messages(5) + " messages, level 10 about " + messages(10) + " and level 20 about " + messages(20) + ".";
+    }
+    slider.addEventListener("input", function () { number.value = slider.value; describeRate(); });
+    number.addEventListener("input", function () { slider.value = number.value; describeRate(); });
+    form.querySelectorAll("[data-rate]").forEach(function (button) {
+        button.addEventListener("click", function () {
+            number.value = slider.value = button.getAttribute("data-rate");
+            describeRate();
+            form.dispatchEvent(new Event("change"));
+        });
+    });
+    describeRate();
+
+    // Level-up message: buttons that add a placeholder, and a live preview.
+    var message = form.querySelector("#lv-message");
+    var preview = form.querySelector("[data-message-preview]");
+    function escapeHtml(text) {
+        return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    function drawPreview() {
+        var server = preview.getAttribute("data-server") || "your server";
+        var text = escapeHtml(message.value || "")
+            .split("{player}").join('<span class="lv-mention">@Sample member</span>')
+            .split("{player_name}").join("Sample member")
+            .split("{level}").join("5")
+            .split("{server}").join(escapeHtml(server))
+            .replace(/\\*\\*(.+?)\\*\\*/g, "<strong>$1</strong>")
+            .replace(/\\*(.+?)\\*/g, "<em>$1</em>")
+            .replace(/\\n/g, "<br>");
+        preview.innerHTML = text || '<span class="lv-help">(empty: Sana uses the default message)</span>';
+    }
+    form.querySelectorAll("[data-insert]").forEach(function (button) {
+        button.addEventListener("click", function () {
+            var piece = button.getAttribute("data-insert");
+            var start = message.selectionStart, end = message.selectionEnd;
+            message.value = message.value.slice(0, start) + piece + message.value.slice(end);
+            message.focus();
+            message.selectionStart = message.selectionEnd = start + piece.length;
+            drawPreview();
+            form.dispatchEvent(new Event("change"));
+        });
+    });
+    message.addEventListener("input", drawPreview);
+    drawPreview();
+
+    // Remind about saving.
+    var unsaved = form.querySelector("[data-unsaved]");
+    function markUnsaved() { unsaved.hidden = false; updateReveals(); }
+    form.addEventListener("change", markUnsaved);
+    form.addEventListener("input", function (event) {
+        if (!event.target.matches("[data-picker-search]")) { unsaved.hidden = false; }
+    });
+    updateReveals();
+})();
+</script>
 
 <section class="panel">
     <h2>Level roles</h2>
@@ -1294,8 +1554,13 @@ def create_levels_blueprint(deps):
             "Levels & Activity",
             "XP and levels, voice XP, level roles, the rank card, seasons, activity streaks, member of the week, server anniversaries and the MEE6 import.",
             LEVELS_BODY,
-            announce_labels=[("current", "The channel the member is chatting in"), ("channel", "A set channel"),
-                             ("dm", "A direct message"), ("off", "Nowhere (no message)")],
+            announce_options=[
+                ("current", "Where they're chatting", "In the channel where the member sent the message that levelled them up."),
+                ("channel", "One channel", "Every level-up goes to a channel you choose."),
+                ("dm", "Direct message", "Only the member sees it."),
+                ("off", "Don't announce", "Members still level up and get level roles, quietly."),
+            ],
+            guild_name=next((item["name"] for item in options if str(item["id"]) == guild_id), ""),
             background_max_mb=CARD_BACKGROUND_MAX_BYTES // (1024 * 1024),
             card_preview_url=url_for("levels.card_preview", key=admin_key, guild_id=guild_id, v=settings["card_color"].lstrip("#")),
             has_background=has_background,

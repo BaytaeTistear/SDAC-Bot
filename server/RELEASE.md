@@ -1,3 +1,14 @@
+# Sana-Chan Version 4.8.1 Experimental
+
+Version 4.8.1 makes the "Levels & XP" settings on the Levels & Activity page easier to use.
+
+- **Grouped into steps.** The settings are split into "Level-up messages", "How fast members level up", "Where XP doesn't count", "Voice chat" and "What /rank shows", each with a short explanation.
+- **Clearer choices.** Where level-up messages go and what `/rank` shows are now cards to click, each saying what it does. The channel picker only appears when you choose "One channel", the message box is hidden when you choose "Don't announce", and the voice XP amount only appears when voice XP is on.
+- **Level-up message helpers.** Buttons add the member, their name, the level or the server name to the message, and a preview shows how it will look in Discord.
+- **XP speed.** A slider and presets (slower, normal, faster, much faster) replace the bare number box, with a plain explanation of about how many messages it takes to reach levels 5, 10 and 20.
+- **No-XP channels and roles.** The hard-to-use multi-select boxes are now searchable tick-box lists, with the chosen channels and roles shown as tags you can click to remove. Whole categories are marked as such.
+- The Save button stays in view at the bottom while you scroll, with a reminder when you have unsaved changes.
+
 # Sana-Chan Version 4.8.0 Experimental
 
 Version 4.8.0 adds voice chat XP, rank card colours and backgrounds, seasons and undo to levels, and splits `bot.py` into smaller files.
