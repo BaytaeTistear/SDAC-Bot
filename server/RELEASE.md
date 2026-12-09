@@ -1,3 +1,12 @@
+# Sana-Chan Version 4.8.2 Experimental
+
+Version 4.8.2 makes it obvious which channels and roles get no XP on the Levels & Activity page.
+
+- **Every row says what it does.** Ticked channels and roles turn red and say "No XP"; the rest say "XP counts" in green. Channels inside a ticked category say "No XP (category)", so you can see what a category covers.
+- **A clear summary.** Above each list it says, for example, "No XP for 2 channels (plus 3 channels in chosen categories)", with each choice as a red tag you can click to remove.
+- **Show chosen only** hides everything that isn't ticked, and **Clear all** unticks the whole list.
+- Readable in both the dark and light themes.
+
 # Sana-Chan Version 4.8.1 Experimental
 
 Version 4.8.1 makes the "Levels & XP" settings on the Levels & Activity page easier to use.

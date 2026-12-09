@@ -202,15 +202,41 @@ LEVELS_BODY = """
     .lv-rate-explain { font-size: 14px; margin: 6px 0 0; }
     .lv-two { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
     .lv-sub { display: block; margin: 10px 0 6px; }
-    .lv-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; min-height: 28px; }
-    .lv-chip { background: var(--ui-primary, #7c9cff); border: 0; border-radius: 999px; color: #fff; cursor: pointer; font-size: 13px; margin: 0; padding: 3px 10px; width: auto !important; }
-    .lv-chip:hover, .lv-chip:focus-visible { filter: brightness(1.15); }
-    .lv-picker-list { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-top: 6px; max-height: 220px; overflow-y: auto; padding: 4px; }
-    .lv-picker-item { align-items: center; border-radius: 6px; cursor: pointer; display: flex !important; gap: 8px; margin: 0 !important; padding: 5px 8px; }
+    .lv-picker-head { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; margin-bottom: 6px; }
+    .lv-picker-count { font-weight: 600; }
+    .lv-picker-count.none { color: var(--ui-muted, #94a3b8); font-weight: 400; }
+    .lv-picker-tools { display: flex; gap: 6px; }
+    .lv-picker .lv-picker-tools button { min-height: 0 !important; font-size: 13px; margin: 0; padding: 3px 10px; width: auto !important; }
+    .lv-picker .lv-picker-tools button[aria-pressed=true] { background: var(--ui-primary, #7c9cff) !important; border-color: var(--ui-primary, #7c9cff) !important; color: #fff !important; }
+    .lv-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .lv-chips:empty { display: none; }
+    .lv-picker .lv-chip { min-height: 0 !important; align-items: center; background: rgba(220, 53, 69, .16) !important; border: 1px solid rgba(220, 53, 69, .6) !important; border-radius: 999px; color: inherit !important; cursor: pointer; display: inline-flex; font-size: 13px; gap: 6px; margin: 0; padding: 3px 6px 3px 10px; width: auto !important; }
+    .lv-picker .lv-chip b { background: rgba(255, 255, 255, .12); border-radius: 999px; font-size: 12px; line-height: 1; padding: 3px 6px; }
+    .lv-picker .lv-chip:hover b, .lv-picker .lv-chip:focus-visible b { background: rgba(220, 53, 69, .8); color: #fff; }
+    .lv-picker-list { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-top: 6px; max-height: 260px; overflow-y: auto; padding: 4px; }
+    .lv-picker-item { align-items: center; border: 1px solid transparent; border-radius: 6px; cursor: pointer; display: flex !important; gap: 10px; margin: 0 0 2px !important; padding: 6px 8px; }
     .lv-picker-item:hover { background: rgba(255, 255, 255, .05); }
     .lv-picker-item[hidden] { display: none !important; }
-    .lv-picker-item input { width: auto !important; }
+    .lv-picker-item input { accent-color: #dc3545; flex: none; height: 18px; margin: 0; width: 18px !important; }
+    .lv-picker-item > span:not(.lv-state) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .lv-picker-item small { color: var(--ui-muted, #94a3b8); }
+    .lv-state { border-radius: 999px; flex: none; font-size: 12px; padding: 2px 8px; white-space: nowrap; }
+    .lv-state::before { content: "XP counts"; }
+    .lv-picker-item .lv-state { background: rgba(25, 135, 84, .14); color: #7ad3a5; }
+    .lv-picker-item.is-on { background: rgba(220, 53, 69, .14); border-color: rgba(220, 53, 69, .55); font-weight: 600; }
+    .lv-picker-item.is-on .lv-state { background: #dc3545; color: #fff; }
+    .lv-picker-item.is-on .lv-state::before { content: "✕ No XP"; }
+    .lv-picker-item.is-covered { background: rgba(220, 53, 69, .07); }
+    .lv-picker-item.is-covered .lv-state { background: rgba(220, 53, 69, .25); color: #f1a1a9; }
+    .lv-picker-item.is-covered .lv-state::before { content: "No XP (category)"; }
+    html.sdac-light .lv-picker .lv-chip { background: #f8d7da !important; border-color: #dc3545 !important; color: #842029 !important; }
+    html.sdac-light .lv-picker .lv-chip b { background: rgba(132, 32, 41, .12); }
+    html.sdac-light .lv-picker .lv-chip:hover b { color: #fff; }
+    html.sdac-light .lv-picker-item .lv-state { background: #d1e7dd; color: #0f5132; }
+    html.sdac-light .lv-picker-item.is-on { background: #f8d7da; border-color: #dc3545; }
+    html.sdac-light .lv-picker-item.is-on .lv-state { background: #dc3545; color: #fff; }
+    html.sdac-light .lv-picker-item.is-covered { background: #fcebec; }
+    html.sdac-light .lv-picker-item.is-covered .lv-state { background: #f5c2c7; color: #842029; }
     .lv-small-input { max-width: 140px; }
     .lv-savebar { align-items: center; background: var(--ui-surface, #1b1d22); border-top: 1px solid var(--ui-border, #30333b); bottom: 0; display: flex; gap: 14px; padding: 12px 0 4px; position: sticky; z-index: 2; }
     [data-show-if][hidden] { display: none !important; }
@@ -260,15 +286,23 @@ LEVELS_BODY = """
 {% endmacro %}
 
 {% macro check_picker(name, items, selected, kind) %}
-    <div class="lv-picker" data-picker>
-        <div class="lv-chips" data-chips aria-live="polite"></div>
+    <div class="lv-picker" data-picker data-kind="{{ kind }}">
+        <div class="lv-picker-head">
+            <span class="lv-picker-count" data-picker-count aria-live="polite"></span>
+            <span class="lv-picker-tools">
+                <button type="button" class="secondary" data-picker-only aria-pressed="false">Show chosen only</button>
+                <button type="button" class="secondary" data-picker-clear>Clear all</button>
+            </span>
+        </div>
+        <div class="lv-chips" data-chips></div>
         <input type="search" class="lv-picker-search" data-picker-search placeholder="Search {{ kind }}s" aria-label="Search {{ kind }}s">
         <div class="lv-picker-list" role="group" aria-label="{{ kind|title }}s">
             {% for item in items %}
-                <label class="lv-picker-item">
+                <label class="lv-picker-item{% if item.id in selected %} is-on{% endif %}" data-id="{{ item.id }}" data-parent="{{ item.parent or '' }}">
                     <input type="checkbox" name="{{ name }}" value="{{ item.id }}" {% if item.id in selected %}checked{% endif %}>
-                    {% if item.category %}<span data-label="All of {{ item.label[10:] }}">📁 {{ item.label[10:] }} <small>(whole category)</small></span>
+                    {% if item.category %}<span data-label="{{ item.label[10:] }} (category)">📁 {{ item.label[10:] }} <small>(whole category)</small></span>
                     {% else %}<span data-label="{{ item.label if kind == 'channel' else item.name }}">{{ item.label if kind == 'channel' else item.name }}</span>{% endif %}
+                    <span class="lv-state" aria-hidden="true"></span>
                 </label>
             {% endfor %}
             <p class="lv-help lv-picker-empty" data-picker-empty hidden>Nothing matches.</p>
@@ -338,7 +372,7 @@ LEVELS_BODY = """
 
         <fieldset class="lv-step">
             <legend>Where XP doesn't count</legend>
-            <p class="lv-help">Bots and webhooks never get XP. Tick channels (or whole categories) and roles that shouldn't either, such as spam, bot-command or muted roles.</p>
+            <p class="lv-help">Bots and webhooks never get XP. Tick the channels (or whole categories) and roles that shouldn't either, such as spam or bot-command channels and muted roles. Ticked rows turn red and say <strong>No XP</strong>; everything else says <strong>XP counts</strong>.</p>
             <div class="lv-two">
                 <div>
                     <strong class="lv-sub">Channels and categories</strong>
@@ -419,53 +453,90 @@ LEVELS_BODY = """
         });
     }
 
-    // Searchable tick-box lists with the chosen items shown as tags.
+    // Searchable tick-box lists: chosen rows are marked "No XP", listed as tags, and can be shown on their own.
     form.querySelectorAll("[data-picker]").forEach(function (picker) {
+        var kind = picker.getAttribute("data-kind");
         var chips = picker.querySelector("[data-chips]");
+        var count = picker.querySelector("[data-picker-count]");
         var search = picker.querySelector("[data-picker-search]");
         var empty = picker.querySelector("[data-picker-empty]");
+        var onlyButton = picker.querySelector("[data-picker-only]");
+        var clearButton = picker.querySelector("[data-picker-clear]");
         var items = Array.prototype.slice.call(picker.querySelectorAll(".lv-picker-item"));
-        function drawChips() {
-            chips.textContent = "";
-            var count = 0;
-            items.forEach(function (item) {
-                var box = item.querySelector("input");
-                if (!box.checked) { return; }
-                count += 1;
-                var chip = document.createElement("button");
-                chip.type = "button";
-                chip.className = "lv-chip";
-                chip.textContent = item.querySelector("[data-label]").getAttribute("data-label") + " ×";
-                chip.title = "Remove";
-                chip.addEventListener("click", function () {
-                    box.checked = false;
-                    drawChips();
-                    form.dispatchEvent(new Event("change"));
-                });
-                chips.appendChild(chip);
-            });
-            if (!count) {
-                var none = document.createElement("span");
-                none.className = "lv-help";
-                none.textContent = "None chosen: XP counts everywhere.";
-                chips.appendChild(none);
-            }
-        }
-        picker.addEventListener("change", drawChips);
-        search.addEventListener("keydown", function (event) {
-            if (event.key === "Enter") { event.preventDefault(); }
-        });
-        search.addEventListener("input", function () {
+        var onlyChosen = false;
+        function labelOf(item) { return item.querySelector("[data-label]").getAttribute("data-label"); }
+        function filter() {
             var text = search.value.trim().toLowerCase();
             var shown = 0;
             items.forEach(function (item) {
                 var match = !text || item.textContent.toLowerCase().indexOf(text) !== -1;
+                if (onlyChosen && !item.classList.contains("is-on") && !item.classList.contains("is-covered")) { match = false; }
                 item.hidden = !match;
                 if (match) { shown += 1; }
             });
+            empty.textContent = onlyChosen && !text ? "Nothing chosen yet." : "Nothing matches.";
             empty.hidden = shown > 0;
+        }
+        function draw() {
+            var chosen = {};
+            items.forEach(function (item) {
+                var on = item.querySelector("input").checked;
+                item.classList.toggle("is-on", on);
+                if (on) { chosen[item.getAttribute("data-id")] = true; }
+            });
+            var covered = 0;
+            items.forEach(function (item) {
+                var parent = item.getAttribute("data-parent");
+                var isCovered = !item.classList.contains("is-on") && !!parent && !!chosen[parent];
+                item.classList.toggle("is-covered", isCovered);
+                if (isCovered) { covered += 1; }
+            });
+            chips.textContent = "";
+            var picked = items.filter(function (item) { return item.classList.contains("is-on"); });
+            picked.forEach(function (item) {
+                var chip = document.createElement("button");
+                chip.type = "button";
+                chip.className = "lv-chip";
+                chip.title = "Give XP here again";
+                chip.setAttribute("aria-label", "Remove " + labelOf(item));
+                chip.appendChild(document.createTextNode(labelOf(item)));
+                var cross = document.createElement("b");
+                cross.textContent = "\u2715";
+                chip.appendChild(cross);
+                chip.addEventListener("click", function () {
+                    item.querySelector("input").checked = false;
+                    draw();
+                    form.dispatchEvent(new Event("change"));
+                });
+                chips.appendChild(chip);
+            });
+            if (!picked.length) {
+                count.textContent = "None chosen: XP counts in every " + kind + ".";
+            } else {
+                count.textContent = "No XP for " + picked.length + " " + kind + (picked.length === 1 ? "" : "s") +
+                    (covered ? " (plus " + covered + " channel" + (covered === 1 ? "" : "s") + " in chosen categories)" : "") + ":";
+            }
+            count.classList.toggle("none", !picked.length);
+            clearButton.hidden = !picked.length;
+            filter();
+        }
+        picker.addEventListener("change", draw);
+        onlyButton.addEventListener("click", function () {
+            onlyChosen = !onlyChosen;
+            onlyButton.setAttribute("aria-pressed", onlyChosen ? "true" : "false");
+            onlyButton.textContent = onlyChosen ? "Show all" : "Show chosen only";
+            filter();
         });
-        drawChips();
+        clearButton.addEventListener("click", function () {
+            items.forEach(function (item) { item.querySelector("input").checked = false; });
+            draw();
+            form.dispatchEvent(new Event("change"));
+        });
+        search.addEventListener("keydown", function (event) {
+            if (event.key === "Enter") { event.preventDefault(); }
+        });
+        search.addEventListener("input", filter);
+        draw();
     });
 
     // XP speed: slider, number and presets stay in step, with a plain explanation.
@@ -1119,7 +1190,8 @@ def create_levels_blueprint(deps):
                 if kind in TEXT_CHANNEL_TYPES:
                     parent = categories.get(str(item.get("parent_id") or ""), "")
                     label = f"#{item.get('name', '')}" + (f" ({parent})" if parent else "")
-                    channels.append({"id": str(item["id"]), "label": label, "category": False})
+                    channels.append({"id": str(item["id"]), "label": label, "category": False,
+                                     "parent": str(item.get("parent_id") or "")})
                 elif kind == CATEGORY_CHANNEL_TYPE:
                     channels.append({"id": str(item["id"]), "label": f"Category: {item.get('name', '')}", "category": True})
         data, error = deps["discord_api"]("GET", f"/guilds/{guild_id}/roles")
