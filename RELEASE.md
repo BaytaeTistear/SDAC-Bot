@@ -1,3 +1,15 @@
+# Sana-Chan Version 4.8.3 Experimental
+
+Version 4.8.3 makes reaction roles more reliable and easier to set up.
+
+- **Members are told what happened.** With buttons or a dropdown, Sana privately tells the member exactly which roles they got or lost. If something blocks it, she says why: the role was deleted, or it's above Sana's role and a moderator needs to move her role higher.
+- **"Just one" emoji panels tidy up.** When a member reacts with a new choice, Sana takes back their old reaction, so the panel always shows what they really picked. This needs Manage Messages in that channel; without it the roles still swap.
+- **Choices keep their order** when you edit a panel, and editing only takes back the reactions you removed instead of redoing all of them.
+- **Panels show their title** in button and dropdown style too, plus a short line telling members how to use the panel.
+- **Deleted panels can be brought back.** If a panel's Discord message gets deleted, the page says so and offers "Post it again" with the same choices. Before, editing a panel could delete its Discord message if a reaction failed; now the panel is kept.
+- **Problem roles are greyed out.** Roles above Sana's role, or with moderator powers, can't be picked, with the reason shown next to them, and a note at the top says how many roles need Sana's role moved higher. Each saved panel lists its roles and flags any that can no longer be given.
+- **An easier page.** The page now uses click-to-choose cards for how members pick (buttons, dropdown or reactions) and how many roles they can have, numbered choices with a Remove button, the same role can't be added twice, and the error messages are clearer.
+
 # Sana-Chan Version 4.8.2 Experimental
 
 Version 4.8.2 makes it obvious which channels and roles get no XP on the Levels & Activity page.

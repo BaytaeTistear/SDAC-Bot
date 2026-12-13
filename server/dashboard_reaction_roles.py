@@ -9,7 +9,98 @@ from urllib.request import Request, urlopen
 
 from flask import Blueprint, abort, redirect, request, url_for
 
-from reaction_roles import canonical_reaction_role_emoji, ensure_reaction_role_schema
+from reaction_roles import (
+    CUSTOM_EMOJI_PATTERN,
+    canonical_reaction_role_emoji,
+    ensure_reaction_role_schema,
+)
+
+
+MAX_OPTIONS = 20
+MAX_HEALTH_CHECKS = 25
+# Administrator, Kick, Ban, Manage Channels, Manage Server, Manage Messages,
+# Manage Roles, Manage Webhooks, Manage Emojis: never hand these out from a panel.
+DANGEROUS_PERMISSIONS = sum(1 << bit for bit in (1, 2, 3, 4, 5, 13, 27, 28, 29))
+
+MODE_LABELS = {"multi": "Members can pick several", "single": "Members pick one"}
+DISPLAY_LABELS = {"reactions": "Emoji reactions", "buttons": "Buttons", "dropdown": "Dropdown menu"}
+PANEL_HINTS = {
+    ("reactions", "multi"): "React to get a role. Remove your reaction to give it back.",
+    ("reactions", "single"): "React to pick one. Picking another swaps it.",
+    ("buttons", "multi"): "Press a button to get a role. Press it again to remove it.",
+    ("buttons", "single"): "Press a button to pick one. Picking another swaps it.",
+    ("dropdown", "multi"): "Choose a role from the menu to get it. Choose it again to remove it.",
+    ("dropdown", "single"): "Choose one role from the menu. Picking another swaps it.",
+}
+
+
+def role_problem(role, guild_id, bot_top):
+    """Why Sana cannot hand out this role from a panel, or '' when she can."""
+    if role is None:
+        return "deleted"
+    if role.get("managed"):
+        return "belongs to a bot or integration"
+    if str(role.get("id")) == str(guild_id):
+        return "@everyone"
+    if int(role.get("permissions", "0") or 0) & DANGEROUS_PERMISSIONS:
+        return "has moderator powers"
+    if bot_top >= 0 and int(role.get("position", 0)) >= bot_top:
+        return "above Sana's role"
+    return ""
+
+
+def emoji_component(display):
+    custom = CUSTOM_EMOJI_PATTERN.fullmatch(display)
+    if custom:
+        return {"id": custom.group(2), "name": custom.group(1)}
+    return {"name": display}
+
+
+def build_message_payload(title, description, mode, display_mode, mappings, role_map):
+    """The Discord message for a panel. Returns (payload, error)."""
+    lines = [f"**{title}**"]
+    if description:
+        lines.append(description)
+    if display_mode == "reactions":
+        lines.append("")
+        lines.extend(f"{row['display']}  <@&{row['role_id']}>" for row in mappings)
+    lines.append(f"-# {PANEL_HINTS[(display_mode, mode)]}")
+    content = "\n".join(lines)
+    if len(content) > 1900:
+        return None, "The panel text is too long. Shorten the title or description."
+    components = []
+    label_limit = 80 if display_mode == "buttons" else 100
+    for row in mappings:
+        role_name = role_map.get(row["role_id"], {}).get("name", "Role")
+        row["display_label"] = row.get("label") or role_name
+        if display_mode != "reactions" and len(row["display_label"]) > label_limit:
+            return None, f"Labels must be {label_limit} characters or fewer for {DISPLAY_LABELS[display_mode].lower()}."
+    if display_mode == "buttons":
+        for offset in range(0, len(mappings), 5):
+            components.append({"type": 1, "components": [
+                {
+                    "type": 2, "style": 1, "label": row["display_label"],
+                    "emoji": emoji_component(row["display"]),
+                    "custom_id": f"sana_rr:{row['role_id']}",
+                }
+                for row in mappings[offset:offset + 5]
+            ]})
+    elif display_mode == "dropdown":
+        components = [{"type": 1, "components": [{
+            "type": 3, "custom_id": "sana_rr:dropdown",
+            "placeholder": "Pick a role" if mode == "single" else "Pick roles to add or remove",
+            "min_values": 1,
+            "max_values": 1 if mode == "single" else len(mappings),
+            "options": [
+                {
+                    "label": row["display_label"],
+                    "value": row["role_id"],
+                    "emoji": emoji_component(row["display"]),
+                }
+                for row in mappings
+            ],
+        }]}]
+    return {"content": content, "allowed_mentions": {"parse": []}, "components": components}, ""
 
 
 def create_reaction_roles_blueprint(deps):
@@ -57,6 +148,310 @@ def create_reaction_roles_blueprint(deps):
             error=1 if error else 0,
         ))
 
+    def bot_top_position(guild_id, roles):
+        bot_user, _ = api("GET", "/users/@me")
+        bot_member = None
+        if isinstance(bot_user, dict) and bot_user.get("id"):
+            bot_member, _ = api("GET", f"/guilds/{guild_id}/members/{bot_user['id']}")
+        bot_role_ids = {str(item) for item in bot_member.get("roles", [])} if isinstance(bot_member, dict) else set()
+        return max(
+            (int(role.get("position", 0)) for role in roles if str(role.get("id")) in bot_role_ids),
+            default=-1,
+        )
+
+    def server_emoji_values(emoji_response):
+        """Map 'name:id' keys to the full <a:name:id> form so animated emojis stay animated."""
+        values = {}
+        for item in emoji_response if isinstance(emoji_response, list) else []:
+            if isinstance(item, dict) and item.get("id") and item.get("name"):
+                prefix = "a" if item.get("animated") else ""
+                values[f"{item['name']}:{item['id']}"] = f"<{prefix}:{item['name']}:{item['id']}>"
+        return values
+
+    def emoji_display(key, server_values):
+        if key in server_values:
+            return server_values[key]
+        custom = re.fullmatch(r"([A-Za-z0-9_]{2,32}):(\d{15,22})", key)
+        return f"<:{custom.group(1)}:{custom.group(2)}>" if custom else key
+
+    def stored_options(connection, message_id):
+        return connection.execute(
+            "SELECT emoji,role_id,label,position FROM reaction_role_options "
+            "WHERE message_id = ? ORDER BY position, emoji",
+            (message_id,),
+        ).fetchall()
+
+    def add_reactions(channel_id, message_id, mappings):
+        for row in mappings:
+            _, error = api(
+                "PUT",
+                f"/channels/{channel_id}/messages/{message_id}/reactions/{quote(row['emoji'], safe='')}/@me",
+            )
+            if error:
+                return (
+                    f"Sana couldn't add the {row['display']} reaction. She needs Add Reactions "
+                    f"(and Use External Emojis for emojis from other servers) in that channel. {error}"
+                )
+        return ""
+
+    def save_options(connection, message_id, mappings):
+        connection.execute("DELETE FROM reaction_role_options WHERE message_id = ?", (message_id,))
+        for position, row in enumerate(mappings):
+            connection.execute(
+                "INSERT INTO reaction_role_options (message_id,emoji,role_id,label,position) VALUES (?,?,?,?,?)",
+                (message_id, row["emoji"], row["role_id"], row.get("label", ""), position),
+            )
+
+    def handle_delete(guild_id, actor_id, actor_name):
+        message_id = request.form.get("message_id", "")
+        with deps["database"]() as connection:
+            ensure_reaction_role_schema(connection)
+            panel = connection.execute(
+                "SELECT channel_id FROM reaction_role_panels WHERE message_id = ? AND guild_id = ?",
+                (message_id, guild_id),
+            ).fetchone()
+        if not panel:
+            return dashboard_url(guild_id, "That panel was already deleted.", True)
+        _, error = api("DELETE", f"/channels/{panel['channel_id']}/messages/{message_id}")
+        if error and "HTTP 404" not in error:
+            return dashboard_url(guild_id, f"Could not delete the Discord message: {error}", True)
+        with deps["database"]() as connection:
+            connection.execute("DELETE FROM reaction_role_options WHERE message_id = ?", (message_id,))
+            connection.execute("DELETE FROM reaction_role_panels WHERE message_id = ?", (message_id,))
+            deps["add_admin_audit_log"](
+                connection, guild_id, "reaction_role_panel_deleted", actor_id,
+                actor_name, "reaction_role_panel", message_id,
+            )
+        return dashboard_url(guild_id, "Panel deleted, along with its Discord message.")
+
+    def handle_repost(guild_id, actor_id, actor_name):
+        """Post a panel again when its Discord message was deleted, keeping every option."""
+        old_id = request.form.get("message_id", "")
+        with deps["database"]() as connection:
+            ensure_reaction_role_schema(connection)
+            panel = connection.execute(
+                "SELECT message_id,channel_id,title,description,mode,display_mode FROM reaction_role_panels "
+                "WHERE message_id = ? AND guild_id = ?",
+                (old_id, guild_id),
+            ).fetchone()
+            options = stored_options(connection, old_id) if panel else []
+        if not panel or not options:
+            return dashboard_url(guild_id, "That panel no longer exists.", True)
+        roles, role_error = api("GET", f"/guilds/{guild_id}/roles")
+        emoji_response, _ = api("GET", f"/guilds/{guild_id}/emojis")
+        if role_error or not isinstance(roles, list):
+            return dashboard_url(guild_id, "Could not load this server's roles. Check Sana is still in the server.", True)
+        role_map = {str(role["id"]): role for role in roles}
+        server_values = server_emoji_values(emoji_response)
+        mappings = [
+            {
+                "emoji": option["emoji"],
+                "display": emoji_display(option["emoji"], server_values),
+                "role_id": str(option["role_id"]),
+                "label": option["label"] or "",
+            }
+            for option in options
+        ]
+        payload, error = build_message_payload(
+            panel["title"], panel["description"], panel["mode"], panel["display_mode"], mappings, role_map,
+        )
+        if error:
+            return dashboard_url(guild_id, error, True)
+        message, error = api("POST", f"/channels/{panel['channel_id']}/messages", payload)
+        if error or not isinstance(message, dict) or not message.get("id"):
+            return dashboard_url(guild_id, f"Could not post the panel again: {error}", True)
+        new_id = str(message["id"])
+        if panel["display_mode"] == "reactions":
+            error = add_reactions(panel["channel_id"], new_id, mappings)
+            if error:
+                api("DELETE", f"/channels/{panel['channel_id']}/messages/{new_id}")
+                return dashboard_url(guild_id, error, True)
+        with deps["database"]() as connection:
+            connection.execute(
+                "INSERT INTO reaction_role_panels (message_id,guild_id,channel_id,title,description,mode,display_mode,created_by,created_at) "
+                "SELECT ?,guild_id,channel_id,title,description,mode,display_mode,created_by,created_at "
+                "FROM reaction_role_panels WHERE message_id = ?",
+                (new_id, old_id),
+            )
+            save_options(connection, new_id, mappings)
+            connection.execute("DELETE FROM reaction_role_options WHERE message_id = ?", (old_id,))
+            connection.execute("DELETE FROM reaction_role_panels WHERE message_id = ?", (old_id,))
+            deps["add_admin_audit_log"](
+                connection, guild_id, "reaction_role_panel_reposted", actor_id,
+                actor_name, "reaction_role_panel", new_id, f"replaces {old_id}",
+            )
+        return dashboard_url(guild_id, "Panel posted again. Members who already had the roles keep them.")
+
+    def handle_save(guild_id, action, actor_id, actor_name):
+        editing_panel = None
+        old_mappings = []
+        if action == "edit":
+            message_id = request.form.get("message_id", "").strip()
+            with deps["database"]() as connection:
+                ensure_reaction_role_schema(connection)
+                editing_panel = connection.execute(
+                    "SELECT message_id,channel_id,display_mode FROM reaction_role_panels "
+                    "WHERE message_id = ? AND guild_id = ?",
+                    (message_id, guild_id),
+                ).fetchone()
+                if editing_panel:
+                    old_mappings = stored_options(connection, message_id)
+            if not editing_panel:
+                return dashboard_url(guild_id, "That panel was deleted, so there's nothing to edit.", True)
+
+        channel_id = request.form.get("channel_id", "")
+        if action == "edit" and channel_id != str(editing_panel["channel_id"]):
+            return dashboard_url(guild_id, "A panel can't move channels. Delete it and make a new one instead.", True)
+        title = request.form.get("title", "").strip()[:100]
+        description = request.form.get("description", "").strip()[:500]
+        mode = request.form.get("mode", "multi")
+        display_mode = request.form.get("display_mode", "reactions")
+        if not channel_id.isdigit():
+            return dashboard_url(guild_id, "Choose the channel to post the panel in.", True)
+        if not title:
+            return dashboard_url(guild_id, "Give the panel a title.", True)
+        if mode not in MODE_LABELS or display_mode not in DISPLAY_LABELS:
+            return dashboard_url(guild_id, "Choose how members pick roles.", True)
+        mappings = []
+        used_roles = set()
+        for index in range(1, MAX_OPTIONS + 1):
+            emoji = (
+                request.form.get(f"server_emoji_{index}", "").strip()
+                or request.form.get(f"unicode_emoji_{index}", "").strip()
+            )
+            role_id = request.form.get(f"role_{index}", "").strip()
+            if not emoji and not role_id:
+                continue
+            number = len(mappings) + 1
+            if not emoji:
+                return dashboard_url(guild_id, f"Choice {number} needs an emoji.", True)
+            if not role_id.isdigit():
+                return dashboard_url(guild_id, f"Choice {number} needs a role.", True)
+            emoji_key = canonical_reaction_role_emoji(emoji)
+            if not emoji_key or (":" not in emoji_key and len(emoji_key) > 16):
+                return dashboard_url(guild_id, f"The emoji on choice {number} isn't one Discord can use.", True)
+            if any(row["emoji"] == emoji_key for row in mappings):
+                return dashboard_url(guild_id, f"Choice {number} uses an emoji that's already on this panel. Each choice needs its own.", True)
+            if role_id in used_roles:
+                return dashboard_url(guild_id, f"Choice {number} uses a role that's already on this panel.", True)
+            used_roles.add(role_id)
+            option_label = request.form.get(f"label_{index}", "").strip()
+            if len(option_label) > 100:
+                return dashboard_url(guild_id, f"The label on choice {number} is too long (100 characters at most).", True)
+            custom_emoji = CUSTOM_EMOJI_PATTERN.fullmatch(emoji)
+            mappings.append({
+                "emoji": emoji_key,
+                "display": emoji,
+                "role_id": role_id,
+                "label": option_label,
+                "custom_id": custom_emoji.group(2) if custom_emoji else "",
+            })
+        if not mappings:
+            return dashboard_url(guild_id, "Add at least one choice: an emoji and the role it gives.", True)
+
+        guild, error = api("GET", f"/guilds/{guild_id}")
+        channels, channel_error = api("GET", f"/guilds/{guild_id}/channels")
+        roles, role_error = api("GET", f"/guilds/{guild_id}/roles")
+        server_emojis, emoji_error = api("GET", f"/guilds/{guild_id}/emojis")
+        if error or channel_error or role_error or not isinstance(channels, list) or not isinstance(roles, list):
+            return dashboard_url(guild_id, "Could not load this server's roles and channels. Check Sana is still in the server.", True)
+        server_emoji_ids = {
+            str(item.get("id")) for item in (server_emojis or [])
+            if isinstance(item, dict) and item.get("id") and item.get("available") is not False
+        } if not emoji_error and isinstance(server_emojis, list) else set()
+        if any(row["custom_id"] and row["custom_id"] not in server_emoji_ids for row in mappings):
+            return dashboard_url(guild_id, "Use custom emojis from this server's own emoji list.", True)
+        selected_channel = next(
+            (channel for channel in channels
+             if str(channel.get("id")) == channel_id and channel.get("type") in {0, 5}),
+            None,
+        )
+        if not selected_channel:
+            return dashboard_url(guild_id, "Choose a text or announcement channel in this server.", True)
+        role_map = {str(role["id"]): role for role in roles}
+        bot_top = bot_top_position(guild_id, roles)
+        for row in mappings:
+            role = role_map.get(row["role_id"])
+            problem = role_problem(role, guild_id, bot_top)
+            if problem == "above Sana's role":
+                return dashboard_url(
+                    guild_id,
+                    f"Sana can't give {role.get('name', 'that role')}: it's above her own role. "
+                    "In Discord, open Server Settings → Roles and drag Sana's role above it.",
+                    True,
+                )
+            if problem:
+                name = role.get("name", "that role") if role else "A chosen role"
+                reasons = {
+                    "deleted": "One of the chosen roles was deleted. Pick another role for it.",
+                    "belongs to a bot or integration": f"{name} belongs to a bot or integration, so nobody can be given it.",
+                    "@everyone": "@everyone can't be on a panel.",
+                    "has moderator powers": f"{name} has moderator powers, so members can't give it to themselves.",
+                }
+                return dashboard_url(guild_id, reasons.get(problem, f"{name} can't be on a panel."), True)
+
+        payload, error = build_message_payload(title, description, mode, display_mode, mappings, role_map)
+        if error:
+            return dashboard_url(guild_id, error, True)
+        if action == "edit":
+            message_id = str(editing_panel["message_id"])
+            message, error = api("PATCH", f"/channels/{channel_id}/messages/{message_id}", payload)
+        else:
+            message, error = api("POST", f"/channels/{channel_id}/messages", payload)
+        if error or not isinstance(message, dict) or not message.get("id"):
+            if action == "edit" and "HTTP 404" in (error or ""):
+                return dashboard_url(guild_id, "The Discord message for this panel was deleted. Use “Post it again” below first.", True)
+            verb = "update" if action == "edit" else "post"
+            return dashboard_url(guild_id, f"Could not {verb} the panel in Discord: {error}", True)
+        message_id = str(message["id"])
+
+        if action == "edit" and editing_panel["display_mode"] == "reactions":
+            # Only take back reactions that are no longer on the panel, so the
+            # order and members' existing reactions stay as they were.
+            new_keys = {row["emoji"] for row in mappings} if display_mode == "reactions" else set()
+            for old in old_mappings:
+                if old["emoji"] in new_keys:
+                    continue
+                reaction_path = f"/channels/{channel_id}/messages/{message_id}/reactions/{quote(old['emoji'], safe='')}"
+                _, removal_error = api("DELETE", reaction_path)
+                if removal_error:
+                    api("DELETE", f"{reaction_path}/@me")
+        if display_mode == "reactions":
+            error = add_reactions(channel_id, message_id, mappings)
+            if error:
+                if action == "create":
+                    api("DELETE", f"/channels/{channel_id}/messages/{message_id}")
+                    return dashboard_url(guild_id, error, True)
+                # Keep the edited panel; save what changed and say what's missing.
+                notice_error = error
+            else:
+                notice_error = ""
+        else:
+            notice_error = ""
+
+        with deps["database"]() as connection:
+            ensure_reaction_role_schema(connection)
+            if action == "edit":
+                connection.execute(
+                    "UPDATE reaction_role_panels SET title=?,description=?,mode=?,display_mode=? "
+                    "WHERE message_id=? AND guild_id=?",
+                    (title, description, mode, display_mode, message_id, guild_id),
+                )
+            else:
+                connection.execute(
+                    "INSERT INTO reaction_role_panels (message_id,guild_id,channel_id,title,description,mode,display_mode,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                    (message_id, guild_id, channel_id, title, description, mode, display_mode, str(actor_id), deps["utc_now_iso"]()),
+                )
+            save_options(connection, message_id, mappings)
+            deps["add_admin_audit_log"](
+                connection, guild_id, "reaction_role_panel_edited" if action == "edit" else "reaction_role_panel_created", actor_id,
+                actor_name, "reaction_role_panel", message_id,
+                f"{title}; mode={mode}; display={display_mode}; options={len(mappings)}",
+            )
+        if notice_error:
+            return dashboard_url(guild_id, f"Saved, but {notice_error[0].lower()}{notice_error[1:]}", True)
+        return dashboard_url(guild_id, "Panel updated in Discord." if action == "edit" else "Panel posted in Discord.")
+
     @bp.route("/admin/reaction-roles", methods=["GET", "POST"])
     def manage():
         login_response = deps["require_admin_login"]("moderator")
@@ -70,7 +465,7 @@ def create_reaction_roles_blueprint(deps):
             guild_id = str(options[0]["id"]) if options else ""
         if not guild_id:
             return deps["admin_tool_shell"](
-                "Reaction Roles", "Create role selection panels for your community.",
+                "Reaction Roles", "Let members pick their own roles.",
                 "<p>No moderator-accessible servers are configured for this account.</p>",
             )
         scoped_guild(guild_id)
@@ -80,255 +475,35 @@ def create_reaction_roles_blueprint(deps):
             action = request.form.get("action", "create")
             actor_id, actor_name = deps["web_actor"]()
             if action == "delete":
-                message_id = request.form.get("message_id", "")
-                with deps["database"]() as connection:
-                    ensure_reaction_role_schema(connection)
-                    panel = connection.execute(
-                        "SELECT channel_id FROM reaction_role_panels WHERE message_id = ? AND guild_id = ?",
-                        (message_id, guild_id),
-                    ).fetchone()
-                if not panel:
-                    return dashboard_url(guild_id, "Panel not found.", True)
-                _, error = api("DELETE", f"/channels/{panel['channel_id']}/messages/{message_id}")
-                if error and "HTTP 404" not in error:
-                    return dashboard_url(guild_id, f"Could not delete the Discord panel: {error}", True)
-                with deps["database"]() as connection:
-                    connection.execute("DELETE FROM reaction_role_options WHERE message_id = ?", (message_id,))
-                    connection.execute("DELETE FROM reaction_role_panels WHERE message_id = ?", (message_id,))
-                    deps["add_admin_audit_log"](
-                        connection, guild_id, "reaction_role_panel_deleted", actor_id,
-                        actor_name, "reaction_role_panel", message_id,
-                    )
-                return dashboard_url(guild_id, "Reaction-role panel deleted.")
-
-            if action not in {"create", "edit"}:
-                return dashboard_url(guild_id, "Unknown reaction-role panel action.", True)
-            editing_panel = None
-            old_mappings = []
-            if action == "edit":
-                message_id = request.form.get("message_id", "").strip()
-                with deps["database"]() as connection:
-                    ensure_reaction_role_schema(connection)
-                    editing_panel = connection.execute(
-                        "SELECT message_id,channel_id,display_mode FROM reaction_role_panels "
-                        "WHERE message_id = ? AND guild_id = ?",
-                        (message_id, guild_id),
-                    ).fetchone()
-                    if editing_panel:
-                        old_mappings = connection.execute(
-                            "SELECT emoji,role_id FROM reaction_role_options WHERE message_id = ?",
-                            (message_id,),
-                        ).fetchall()
-                if not editing_panel:
-                    return dashboard_url(guild_id, "Panel not found; it may have been deleted already.", True)
-
-            channel_id = request.form.get("channel_id", "")
-            if action == "edit" and channel_id != str(editing_panel["channel_id"]):
-                return dashboard_url(guild_id, "An existing Discord message cannot be moved to another channel.", True)
-            title = request.form.get("title", "").strip()[:100]
-            description = request.form.get("description", "").strip()[:500]
-            mode = request.form.get("mode", "multi")
-            display_mode = request.form.get("display_mode", "reactions")
-            if not channel_id.isdigit() or not title or mode not in {"multi", "single"} or display_mode not in {"reactions", "buttons", "dropdown"}:
-                return dashboard_url(guild_id, "Choose a channel, title, and valid role/display mode.", True)
-            mappings = []
-            for index in range(1, 21):
-                emoji = (
-                    request.form.get(f"server_emoji_{index}", "").strip()
-                    or request.form.get(f"unicode_emoji_{index}", "").strip()
-                )
-                role_id = request.form.get(f"role_{index}", "").strip()
-                if not emoji and not role_id:
-                    continue
-                if not emoji or not role_id.isdigit():
-                    return dashboard_url(guild_id, "Each option needs both an emoji and a role.", True)
-                emoji_key = canonical_reaction_role_emoji(emoji)
-                if not emoji_key or (":" not in emoji_key and len(emoji_key) > 16):
-                    return dashboard_url(guild_id, f"Invalid emoji on option {index}.", True)
-                if any(row["emoji"] == emoji_key for row in mappings):
-                    return dashboard_url(guild_id, "Each option needs a unique emoji.", True)
-                custom_emoji = re.fullmatch(r"<a?:([A-Za-z0-9_]{2,32}):(\d{15,22})>", emoji)
-                option_label = request.form.get(f"label_{index}", "").strip()
-                if len(option_label) > 100:
-                    return dashboard_url(guild_id, f"Option labels must be 100 characters or fewer (option {index}).", True)
-                mappings.append({
-                    "emoji": emoji_key,
-                    "display": emoji,
-                    "role_id": role_id,
-                    "label": option_label,
-                    "custom_id": custom_emoji.group(2) if custom_emoji else "",
-                })
-            if not mappings:
-                return dashboard_url(guild_id, "Add at least one emoji and role option.", True)
-
-            guild, error = api("GET", f"/guilds/{guild_id}?with_counts=true")
-            channels, channel_error = api("GET", f"/guilds/{guild_id}/channels")
-            roles, role_error = api("GET", f"/guilds/{guild_id}/roles")
-            server_emojis, emoji_error = api("GET", f"/guilds/{guild_id}/emojis")
-            if error or channel_error or role_error or not isinstance(channels, list) or not isinstance(roles, list):
-                return dashboard_url(guild_id, "Could not load server roles/channels. Check Sana's server access.", True)
-            server_emoji_ids = {
-                str(item.get("id")) for item in (server_emojis or [])
-                if isinstance(item, dict) and item.get("id") and item.get("available") is not False
-            } if not emoji_error and isinstance(server_emojis, list) else set()
-            if any(row["custom_id"] and row["custom_id"] not in server_emoji_ids for row in mappings):
-                return dashboard_url(guild_id, "Choose a custom emoji from this server's emoji list, then try again.", True)
-            selected_channel = next(
-                (channel for channel in channels
-                 if str(channel.get("id")) == channel_id and channel.get("type") in {0, 5}),
-                None,
-            )
-            if not selected_channel:
-                return dashboard_url(guild_id, "Choose a text or announcement channel in this server.", True)
-            role_map = {str(role["id"]): role for role in roles}
-            bot_user, _ = api("GET", "/users/@me")
-            bot_member = None
-            if isinstance(bot_user, dict) and bot_user.get("id"):
-                bot_member, _ = api("GET", f"/guilds/{guild_id}/members/{bot_user['id']}")
-            bot_role_ids = set(bot_member.get("roles", [])) if isinstance(bot_member, dict) else set()
-            bot_top = max(
-                (int(role.get("position", 0)) for role in roles if str(role["id"]) in bot_role_ids),
-                default=-1,
-            )
-            dangerous = sum(1 << bit for bit in (1, 2, 3, 4, 5, 13, 27, 28, 29))
-            for mapping in mappings:
-                role = role_map.get(mapping["role_id"])
-                if not role or role.get("managed") or role["id"] == guild_id:
-                    return dashboard_url(guild_id, "A selected role is missing, managed, or @everyone.", True)
-                if int(role.get("position", 0)) >= bot_top:
-                    return dashboard_url(guild_id, "Move Sana's bot role above every role used in this panel.", True)
-                if int(role.get("permissions", "0")) & dangerous:
-                    return dashboard_url(
-                        guild_id,
-                        f"The role {role.get('name', '')} has privileged permissions and cannot be self-assigned.",
-                        True,
-                    )
-
-            lines = [f"**{title}**"]
-            if display_mode == "reactions":
-                if description:
-                    lines.append(description)
-                lines.extend(f"{row['display']} — <@&{row['role_id']}>" for row in mappings)
-            else:
-                lines = [description] if description else []
-                for mapping in mappings:
-                    role_name = role_map[mapping["role_id"]].get("name", "Role")
-                    mapping["display_label"] = mapping["label"] or role_name
-                    label_limit = 80 if display_mode == "buttons" else 100
-                    if len(mapping["display_label"]) > label_limit:
-                        return dashboard_url(guild_id, f"Option labels must be {label_limit} characters or fewer for {display_mode} panels.", True)
-            content = "\n".join(lines)
-            if len(content) > 1900:
-                return dashboard_url(guild_id, "Panel text is too long. Shorten the title or description.", True)
-            components = []
-            if display_mode == "buttons":
-                for offset in range(0, len(mappings), 5):
-                    row_components = []
-                    for mapping in mappings[offset:offset + 5]:
-                        role = role_map[mapping["role_id"]]
-                        emoji_payload = None
-                        if mapping["custom_id"]:
-                            custom = re.fullmatch(r"<a?:([A-Za-z0-9_]{2,32}):(\d{15,22})>", mapping["display"])
-                            emoji_payload = {"id": custom.group(2), "name": custom.group(1)}
-                        else:
-                            emoji_payload = {"name": mapping["display"]}
-                        row_components.append({
-                            "type": 2, "style": 1, "label": mapping["display_label"],
-                            "emoji": emoji_payload, "custom_id": f"sana_rr:{mapping['role_id']}",
-                        })
-                    components.append({"type": 1, "components": row_components})
-            elif display_mode == "dropdown":
-                select_options = []
-                for mapping in mappings:
-                    role = role_map[mapping["role_id"]]
-                    if mapping["custom_id"]:
-                        custom = re.fullmatch(r"<a?:([A-Za-z0-9_]{2,32}):(\d{15,22})>", mapping["display"])
-                        emoji_payload = {"id": custom.group(2), "name": custom.group(1)}
-                    else:
-                        emoji_payload = {"name": mapping["display"]}
-                    select_options.append({
-                        "label": mapping["display_label"],
-                        "value": mapping["role_id"],
-                        "emoji": emoji_payload,
-                    })
-                components = [{"type": 1, "components": [{
-                    "type": 3, "custom_id": "sana_rr:dropdown",
-                    "placeholder": "Choose a role",
-                    "min_values": 1,
-                    "max_values": 1 if mode == "single" else len(select_options),
-                    "options": select_options,
-                }]}]
-            message_payload = {
-                "content": content,
-                "allowed_mentions": {"parse": []},
-                "components": components,
-            }
-            if action == "edit":
-                message_id = str(editing_panel["message_id"])
-                message, error = api(
-                    "PATCH", f"/channels/{editing_panel['channel_id']}/messages/{message_id}",
-                    message_payload,
-                )
-            else:
-                message, error = api(
-                    "POST", f"/channels/{channel_id}/messages", message_payload,
-                )
-            if error or not isinstance(message, dict) or not message.get("id"):
-                verb = "update" if action == "edit" else "create"
-                return dashboard_url(guild_id, f"Could not {verb} the Discord panel: {error}", True)
-            message_id = str(message["id"])
-            if action == "edit" and editing_panel["display_mode"] == "reactions":
-                for old in old_mappings:
-                    _, removal_error = api(
-                        "DELETE",
-                        f"/channels/{channel_id}/messages/{message_id}/reactions/{quote(old['emoji'], safe='')}/@me",
-                    )
-                    if removal_error and "HTTP 404" not in removal_error:
-                        return dashboard_url(guild_id, f"Updated the message but could not refresh its old reactions: {removal_error}", True)
-            if display_mode == "reactions":
-                for mapping in mappings:
-                    _, error = api(
-                        "PUT",
-                        f"/channels/{channel_id}/messages/{message_id}/reactions/{quote(mapping['emoji'], safe='')}/@me",
-                    )
-                    if error:
-                        api("DELETE", f"/channels/{channel_id}/messages/{message_id}")
-                        return dashboard_url(
-                            guild_id,
-                            f"Could not add the {mapping['display']} reaction. Check Add Reactions and Use External Emojis permissions. {error}",
-                            True,
-                        )
-            with deps["database"]() as connection:
-                ensure_reaction_role_schema(connection)
-                if action == "edit":
-                    connection.execute(
-                        "UPDATE reaction_role_panels SET channel_id=?,title=?,description=?,mode=?,display_mode=? "
-                        "WHERE message_id=? AND guild_id=?",
-                        (channel_id, title, description, mode, display_mode, message_id, guild_id),
-                    )
-                    connection.execute("DELETE FROM reaction_role_options WHERE message_id = ?", (message_id,))
-                else:
-                    connection.execute(
-                        "INSERT INTO reaction_role_panels (message_id,guild_id,channel_id,title,description,mode,display_mode,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
-                        (message_id, guild_id, channel_id, title, description, mode, display_mode, str(actor_id), deps["utc_now_iso"]()),
-                    )
-                for mapping in mappings:
-                    connection.execute(
-                        "INSERT INTO reaction_role_options (message_id,emoji,role_id,label) VALUES (?,?,?,?)",
-                        (message_id, mapping["emoji"], mapping["role_id"], mapping["label"]),
-                    )
-                deps["add_admin_audit_log"](
-                    connection, guild_id, "reaction_role_panel_edited" if action == "edit" else "reaction_role_panel_created", actor_id,
-                    actor_name, "reaction_role_panel", message_id,
-                f"{title}; mode={mode}; display={display_mode}; options={len(mappings)}",
-                )
-            return dashboard_url(guild_id, "Reaction-role panel updated." if action == "edit" else "Reaction-role panel created.")
+                return handle_delete(guild_id, actor_id, actor_name)
+            if action == "repost":
+                return handle_repost(guild_id, actor_id, actor_name)
+            if action in {"create", "edit"}:
+                return handle_save(guild_id, action, actor_id, actor_name)
+            return dashboard_url(guild_id, "Unknown panel action.", True)
 
         channels, _ = api("GET", f"/guilds/{guild_id}/channels")
-        roles, _ = api("GET", f"/guilds/{guild_id}/roles")
+        all_roles, _ = api("GET", f"/guilds/{guild_id}/roles")
         emoji_response, emoji_error = api("GET", f"/guilds/{guild_id}/emojis")
-        channels = [item for item in (channels or []) if item.get("type") in {0, 5}]
-        roles = [item for item in (roles or []) if not item.get("managed") and str(item.get("id")) != guild_id]
+        all_roles = all_roles if isinstance(all_roles, list) else []
+        channels = sorted(
+            (item for item in (channels if isinstance(channels, list) else []) if item.get("type") in {0, 5}),
+            key=lambda item: int(item.get("position", 0)),
+        )
+        channel_names = {str(item["id"]): item.get("name", "") for item in channels}
+        bot_top = bot_top_position(guild_id, all_roles) if all_roles else -1
+        role_map = {str(role["id"]): role for role in all_roles}
+        roles = []
+        for role in sorted(all_roles, key=lambda item: -int(item.get("position", 0))):
+            if role.get("managed") or str(role.get("id")) == guild_id:
+                continue
+            roles.append({
+                "id": str(role["id"]),
+                "name": role.get("name", ""),
+                "problem": role_problem(role, guild_id, bot_top),
+            })
+        blocked_roles = sum(1 for role in roles if role["problem"] == "above Sana's role")
+
         emojis = []
         fully_qualified = emoji_library.STATUS["fully_qualified"]
         for glyph, metadata in emoji_library.EMOJI_DATA.items():
@@ -361,14 +536,18 @@ def create_reaction_roles_blueprint(deps):
                     "category": "This server",
                     "kind": "server",
                 })
-        emojis.extend(server_custom_emojis)
+        emojis = server_custom_emojis + emojis
         server_emoji_count = len(server_custom_emojis)
-        helper_text = deps.get("published_page_copy", lambda *_args: "Choose a Discord default emoji below, or enter a Unicode emoji.")(
+        server_values = server_emoji_values(emoji_response)
+        image_for = {item["value"]: item["image_url"] for item in server_custom_emojis}
+        helper_text = deps.get("published_page_copy", lambda _guild, _page, _key, default: default)(
             guild_id, "reaction_roles", "helper_text",
-            "Choose a Discord default emoji below, or enter a Unicode emoji.",
+            "Pick an emoji for each choice, then the role it gives.",
         )
+
         edit_panel = None
         edit_options = []
+        panels = []
         with deps["database"]() as connection:
             ensure_reaction_role_schema(connection)
             edit_message_id = request.args.get("edit_message_id", "").strip()
@@ -379,44 +558,71 @@ def create_reaction_roles_blueprint(deps):
                     (edit_message_id, guild_id),
                 ).fetchone()
                 if edit_panel:
-                    for option in connection.execute(
-                        "SELECT emoji,role_id,label FROM reaction_role_options WHERE message_id = ? ORDER BY emoji",
-                        (edit_message_id,),
-                    ).fetchall():
-                        match = next(
-                            (item for item in emojis if canonical_reaction_role_emoji(item["value"]) == option["emoji"]),
-                            None,
-                        )
-                        if match:
-                            emoji_value = match["value"]
-                        else:
-                            custom = re.fullmatch(r"([A-Za-z0-9_]{2,32}):(\d{15,22})", option["emoji"])
-                            emoji_value = f"<:{custom.group(1)}:{custom.group(2)}>" if custom else option["emoji"]
-                        edit_options.append({"emoji": emoji_value, "role_id": str(option["role_id"]), "label": option["label"] or ""})
-            panels = connection.execute(
-                "SELECT p.message_id,p.channel_id,p.title,p.mode,p.display_mode,p.created_at,COUNT(o.role_id) AS option_count "
-                "FROM reaction_role_panels p LEFT JOIN reaction_role_options o USING(message_id) "
-                "WHERE p.guild_id = ? GROUP BY p.message_id ORDER BY p.created_at DESC",
+                    for option in stored_options(connection, edit_message_id):
+                        edit_options.append({
+                            "emoji": emoji_display(option["emoji"], server_values),
+                            "role_id": str(option["role_id"]),
+                            "label": option["label"] or "",
+                        })
+            panel_rows = connection.execute(
+                "SELECT message_id,channel_id,title,description,mode,display_mode,created_at FROM reaction_role_panels "
+                "WHERE guild_id = ? ORDER BY created_at DESC",
                 (guild_id,),
             ).fetchall()
+            for panel in panel_rows:
+                choices = []
+                for option in stored_options(connection, panel["message_id"]):
+                    display = emoji_display(option["emoji"], server_values)
+                    role = role_map.get(str(option["role_id"]))
+                    choices.append({
+                        "emoji": display,
+                        "image_url": image_for.get(display, ""),
+                        "role_name": role.get("name", "") if role else "Deleted role",
+                        "label": option["label"] or "",
+                        "problem": role_problem(role, guild_id, bot_top) if all_roles else "",
+                    })
+                panels.append({
+                    "message_id": str(panel["message_id"]),
+                    "channel_id": str(panel["channel_id"]),
+                    "channel_name": channel_names.get(str(panel["channel_id"]), ""),
+                    "title": panel["title"],
+                    "mode_label": MODE_LABELS.get(panel["mode"], panel["mode"]),
+                    "display_label": DISPLAY_LABELS.get(panel["display_mode"], panel["display_mode"]),
+                    "choices": choices,
+                    "message_missing": False,
+                })
+        for panel in panels[:MAX_HEALTH_CHECKS]:
+            _, error = api("GET", f"/channels/{panel['channel_id']}/messages/{panel['message_id']}")
+            panel["message_missing"] = bool(error and ("HTTP 404" in error or "HTTP 10008" in error))
 
-        body = """
+        body = r"""
         <style>
+          .rr-card{padding:16px;border:1px solid var(--ui-border,#3a4a63);border-radius:10px;margin:14px 0;background:var(--ui-raised,transparent)}
+          .rr-card h3{margin:0 0 4px}
+          .rr-sub{margin:0 0 12px;color:var(--ui-muted,#9fb0c8)}
           .rr-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
           .rr-grid label{display:block;font-weight:600}
           .rr-grid input,.rr-grid select,.rr-grid textarea{box-sizing:border-box;width:100%;padding:9px;margin-top:5px}
-          .rr-options{display:grid;gap:8px;max-width:760px}
-          .rr-option-controls{display:flex;align-items:center;gap:10px;margin-top:10px}
-          .rr-option-count{color:var(--ui-muted, #9fb0c8)}
-          .rr-option{display:grid;grid-template-columns:minmax(250px,1fr) minmax(180px,1fr);gap:8px;align-items:center}
-          .rr-option-label-wrap{grid-column:1/-1}
+          .rr-wide{grid-column:1/-1}
+          .rr-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+          .rr-cards label{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--ui-border,#3a4a63);border-radius:8px;cursor:pointer;font-weight:400}
+          .rr-cards label:has(input:checked){border-color:#4ac8ef;background:#4ac8ef1f}
+          .rr-cards input{width:auto!important;margin:3px 0 0!important}
+          .rr-cards strong{display:block}
+          .rr-cards small{color:var(--ui-muted,#9fb0c8)}
+          .rr-options{display:grid;gap:10px}
+          .rr-option{display:grid;grid-template-columns:28px minmax(220px,1fr) minmax(180px,1fr) auto;gap:8px;align-items:center;padding:8px;border:1px solid var(--ui-border,#3a4a63);border-radius:8px}
+          .rr-option-num{font-weight:700;text-align:center;color:var(--ui-muted,#9fb0c8)}
+          .rr-option-label-wrap{grid-column:2/-1;font-size:.92em}
+          .rr-option-label-wrap input{box-sizing:border-box;width:100%;padding:7px;margin-top:4px}
           .rr-option-label-wrap[hidden]{display:none!important}
+          .rr-option>select{box-sizing:border-box;width:100%;padding:8px}
+          body.sdac-theme .rr-option .rr-remove{width:auto!important;min-height:0!important;margin:0!important;padding:6px 10px!important;background:transparent!important;border:1px solid #c0525a!important;color:#ff9aa1!important}
+          html.sdac-light body.sdac-theme .rr-option .rr-remove{color:#a3252f!important}
           .rr-emoji-fields{display:grid;gap:6px}
           .rr-emoji-trigger{display:flex;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;width:100%;min-height:42px;padding:6px 10px;text-align:left;cursor:pointer}
-          .rr-emoji-trigger:disabled{cursor:not-allowed;opacity:.65}
-          .rr-emoji-trigger img{width:32px;height:32px;object-fit:contain}
+          .rr-emoji-trigger img{width:28px;height:28px;object-fit:contain}
           .rr-emoji-unicode{box-sizing:border-box;width:100%;padding:8px}
-          .rr-option>select{box-sizing:border-box;width:100%;padding:8px}
           .rr-emoji-menu{position:fixed;z-index:99999;display:flex;flex-direction:column;box-sizing:border-box;width:min(360px,calc(100vw - 24px));max-height:min(420px,calc(100vh - 24px));padding:8px;border:1px solid #60718e;border-radius:8px;background:var(--ui-raised, #111827);box-shadow:0 12px 32px #0009}
           .rr-emoji-menu[hidden]{display:none!important}
           .rr-emoji-search{position:relative;z-index:2;flex:0 0 auto;box-sizing:border-box;width:100%;margin:0 0 8px;padding:10px;border:1px solid var(--ui-border, #52627d);border-radius:6px;background:#172238;color:#fff}
@@ -430,36 +636,61 @@ def create_reaction_roles_blueprint(deps):
           .rr-emoji-item img{flex:0 0 40px;width:40px;height:40px;object-fit:contain}
           .rr-emoji-glyph{display:grid;flex:0 0 40px;width:40px;height:40px;place-items:center;font-size:30px;line-height:1}
           .rr-emoji-empty{padding:10px;color:#c4d0df}
-          .rr-panel{padding:12px;border:1px solid #555;border-radius:8px;margin:10px 0}
+          .rr-option-controls{display:flex;align-items:center;gap:10px;margin-top:10px}
+          .rr-option-count{color:var(--ui-muted,#9fb0c8)}
+          .rr-warn{padding:10px 12px;border-radius:8px;border:1px solid #c9a227;background:#c9a2271f;margin:10px 0}
+          .rr-bad{padding:10px 12px;border-radius:8px;border:1px solid #c0525a;background:#c0525a1f;margin:8px 0}
+          .rr-panel-head{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;justify-content:space-between}
+          .rr-tags{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+          .rr-tag{padding:2px 8px;border-radius:999px;border:1px solid var(--ui-border,#3a4a63);font-size:.85em}
+          .rr-choice-list{list-style:none;padding:0;margin:8px 0;display:grid;gap:4px}
+          .rr-choice-list li{display:flex;gap:8px;align-items:center}
+          .rr-choice-list img{width:22px;height:22px;object-fit:contain}
+          .rr-choice-problem{color:#ff9aa1;font-weight:600}
+          html.sdac-light .rr-choice-problem{color:#a3252f}
+          .rr-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+          .rr-actions form{margin:0}
           @media(max-width:700px){.rr-grid{grid-template-columns:1fr}}
-          @media(max-width:540px){.rr-option{grid-template-columns:1fr}}
+          @media(max-width:620px){.rr-option{grid-template-columns:28px 1fr}.rr-option>select,.rr-option .rr-remove{grid-column:2}.rr-option-label-wrap{grid-column:2}}
         </style>
         <form method="get" action="{{ url_for('reaction_roles.manage') }}" class="rr-grid">
           <input type="hidden" name="key" value="{{ admin_key }}">
           <label>Server<select name="guild_id" onchange="this.form.submit()">{% for item in guild_options %}<option value="{{ item.id }}" {% if item.id|string == guild_id|string %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
         </form>
-          <h2>{{ 'Edit reaction-role panel' if edit_panel else 'Create a reaction-role panel' }}</h2>
-        <p>Members add or remove the listed roles by reacting. Single choice removes other roles from this panel when a new choice is selected.</p>
-        <form method="post" action="{{ url_for('reaction_roles.manage') }}">
+        {% if blocked_roles %}<div class="rr-warn"><strong>{{ blocked_roles }} role{{ '' if blocked_roles == 1 else 's' }} can't be given yet</strong> because {{ 'it is' if blocked_roles == 1 else 'they are' }} above Sana's role. In Discord, open Server Settings → Roles and drag Sana's role higher. Those roles are greyed out below.</div>{% endif %}
+
+        <form method="post" action="{{ url_for('reaction_roles.manage') }}" class="rr-card" id="rr-form">
+          <h3>{{ 'Edit “' ~ edit_panel.title ~ '”' if edit_panel else 'Make a new role panel' }}</h3>
+          <p class="rr-sub">Sana posts a message members can use to give themselves roles, like colour roles, pings or pronouns.</p>
           <input type="hidden" name="key" value="{{ admin_key }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="guild_id" value="{{ guild_id }}">
           {% if edit_panel %}<input type="hidden" name="action" value="edit"><input type="hidden" name="message_id" value="{{ edit_panel.message_id }}">{% endif %}
           <div class="rr-grid">
             <label>Post in<select name="channel_id" required {% if edit_panel %}disabled{% endif %}>{% for channel in channels %}<option value="{{ channel.id }}" {% if edit_panel and edit_panel.channel_id|string == channel.id|string %}selected{% endif %}>#{{ channel.name }}</option>{% endfor %}</select>{% if edit_panel %}<input type="hidden" name="channel_id" value="{{ edit_panel.channel_id }}">{% endif %}</label>
-            <label>Title<input name="title" maxlength="100" required value="{{ edit_panel.title if edit_panel else '' }}"></label>
-            <label>Description<textarea name="description" maxlength="500" rows="2">{{ edit_panel.description if edit_panel else '' }}</textarea></label>
-            <label>Selection mode<select name="mode"><option value="multi" {% if edit_panel and edit_panel.mode == 'multi' %}selected{% endif %}>Multiple roles</option><option value="single" {% if edit_panel and edit_panel.mode == 'single' %}selected{% endif %}>One choice (replaces other panel roles)</option></select></label>
-            <label>Display style<select name="display_mode"><option value="reactions" {% if edit_panel and edit_panel.display_mode == 'reactions' %}selected{% endif %}>Emoji reactions</option><option value="buttons" {% if edit_panel and edit_panel.display_mode == 'buttons' %}selected{% endif %}>Buttons</option><option value="dropdown" {% if edit_panel and edit_panel.display_mode == 'dropdown' %}selected{% endif %}>Dropdown menu</option></select></label>
+            <label>Title<input name="title" maxlength="100" required placeholder="Pick your roles" value="{{ edit_panel.title if edit_panel else '' }}"></label>
+            <label class="rr-wide">Message (optional)<textarea name="description" maxlength="500" rows="2" placeholder="Tell members what these roles are for.">{{ edit_panel.description if edit_panel else '' }}</textarea></label>
           </div>
-          <h3>Emoji and role options (up to 20)</h3>
-          <p>{{ helper_text|e }}</p>
-          {% if emoji_error %}<p>Could not load this server's custom emojis; Discord defaults remain available.</p>{% elif server_emoji_count %}<p>Server emojis are also available and show their image beside the name.</p>{% endif %}
-          <div class="rr-options" id="rr-options">
-            <div class="rr-option"><div class="rr-emoji-fields"><button class="rr-emoji-trigger" type="button" aria-expanded="false"><span class="rr-emoji-trigger-label">Choose emoji</span><img alt="" hidden></button><input type="hidden" name="server_emoji_1"><input class="rr-emoji-unicode" name="unicode_emoji_1" placeholder="or enter Unicode 😀" aria-label="Unicode emoji 1"></div><select name="role_1" aria-label="Role 1"><option value="">Choose role</option>{% for role in roles %}<option value="{{ role.id }}">{{ role.name }}</option>{% endfor %}</select><label class="rr-option-label-wrap" hidden>Button / dropdown label (optional)<input class="rr-option-label" name="label_1" maxlength="100" placeholder="Defaults to the role name"></label></div>
+
+          <h4>How members pick</h4>
+          <div class="rr-cards">
+            {% set current_display = edit_panel.display_mode if edit_panel else 'buttons' %}
+            <label><input type="radio" name="display_mode" value="buttons" {% if current_display == 'buttons' %}checked{% endif %}><span><strong>Buttons</strong><small>Easiest. Sana privately tells them what changed.</small></span></label>
+            <label><input type="radio" name="display_mode" value="dropdown" {% if current_display == 'dropdown' %}checked{% endif %}><span><strong>Dropdown menu</strong><small>Tidy for long lists of roles.</small></span></label>
+            <label><input type="radio" name="display_mode" value="reactions" {% if current_display == 'reactions' %}checked{% endif %}><span><strong>Emoji reactions</strong><small>The classic way: react to get a role.</small></span></label>
           </div>
-          <template id="rr-option-template"><div class="rr-option"><div class="rr-emoji-fields"><button class="rr-emoji-trigger" type="button" aria-expanded="false"><span class="rr-emoji-trigger-label">Choose emoji</span><img alt="" hidden></button><input type="hidden" name="server_emoji___INDEX__"><input class="rr-emoji-unicode" name="unicode_emoji___INDEX__" placeholder="or enter Unicode 😀" aria-label="Unicode emoji __INDEX__"></div><select name="role___INDEX__" aria-label="Role __INDEX__"><option value="">Choose role</option>{% for role in roles %}<option value="{{ role.id }}">{{ role.name }}</option>{% endfor %}</select><label class="rr-option-label-wrap" hidden>Button / dropdown label (optional)<input class="rr-option-label" name="label___INDEX__" maxlength="100" placeholder="Defaults to the role name"></label></div></template>
-          <div class="rr-option-controls"><button type="button" id="rr-add-option">New</button><span class="rr-option-count" id="rr-option-count">1 of 20 options</span></div>
-          <div id="rr-emoji-menu" class="rr-emoji-menu" role="listbox" aria-label="Discord and server emojis" hidden></div>
-          <p><button type="submit">{{ 'Save changes' if edit_panel else 'Create panel' }}</button>{% if edit_panel %} <a href="{{ url_for('reaction_roles.manage', key=admin_key, guild_id=guild_id) }}">Cancel edit</a>{% endif %}</p>
+          <h4>How many roles</h4>
+          <div class="rr-cards">
+            {% set current_mode = edit_panel.mode if edit_panel else 'multi' %}
+            <label><input type="radio" name="mode" value="multi" {% if current_mode == 'multi' %}checked{% endif %}><span><strong>As many as they like</strong><small>Good for pings and interests.</small></span></label>
+            <label><input type="radio" name="mode" value="single" {% if current_mode == 'single' %}checked{% endif %}><span><strong>Just one</strong><small>Picking another swaps it. Good for colours.</small></span></label>
+          </div>
+
+          <h4>Choices</h4>
+          <p class="rr-sub">{{ helper_text|e }} {% if emoji_error %}Couldn't load this server's own emojis, so only the standard ones are listed.{% elif server_emoji_count %}This server's own emojis are at the top of the list.{% endif %}</p>
+          <div class="rr-options" id="rr-options"></div>
+          <template id="rr-option-template"><div class="rr-option"><span class="rr-option-num"></span><div class="rr-emoji-fields"><button class="rr-emoji-trigger" type="button" aria-expanded="false"><span class="rr-emoji-trigger-label">Choose emoji</span><img alt="" hidden></button><input type="hidden" name="server_emoji___INDEX__"><input class="rr-emoji-unicode" name="unicode_emoji___INDEX__" placeholder="or paste an emoji 😀" aria-label="Emoji for choice __INDEX__"></div><select name="role___INDEX__" aria-label="Role for choice __INDEX__"><option value="">Choose the role it gives</option>{% for role in roles %}<option value="{{ role.id }}" {% if role.problem %}disabled{% endif %}>{{ role.name }}{% if role.problem %} ({{ role.problem }}){% endif %}</option>{% endfor %}</select><button type="button" class="rr-remove" aria-label="Remove this choice">Remove</button><label class="rr-option-label-wrap" hidden>Text on the button or menu (optional)<input class="rr-option-label" name="label___INDEX__" maxlength="100" placeholder="Uses the role name if left empty"></label></div></template>
+          <div class="rr-option-controls"><button type="button" id="rr-add-option">+ Add a choice</button><span class="rr-option-count" id="rr-option-count"></span></div>
+          <div id="rr-emoji-menu" class="rr-emoji-menu" role="listbox" aria-label="Emojis" hidden></div>
+          <p class="rr-actions"><button type="submit">{{ 'Save and update in Discord' if edit_panel else 'Post the panel' }}</button>{% if edit_panel %}<a href="{{ url_for('reaction_roles.manage', key=admin_key, guild_id=guild_id) }}">Cancel</a>{% endif %}</p>
         </form>
         <script type="application/json" id="rr-server-emojis">{{ emojis|tojson }}</script>
         <script type="application/json" id="rr-edit-options">{{ edit_options|tojson }}</script>
@@ -471,12 +702,20 @@ def create_reaction_roles_blueprint(deps):
           const optionTemplate = document.getElementById("rr-option-template");
           const addOptionButton = document.getElementById("rr-add-option");
           const optionCount = document.getElementById("rr-option-count");
-          const maxOptions = 20;
+          const maxOptions = {{ max_options }};
           const editOptions = JSON.parse(document.getElementById("rr-edit-options").textContent || "[]");
-          const displayStyle = document.querySelector('select[name="display_mode"]');
+          const displayRadios = [...document.querySelectorAll('input[name="display_mode"]')];
+          const displayValue = () => (displayRadios.find((radio) => radio.checked) || {}).value || "buttons";
           const updateLabelVisibility = () => {
-            const show = displayStyle.value === "buttons" || displayStyle.value === "dropdown";
+            const show = displayValue() !== "reactions";
             options.querySelectorAll(".rr-option-label-wrap").forEach((field) => { field.hidden = !show; });
+          };
+          const refresh = () => {
+            const rows = [...options.children];
+            rows.forEach((row, index) => { row.querySelector(".rr-option-num").textContent = String(index + 1); });
+            optionCount.textContent = `${rows.length} of ${maxOptions} choices`;
+            addOptionButton.disabled = rows.length >= maxOptions;
+            rows.forEach((row) => { row.querySelector(".rr-remove").hidden = rows.length === 1; });
           };
           let activeTrigger = null;
           let emojiButtons = [];
@@ -484,6 +723,21 @@ def create_reaction_roles_blueprint(deps):
             menu.hidden = true;
             if (activeTrigger) activeTrigger.setAttribute("aria-expanded", "false");
             activeTrigger = null;
+          };
+          const setTrigger = (trigger, emoji, fallback) => {
+            trigger.querySelector(".rr-emoji-trigger-label").textContent = emoji
+              ? (emoji.image_url ? emoji.label : `${emoji.value} ${emoji.label}`)
+              : (fallback || "Choose emoji");
+            const preview = trigger.querySelector("img");
+            if (emoji && emoji.image_url) {
+              preview.src = emoji.image_url;
+              preview.alt = emoji.label;
+              preview.hidden = false;
+            } else {
+              preview.removeAttribute("src");
+              preview.alt = "";
+              preview.hidden = true;
+            }
           };
           const filterEmojis = (query) => {
             const value = query.trim().toLocaleLowerCase();
@@ -508,8 +762,8 @@ def create_reaction_roles_blueprint(deps):
             const search = document.createElement("input");
             search.className = "rr-emoji-search";
             search.type = "search";
-            search.placeholder = "Search Discord and server emojis";
-            search.setAttribute("aria-label", "Search Discord and server emojis");
+            search.placeholder = "Search emojis";
+            search.setAttribute("aria-label", "Search emojis");
             menu.appendChild(search);
             const list = document.createElement("div");
             list.className = "rr-emoji-list";
@@ -517,7 +771,7 @@ def create_reaction_roles_blueprint(deps):
             emojiButtons = [];
             const sections = new Map();
             for (const emoji of data) {
-              const sectionName = emoji.kind === "server" ? "Server Emojis" : "Discord Default Emojis";
+              const sectionName = emoji.kind === "server" ? "This server's emojis" : "Standard emojis";
               let section = sections.get(sectionName);
               if (!section) {
                 section = document.createElement("details");
@@ -535,7 +789,6 @@ def create_reaction_roles_blueprint(deps):
               button.className = "rr-emoji-item";
               button.type = "button";
               button.setAttribute("role", "option");
-              button.dataset.category = emoji.category;
               button.dataset.search = `${emoji.label} ${emoji.value}`.toLocaleLowerCase();
               const icon = document.createElement(emoji.image_url ? "img" : "span");
               if (emoji.image_url) {
@@ -554,17 +807,7 @@ def create_reaction_roles_blueprint(deps):
                 const fields = activeTrigger.closest(".rr-emoji-fields");
                 fields.querySelector('input[type="hidden"]').value = emoji.value;
                 fields.querySelector(".rr-emoji-unicode").value = "";
-                activeTrigger.querySelector(".rr-emoji-trigger-label").textContent = label.textContent;
-                const preview = activeTrigger.querySelector("img");
-                if (emoji.image_url) {
-                  preview.src = emoji.image_url;
-                  preview.alt = emoji.label;
-                  preview.hidden = false;
-                } else {
-                  preview.removeAttribute("src");
-                  preview.alt = "";
-                  preview.hidden = true;
-                }
+                setTrigger(activeTrigger, emoji);
                 closeMenu();
               });
               section.querySelector(".rr-emoji-section-items").appendChild(button);
@@ -586,65 +829,62 @@ def create_reaction_roles_blueprint(deps):
             // would otherwise close this fixed-position picker immediately.
             search.focus({ preventScroll: true });
           };
-          const bindEmojiTrigger = (trigger) => {
+          const usedIndexes = () => new Set([...options.querySelectorAll('select[name^="role_"]')].map((select) => select.name.slice(5)));
+          const addOption = () => {
+            if (options.children.length >= maxOptions) return null;
+            const used = usedIndexes();
+            let index = 1;
+            while (used.has(String(index))) index += 1;
+            const fragment = optionTemplate.content.cloneNode(true);
+            const row = fragment.querySelector(".rr-option");
+            for (const field of row.querySelectorAll("[name], [aria-label]")) {
+              if (field.name) field.name = field.name.replace("__INDEX__", String(index));
+              const ariaLabel = field.getAttribute("aria-label");
+              if (ariaLabel) field.setAttribute("aria-label", ariaLabel.replace("__INDEX__", String(index)));
+            }
+            options.appendChild(fragment);
+            const trigger = row.querySelector(".rr-emoji-trigger");
             trigger.addEventListener("click", () => {
               if (activeTrigger === trigger && !menu.hidden) closeMenu();
               else openMenu(trigger);
             });
-            const unicodeInput = trigger.closest(".rr-emoji-fields").querySelector(".rr-emoji-unicode");
-            unicodeInput.addEventListener("input", () => {
-              trigger.closest(".rr-emoji-fields").querySelector('input[type="hidden"]').value = "";
-              trigger.querySelector(".rr-emoji-trigger-label").textContent = "Choose emoji";
-              const preview = trigger.querySelector("img");
-              preview.removeAttribute("src");
-              preview.alt = "";
-              preview.hidden = true;
+            row.querySelector(".rr-emoji-unicode").addEventListener("input", () => {
+              row.querySelector('.rr-emoji-fields input[type="hidden"]').value = "";
+              setTrigger(trigger, null);
             });
-          };
-          options.querySelectorAll(".rr-emoji-trigger").forEach(bindEmojiTrigger);
-          const addOption = () => {
-            const nextIndex = options.children.length + 1;
-            if (nextIndex > maxOptions) return null;
-            const fragment = optionTemplate.content.cloneNode(true);
-            const row = fragment.querySelector(".rr-option");
-            for (const field of row.querySelectorAll("[name], [aria-label]")) {
-              if (field.name) field.name = field.name.replace("__INDEX__", String(nextIndex));
-              const ariaLabel = field.getAttribute("aria-label");
-              if (ariaLabel) field.setAttribute("aria-label", ariaLabel.replace("__INDEX__", String(nextIndex)));
-            }
-            options.appendChild(fragment);
-            bindEmojiTrigger(row.querySelector(".rr-emoji-trigger"));
-            row.querySelector(".rr-option-label-wrap").hidden = displayStyle.value !== "buttons" && displayStyle.value !== "dropdown";
-            optionCount.textContent = `${nextIndex} of ${maxOptions} options`;
-            addOptionButton.disabled = nextIndex >= maxOptions;
+            row.querySelector(".rr-remove").addEventListener("click", () => {
+              closeMenu();
+              row.remove();
+              refresh();
+            });
+            row.querySelector(".rr-option-label-wrap").hidden = displayValue() === "reactions";
+            refresh();
             return row;
           };
-          addOptionButton.addEventListener("click", addOption);
-          displayStyle.addEventListener("change", updateLabelVisibility);
-          editOptions.forEach((option, index) => {
-            const row = index === 0 ? options.firstElementChild : addOption();
-            if (!row) return;
-            const customEmoji = /^<a?:[A-Za-z0-9_]{2,32}:\d{15,22}>$/.test(option.emoji);
-            const fields = row.querySelector(".rr-emoji-fields");
-            fields.querySelector('input[type="hidden"]').value = customEmoji ? option.emoji : "";
-            fields.querySelector(".rr-emoji-unicode").value = customEmoji ? "" : option.emoji;
-            const trigger = fields.querySelector(".rr-emoji-trigger");
-            const emoji = data.find((item) => item.value === option.emoji);
-            trigger.querySelector(".rr-emoji-trigger-label").textContent = emoji
-              ? (emoji.image_url ? emoji.label : `${emoji.value} ${emoji.label}`)
-              : option.emoji;
-            if (emoji && emoji.image_url) {
-              const preview = trigger.querySelector("img");
-              preview.src = emoji.image_url;
-              preview.alt = emoji.label;
-              preview.hidden = false;
-            }
-            row.querySelector('select[name^="role_"]').value = option.role_id;
-            row.querySelector(".rr-option-label").value = option.label || "";
+          addOptionButton.addEventListener("click", () => {
+            const row = addOption();
+            if (row) row.querySelector(".rr-emoji-trigger").focus();
           });
+          displayRadios.forEach((radio) => radio.addEventListener("change", updateLabelVisibility));
+          if (editOptions.length) {
+            editOptions.forEach((option) => {
+              const row = addOption();
+              if (!row) return;
+              const customEmoji = /^<a?:[A-Za-z0-9_]{2,32}:\d{15,22}>$/.test(option.emoji);
+              const fields = row.querySelector(".rr-emoji-fields");
+              fields.querySelector('input[type="hidden"]').value = customEmoji ? option.emoji : "";
+              fields.querySelector(".rr-emoji-unicode").value = customEmoji ? "" : option.emoji;
+              const emoji = data.find((item) => item.value === option.emoji);
+              setTrigger(fields.querySelector(".rr-emoji-trigger"), emoji, option.emoji);
+              row.querySelector('select[name^="role_"]').value = option.role_id;
+              row.querySelector(".rr-option-label").value = option.label || "";
+            });
+          } else {
+            addOption();
+            addOption();
+          }
           updateLabelVisibility();
-          optionCount.textContent = `${options.children.length} of ${maxOptions} options`;
-          addOptionButton.disabled = options.children.length >= maxOptions;
+          refresh();
           document.addEventListener("click", (event) => {
             if (menu.hidden || menu.contains(event.target)) return;
             if (event.target instanceof Element && event.target.closest(".rr-emoji-trigger")) return;
@@ -660,18 +900,34 @@ def create_reaction_roles_blueprint(deps):
           }, true);
         })();
         </script>
-        <h2>Existing panels</h2>
-        {% if panels %}{% for panel in panels %}<div class="rr-panel"><strong>{{ panel.title }}</strong> · {{ panel.option_count }} choices · {{ panel.mode }} · {{ panel.display_mode }}<br><a href="https://discord.com/channels/{{ guild_id }}/{{ panel.channel_id }}/{{ panel.message_id }}" target="_blank" rel="noopener">Open panel</a> · <a href="{{ url_for('reaction_roles.manage', key=admin_key, guild_id=guild_id, edit_message_id=panel.message_id) }}">Edit</a>
-          <form method="post" action="{{ url_for('reaction_roles.manage') }}" onsubmit="return confirm('Delete this reaction-role panel and its Discord message?')"><input type="hidden" name="key" value="{{ admin_key }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="guild_id" value="{{ guild_id }}"><input type="hidden" name="action" value="delete"><input type="hidden" name="message_id" value="{{ panel.message_id }}"><button type="submit">Delete panel</button></form></div>{% endfor %}{% else %}<p>No panels in this server yet.</p>{% endif %}
-        <p>Required bot permissions: Manage Roles, View Channel, Send Messages, and Read Message History. Emoji-reaction panels also need Add Reactions. Put Sana's bot role above the selectable roles.</p>
+
+        <h2>Your panels</h2>
+        {% if panels %}{% for panel in panels %}
+        <div class="rr-card">
+          <div class="rr-panel-head"><h3>{{ panel.title }}</h3><span class="rr-sub">{% if panel.channel_name %}in #{{ panel.channel_name }}{% else %}channel no longer exists{% endif %}</span></div>
+          <div class="rr-tags"><span class="rr-tag">{{ panel.display_label }}</span><span class="rr-tag">{{ panel.mode_label }}</span><span class="rr-tag">{{ panel.choices|length }} choice{{ '' if panel.choices|length == 1 else 's' }}</span></div>
+          {% if panel.message_missing %}<div class="rr-bad"><strong>The Discord message was deleted,</strong> so members can't use this panel. Post it again to bring it back with the same choices.</div>{% endif %}
+          <ul class="rr-choice-list">{% for choice in panel.choices %}<li>{% if choice.image_url %}<img src="{{ choice.image_url }}" alt="">{% else %}<span>{{ choice.emoji }}</span>{% endif %}<span>{{ choice.role_name }}{% if choice.label and choice.label != choice.role_name %} <span class="rr-sub">shown as “{{ choice.label }}”</span>{% endif %}</span>{% if choice.problem %}<span class="rr-choice-problem">⚠ can't be given: {{ 'role was deleted' if choice.problem == 'deleted' else choice.problem }}</span>{% endif %}</li>{% endfor %}</ul>
+          <div class="rr-actions">
+            {% if panel.message_missing %}
+            <form method="post" action="{{ url_for('reaction_roles.manage') }}"><input type="hidden" name="key" value="{{ admin_key }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="guild_id" value="{{ guild_id }}"><input type="hidden" name="action" value="repost"><input type="hidden" name="message_id" value="{{ panel.message_id }}"><button type="submit">Post it again</button></form>
+            {% else %}
+            <a href="https://discord.com/channels/{{ guild_id }}/{{ panel.channel_id }}/{{ panel.message_id }}" target="_blank" rel="noopener">Open in Discord</a>
+            <a href="{{ url_for('reaction_roles.manage', key=admin_key, guild_id=guild_id, edit_message_id=panel.message_id) }}#rr-form">Edit</a>
+            {% endif %}
+            <form method="post" action="{{ url_for('reaction_roles.manage') }}" onsubmit="return confirm('Delete this panel and its Discord message? Members keep the roles they already have.')"><input type="hidden" name="key" value="{{ admin_key }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="guild_id" value="{{ guild_id }}"><input type="hidden" name="action" value="delete"><input type="hidden" name="message_id" value="{{ panel.message_id }}"><button type="submit">Delete</button></form>
+          </div>
+        </div>
+        {% endfor %}{% else %}<p>No panels in this server yet. Make one above.</p>{% endif %}
+        <p class="rr-sub">Sana needs Manage Roles, View Channel, Send Messages and Read Message History in the panel's channel. Emoji panels also need Add Reactions, and Manage Messages lets “Just one” panels tidy up old reactions. Sana's role must be above every role on a panel.</p>
         """
         return deps["admin_tool_shell"](
-            "Reaction Roles", "Create and manage moderator reaction-role panels.", body,
+            "Reaction Roles", "Let members pick their own roles.", body,
             guild_options=options, guild_id=guild_id, channels=channels, roles=roles,
             panels=panels, emojis=emojis, emoji_error=emoji_error,
             server_emoji_count=server_emoji_count, edit_panel=edit_panel,
-            edit_options=edit_options,
-            helper_text=helper_text,
+            edit_options=edit_options, blocked_roles=blocked_roles,
+            helper_text=helper_text, max_options=MAX_OPTIONS,
         )
 
     return bp
