@@ -341,3 +341,85 @@ def connect_database(sqlite_path, timeout=30):
     connection.execute("PRAGMA journal_mode = WAL")
     connection.execute("PRAGMA foreign_keys = ON")
     return connection
+
+
+# ---------------------------------------------------------------------------
+# Schema helpers shared by the feature modules (reaction roles, levels, custom
+# pages, ...). PRAGMA table_info works on both SQLite and PostgreSQL here,
+# because PostgresCompatConnection answers it from information_schema.
+
+def database_key(connection):
+    """Which database a connection points at, or None for an in-memory one."""
+    if not isinstance(connection, sqlite3.Connection):
+        return "postgres:" + database_url()
+    for row in connection.execute("PRAGMA database_list").fetchall():
+        try:
+            if row["name"] == "main":
+                return row["file"] or None
+        except (IndexError, KeyError, TypeError):
+            return row[2] or None if len(row) > 2 else None
+    return None
+
+
+def table_columns(connection, table):
+    """The names of a table's columns (empty if the table doesn't exist)."""
+    columns = set()
+    for row in connection.execute(f"PRAGMA table_info({table})").fetchall():
+        try:
+            columns.add(row["name"])
+        except (IndexError, KeyError, TypeError):
+            columns.add(row[1])
+    return columns
+
+
+def add_missing_columns(connection, table, columns):
+    """Add each (name, definition) column a table doesn't have yet.
+
+    Does nothing when the table doesn't exist. Never drops or changes a column.
+    """
+    existing = table_columns(connection, table)
+    if not existing:
+        return []
+    added = []
+    for name, definition in columns:
+        if name in existing:
+            continue
+        try:
+            connection.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
+        except sqlite3.OperationalError as error:
+            if "duplicate column name" not in str(error).casefold():
+                raise
+        added.append(name)
+    return added
+
+
+_PREPARED = set()
+
+
+def once_per_database(name):
+    """Run a schema setup function once per database per process.
+
+    Feature modules call their ensure_*_schema() before using their tables,
+    often on every request. Checking every table and column each time is
+    wasted work, so after the first successful run on a database later calls
+    return at once. In-memory databases are always checked.
+    """
+    def decorate(setup):
+        def run(connection, *args, **kwargs):
+            key = database_key(connection)
+            if key is not None and (name, key) in _PREPARED:
+                return None
+            result = setup(connection, *args, **kwargs)
+            if key is not None:
+                _PREPARED.add((name, key))
+            return result
+        run.__name__ = setup.__name__
+        run.__doc__ = setup.__doc__
+        run.__wrapped__ = setup
+        return run
+    return decorate
+
+
+def forget_prepared_databases():
+    """Check every feature's tables again on next use (after a restore)."""
+    _PREPARED.clear()

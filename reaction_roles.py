@@ -4,7 +4,7 @@ import re
 
 import discord
 
-from database_backend import using_postgres
+from database_backend import add_missing_columns, once_per_database
 
 
 CUSTOM_EMOJI_PATTERN = re.compile(r"<a?:([A-Za-z0-9_]{2,32}):(\d{15,22})>")
@@ -21,16 +21,7 @@ def canonical_reaction_role_emoji(emoji):
     return value
 
 
-def _table_columns(connection, table):
-    if using_postgres():
-        rows = connection.execute(
-            "SELECT column_name FROM information_schema.columns WHERE table_name = ?",
-            (table,),
-        ).fetchall()
-        return {row[0] for row in rows}
-    return {row["name"] for row in connection.execute(f"PRAGMA table_info({table})").fetchall()}
-
-
+@once_per_database("reaction_roles")
 def ensure_reaction_role_schema(connection):
     connection.execute("""
         CREATE TABLE IF NOT EXISTS reaction_role_panels (
@@ -46,10 +37,9 @@ def ensure_reaction_role_schema(connection):
             created_at TEXT NOT NULL DEFAULT ''
         )
     """)
-    if "display_mode" not in _table_columns(connection, "reaction_role_panels"):
-        connection.execute(
-            "ALTER TABLE reaction_role_panels ADD COLUMN display_mode TEXT NOT NULL DEFAULT 'reactions'"
-        )
+    add_missing_columns(connection, "reaction_role_panels", [
+        ("display_mode", "TEXT NOT NULL DEFAULT 'reactions'"),
+    ])
     connection.execute("""
         CREATE TABLE IF NOT EXISTS reaction_role_options (
             message_id TEXT NOT NULL,
@@ -62,15 +52,10 @@ def ensure_reaction_role_schema(connection):
                 ON DELETE CASCADE
         )
     """)
-    existing = _table_columns(connection, "reaction_role_options")
-    if "label" not in existing:
-        connection.execute(
-            "ALTER TABLE reaction_role_options ADD COLUMN label TEXT NOT NULL DEFAULT ''"
-        )
-    if "position" not in existing:
-        connection.execute(
-            "ALTER TABLE reaction_role_options ADD COLUMN position INTEGER NOT NULL DEFAULT 0"
-        )
+    add_missing_columns(connection, "reaction_role_options", [
+        ("label", "TEXT NOT NULL DEFAULT ''"),
+        ("position", "INTEGER NOT NULL DEFAULT 0"),
+    ])
 
 
 def _role_list(roles):

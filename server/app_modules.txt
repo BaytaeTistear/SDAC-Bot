@@ -1,0 +1,46 @@
+# Every Python module Sana runs, one per line. The installers, the update
+# scripts, the release checks and the server/ copy all read this list, and
+# tests/test_dashboard_packaging.py fails if a module the app imports is
+# missing from it. Add a new module here and nowhere else.
+anilist_integration.py
+bot.py
+bot_admin_commands.py
+bot_command_helpers.py
+bot_community_commands.py
+bot_constants.py
+bot_core.py
+bot_game_commands.py
+bot_level_commands.py
+bot_menus.py
+bot_scheduled_posts.py
+bot_server_commands.py
+bot_setup_wizard.py
+bot_submit_commands.py
+community_extensions.py
+community_quotes.py
+config.py
+dashboard.py
+dashboard_account_templates.py
+dashboard_admin_roles.py
+dashboard_custom_pages.py
+dashboard_event_log.py
+dashboard_levels.py
+dashboard_password_reset.py
+dashboard_public_api.py
+dashboard_reaction_roles.py
+dashboard_shell_assets.py
+dashboard_sidebar.py
+dashboard_site_editor.py
+dashboard_templates.py
+database_backend.py
+database_migrations.py
+database_schema.py
+event_log.py
+levels.py
+mal_integration.py
+mod_alerts.py
+observability.py
+professional_services.py
+reaction_roles.py
+sana_services.py
+settings_store.py

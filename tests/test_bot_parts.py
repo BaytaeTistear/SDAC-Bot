@@ -43,12 +43,11 @@ class BotPartFileTests(unittest.TestCase):
             import release_readiness
         finally:
             sys.path.pop(0)
-        lists = [ROOT / relative for relative in release_readiness.PACKAGE_FILES]
+        # Every install, update and release list reads app_modules.txt.
         for name in bot_part_files():
+            self.assertIn(name, release_readiness.APP_MODULES)
             self.assertIn(name, release_readiness.CORE_PYTHON_FILES)
             self.assertIn(name, release_readiness.MIRRORED_FILES)
-            for path in lists:
-                self.assertIn(name, path.read_text(encoding="utf-8"), f"{name} missing from {path.relative_to(ROOT)}")
 
     def test_parts_define_names_on_the_bot_module(self):
         bot = self.bot

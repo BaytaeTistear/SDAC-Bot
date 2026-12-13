@@ -28,7 +28,7 @@ from pathlib import Path
 
 from flask import Blueprint, abort, g, make_response, redirect, request, send_from_directory, url_for
 
-from database_backend import using_postgres
+from database_backend import add_missing_columns, once_per_database
 
 
 SLUG_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$")
@@ -301,15 +301,7 @@ def utc_text(moment):
     return moment.astimezone(timezone.utc).isoformat(timespec="seconds") if moment else ""
 
 
-def _table_columns(connection, table):
-    if using_postgres():
-        rows = connection.execute(
-            "SELECT column_name FROM information_schema.columns WHERE table_name = ?", (table,),
-        ).fetchall()
-        return {row[0] for row in rows}
-    return {row["name"] for row in connection.execute(f"PRAGMA table_info({table})").fetchall()}
-
-
+@once_per_database("custom_pages")
 def ensure_custom_pages_schema(connection):
     connection.execute("""
         CREATE TABLE IF NOT EXISTS custom_pages (
@@ -328,10 +320,10 @@ def ensure_custom_pages_schema(connection):
             published_at TEXT NOT NULL DEFAULT ''
         )
     """)
-    existing = _table_columns(connection, "custom_pages")
-    for column in ("description", "share_image", "publish_at", "unpublish_at", "scheduled_html"):
-        if column not in existing:
-            connection.execute(f"ALTER TABLE custom_pages ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+    add_missing_columns(connection, "custom_pages", [
+        (column, "TEXT NOT NULL DEFAULT ''")
+        for column in ("description", "share_image", "publish_at", "unpublish_at", "scheduled_html")
+    ])
     connection.execute("""
         CREATE TABLE IF NOT EXISTS custom_page_history (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

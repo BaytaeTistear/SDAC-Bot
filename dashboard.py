@@ -3,6 +3,7 @@ import csv
 import gzip
 import html
 import hashlib
+import hmac
 import smtplib
 import ssl
 from email.message import EmailMessage
@@ -110,7 +111,7 @@ from anilist_integration import (
     encrypt_anilist_token,
     exchange_anilist_code,
 )
-from database_backend import connect_database, using_postgres
+from database_backend import connect_database, forget_prepared_databases, using_postgres
 from database_migrations import DATABASE_SCHEMA_VERSION, apply_database_migrations
 from dashboard_account_templates import (
     ACCOUNT_LOGIN_HTML,
@@ -971,6 +972,11 @@ def clear_runtime_caches():
     PUBLIC_PAGE_CACHE.clear()
     TTL_CACHE.clear()
     forget_loaded_settings()
+    forget_prepared_databases()
+    for name, action in (("sana_feed_limiter", "reset"), ("sana_feed_cache", "clear")):
+        helper = app.extensions.get(name)
+        if helper is not None:
+            getattr(helper, action)()
 
 
 SETTINGS_REQUEST_CACHE = "sdac_loaded_settings"
@@ -1655,8 +1661,8 @@ def security_warnings():
     warnings = []
     if ADMIN_KEY:
         warnings.append(
-            "Legacy URL-key admin access is enabled. Prefer account login and remove "
-            "SDAC_ADMIN_KEY after confirming your owner account works."
+            "SDAC_ADMIN_KEY is set. It no longer opens anything by itself (admin pages "
+            "need a signed-in account), so you can remove it from the env file."
         )
     if not os.getenv("SDAC_SECRET_KEY"):
         warnings.append(
@@ -6726,10 +6732,12 @@ def resolve_pending_admin_action(action_id, decision, actor_id, actor_name):
 
 
 def has_valid_key():
-    return bool(ADMIN_KEY) and (
-        request.args.get("key") == ADMIN_KEY
-        or request.form.get("key") == ADMIN_KEY
-    )
+    """The optional legacy URL key. It opens nothing by itself: every admin
+    page still needs a signed-in staff account (see require_admin_login)."""
+    if not ADMIN_KEY:
+        return False
+    given = str(request.args.get("key") or request.form.get("key") or "")
+    return hmac.compare_digest(given.encode("utf-8"), ADMIN_KEY.encode("utf-8"))
 
 
 def get_csrf_token():
@@ -8669,11 +8677,6 @@ def add_vary_header(current, value):
     if value.lower() not in {item.lower() for item in existing}:
         existing.append(value)
     return ", ".join(existing)
-
-
-def require_admin_key():
-    if not is_admin_logged_in() and not has_valid_key():
-        abort(403)
 
 
 def require_admin_login(required_role="moderator"):
@@ -17715,193 +17718,6 @@ def public_stats():
     )
 
 
-@app.route("/api/stats")
-def api_stats():
-    config_data = load_config()
-    public_guilds = {
-        option["id"]: option["name"]
-        for option in guild_options(config_data, public_only=True)
-        if (config_data.get("guilds") or {})
-        .get(option["id"], {})
-        .get("public_stats_enabled", True)
-    }
-    cache_id = cache_key("api_stats", ",".join(sorted(public_guilds)))
-    cached = ttl_cache_get(cache_id)
-    if cached is not None:
-        return jsonify(cached)
-    scope_sql, scope_params = guild_id_filter("guild_id", set(public_guilds))
-    with closing(connect_db()) as connection:
-        payload = {
-            "servers": len(public_guilds),
-            "submissions": connection.execute(
-                f"SELECT COUNT(*) FROM submissions WHERE status = 'posted' AND {scope_sql}",
-                scope_params,
-            ).fetchone()[0],
-            "guess_points": connection.execute(
-                f"SELECT COALESCE(SUM(points), 0) FROM guess_points WHERE {scope_sql}",
-                scope_params,
-            ).fetchone()[0],
-            "active_games": connection.execute(
-                f"SELECT COUNT(*) FROM guess_games WHERE status = 'active' AND {scope_sql}",
-                scope_params,
-            ).fetchone()[0],
-        }
-    return jsonify(ttl_cache_set(cache_id, payload, 30))
-
-
-@app.route("/api/servers")
-def api_servers():
-    config_data = load_config()
-    config_mtime = CONFIG_FILE.stat().st_mtime if CONFIG_FILE.exists() else 0
-    cache_id = cache_key("api_servers", config_mtime)
-    cached = ttl_cache_get(cache_id)
-    if cached is not None:
-        return jsonify(cached)
-    rows = []
-    with closing(connect_db()) as connection:
-        for option in guild_options(config_data, public_only=True):
-            guild_config = (config_data.get("guilds") or {}).get(option["id"], {})
-            if not guild_config.get("public_stats_enabled", True):
-                continue
-            rows.append({
-                "id": option["id"],
-                "name": option["name"],
-                "submissions": connection.execute("""
-                    SELECT COUNT(*)
-                    FROM submissions
-                    WHERE guild_id = ? AND status = 'posted'
-                """, (option["id"],)).fetchone()[0],
-                "guess_points": connection.execute("""
-                    SELECT COALESCE(SUM(points), 0)
-                    FROM guess_points
-                    WHERE guild_id = ?
-                """, (option["id"],)).fetchone()[0],
-            })
-    payload = {"servers": rows}
-    return jsonify(ttl_cache_set(cache_id, payload, 30))
-
-
-@app.route("/api/leaderboard")
-def api_leaderboard():
-    config_data = load_config()
-    visible_ids = {
-        option["id"]
-        for option in guild_options(config_data, public_only=True)
-        if (config_data.get("guilds") or {})
-        .get(option["id"], {})
-        .get("public_stats_enabled", True)
-    }
-    month = request.args.get("month", current_month_key()).strip()
-    if not re.match(r"^\d{4}-\d{2}$", month):
-        month = current_month_key()
-    cache_id = cache_key("api_leaderboard", month, ",".join(sorted(visible_ids)))
-    cached = ttl_cache_get(cache_id)
-    if cached is not None:
-        return jsonify(cached)
-    scope_sql, scope_params = guild_id_filter("guild_id", visible_ids)
-    with closing(connect_db()) as connection:
-        rows = connection.execute(f"""
-            SELECT guild_id, user_id, username, SUM(points) AS points
-            FROM guess_points
-            WHERE {scope_sql}
-              AND month = ?
-            GROUP BY guild_id, user_id, username
-            ORDER BY points DESC, username ASC
-            LIMIT 25
-        """, scope_params + [month]).fetchall()
-    payload = {
-        "month": month,
-        "leaderboard": rows_as_dicts(rows),
-    }
-    return jsonify(ttl_cache_set(cache_id, payload, 30))
-
-
-def public_submission_row(row, guild_id):
-    """A posted submission for the public API, with links to its media."""
-    types = split_values(row["media_types"]) if row["media_types"] else []
-    media = []
-    for index, value in enumerate(split_values(row["media_paths"] or row["file_paths"])):
-        relative_path = media_relative_path(value)
-        url = media_url(relative_path, guild_id) if relative_path else None
-        if url:
-            media.append({"url": url, "type": types[index] if index < len(types) else ""})
-    return {
-        "id": row["id"],
-        "username": row["username"],
-        "category": row["category"],
-        "stars": row["stars"],
-        "created_at": row["created_at"],
-        "media": media,
-    }
-
-
-# Read-only public feeds that anyone may read, including sealed-off custom
-# pages (which have no origin of their own). No cookies are involved: these
-# return the same public data to every caller.
-PUBLIC_DATA_ENDPOINTS = {
-    "api_stats",
-    "api_servers",
-    "api_leaderboard",
-    "api_server",
-    "public_quotes_api",
-    "public_community_api",
-    "levels.public_api",
-}
-
-
-@app.after_request
-def allow_public_data_from_any_page(response):
-    if request.endpoint in PUBLIC_DATA_ENDPOINTS and request.method == "GET":
-        response.headers.setdefault("Access-Control-Allow-Origin", "*")
-    return response
-
-
-@app.route("/api/server/<guild_id>")
-def api_server(guild_id):
-    config_data = load_config()
-    guild_config = (config_data.get("guilds") or {}).get(str(guild_id))
-    if not guild_config or not feature_enabled(guild_config, "public_gallery"):
-        abort(404)
-    if not guild_config.get("public_stats_enabled", True):
-        abort(404)
-    cache_id = cache_key("api_server", str(guild_id))
-    cached = ttl_cache_get(cache_id)
-    if cached is not None:
-        return jsonify(cached)
-    with closing(connect_db()) as connection:
-        recent = connection.execute("""
-            SELECT id, username, category, stars, created_at, media_paths, file_paths, media_types
-            FROM submissions
-            WHERE guild_id = ?
-              AND status = 'posted'
-            ORDER BY created_at DESC, id DESC
-            LIMIT 20
-        """, (str(guild_id),)).fetchall()
-        totals = {
-            "submissions": connection.execute("""
-                SELECT COUNT(*)
-                FROM submissions
-                WHERE guild_id = ? AND status = 'posted'
-            """, (str(guild_id),)).fetchone()[0],
-            "guess_points": connection.execute("""
-                SELECT COALESCE(SUM(points), 0)
-                FROM guess_points
-                WHERE guild_id = ?
-            """, (str(guild_id),)).fetchone()[0],
-        }
-    payload = {
-        "id": str(guild_id),
-        "name": (
-            guild_config.get("brand_name")
-            or guild_config.get("guild_name")
-            or f"Discord {guild_id}"
-        ),
-        "totals": totals,
-        "recent_submissions": [public_submission_row(row, guild_id) for row in recent],
-    }
-    return jsonify(ttl_cache_set(cache_id, payload, 30))
-
-
 DEFAULT_APP_ALLOWED_ORIGINS = {
     "capacitor://localhost",
     "ionic://localhost",
@@ -20127,38 +19943,6 @@ def admin_operations_dashboard():
     return admin_tool_shell("Operations Dashboard", "Live queue, safety, delivery, scheduler, storage, and backup visibility.", OPERATIONS_DASHBOARD_BODY, queue_cards=queue_cards, safety_count=safety_count, failed_notifications=failed_notifications, failed_webhooks=failed_webhooks, lease_count=lease_count, media_size=format_bytes(int(media_bytes or 0)), latest_backup=backups[0]["modified"] if backups else "No backup found", webhooks=webhooks, outbox=outbox, guild_options=guild_options(load_config()), csrf_token=get_csrf_token())
 
 
-@app.get("/api/v1/quotes")
-def public_quotes_api():
-    guild_id = community_clean_text(request.args.get("guild_id"), 32)
-    public_ids = {str(option["id"]) for option in guild_options(load_config(), public_only=True)}
-    if guild_id and guild_id not in public_ids:
-        abort(404)
-    try:
-        limit = max(1, min(100, int(request.args.get("limit") or 50)))
-    except (TypeError, ValueError):
-        abort(400, "limit must be a number")
-    rows = community_quote_rows(guild_id, "approved", limit=limit, allowed_guild_ids=public_ids)
-    return jsonify({"data": [{key: row.get(key) for key in ("id", "guild_id", "guild_name", "quote_text", "speaker", "source_text", "context_text", "category", "score", "vote_count", "created_at")} for row in rows], "count": len(rows)})
-
-
-@app.get("/api/v1/community")
-def public_community_api():
-    guild_id = community_clean_text(request.args.get("guild_id"), 32)
-    public_ids = {str(option["id"]) for option in guild_options(load_config(), public_only=True)}
-    if guild_id and guild_id not in public_ids:
-        abort(404)
-    post_type = community_clean_text(request.args.get("type"), 20)
-    if post_type not in {"", "event", "meetup"}:
-        abort(400, "type must be event or meetup")
-    try:
-        limit = max(1, min(100, int(request.args.get("limit") or 50)))
-    except (TypeError, ValueError):
-        abort(400, "limit must be a number")
-    rows = community_post_rows(post_type or "all", "approved", limit=limit, when="all", guild_id=guild_id, allowed_guild_ids=public_ids)
-    public_keys = ("id", "guild_id", "guild_name", "post_type", "category", "title", "description", "location", "starts_at", "ends_at", "host_name", "contact_url", "tags", "is_featured", "rsvp_count", "created_at")
-    return jsonify({"data": [{key: row.get(key) for key in public_keys} for row in rows], "count": len(rows)})
-
-
 @app.route("/admin/scheduled-games")
 def admin_scheduled_games_page():
     login_response = require_admin_login("admin")
@@ -20847,6 +20631,7 @@ from dashboard_reaction_roles import create_reaction_roles_blueprint
 from dashboard_event_log import create_event_log_blueprint
 from dashboard_site_editor import create_site_editor_blueprint, get_published_page_copy
 from dashboard_custom_pages import create_custom_pages_blueprint, menu_links as custom_page_menu_links
+from dashboard_public_api import PUBLIC_DATA_ENDPOINTS, register_public_api
 from dashboard_levels import create_levels_blueprint, default_fetch_mee6
 
 
@@ -20968,6 +20753,23 @@ app.register_blueprint(create_site_editor_blueprint({
     "utc_now_iso": utc_now_iso,
     "admin_tool_shell": admin_tool_shell,
 }))
+
+register_public_api(app, {
+    "load_config": load_config,
+    "guild_options": guild_options,
+    "guild_id_filter": guild_id_filter,
+    "connect_db": connect_db,
+    "current_month_key": current_month_key,
+    "rows_as_dicts": rows_as_dicts,
+    "feature_enabled": feature_enabled,
+    "split_values": split_values,
+    "media_relative_path": media_relative_path,
+    "media_url": media_url,
+    "community_clean_text": community_clean_text,
+    "community_quote_rows": community_quote_rows,
+    "community_post_rows": community_post_rows,
+    "remote_address": public_remote_address,
+})
 
 app.register_blueprint(create_custom_pages_blueprint({
     "is_full_access": lambda: is_bot_owner_username(signed_in_username()),

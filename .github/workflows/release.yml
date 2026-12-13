@@ -32,34 +32,8 @@ jobs:
         run: python -m pip install -r requirements.txt -r requirements-optional.txt
       - name: Compile Python files
         run: |
-          python -m py_compile \
-            bot.py \
-            dashboard.py \
-            dashboard_account_templates.py \
-            dashboard_admin_roles.py \
-            dashboard_shell_assets.py \
-            dashboard_sidebar.py \
-            reaction_roles.py \
-            dashboard_reaction_roles.py \
-            event_log.py \
-            dashboard_event_log.py \
-            mod_alerts.py \
-            dashboard_custom_pages.py \
-            levels.py \
-            sana_services.py dashboard_templates.py bot_constants.py bot_menus.py bot_core.py bot_command_helpers.py bot_setup_wizard.py bot_admin_commands.py bot_community_commands.py bot_level_commands.py bot_server_commands.py bot_submit_commands.py bot_game_commands.py bot_scheduled_posts.py \
-            dashboard_levels.py \
-            dashboard_password_reset.py \
-            dashboard_site_editor.py \
-            community_quotes.py \
-            config.py \
-            database_backend.py \
-            database_migrations.py \
-            mal_integration.py \
-            anilist_integration.py \
-            observability.py \
-            scripts/migrate_database.py \
-            scripts/export_sqlite_to_postgres.py \
-            scripts/release_readiness.py
+          python -m compileall -q -l .
+          python -m py_compile scripts/migrate_database.py scripts/export_sqlite_to_postgres.py scripts/release_readiness.py
       - name: Backend release readiness
         run: python scripts/release_readiness.py
       - name: Runtime smoke tests

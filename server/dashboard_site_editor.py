@@ -9,6 +9,8 @@ from uuid import uuid4
 
 from flask import Blueprint, abort, jsonify, redirect, request, session, url_for
 
+from database_backend import once_per_database
+
 
 DEFAULT_REACTION_ROLE_HELP = "Choose a Discord default emoji below, or enter a Unicode emoji."
 PAGE_OPTIONS = {
@@ -178,6 +180,7 @@ def get_published_page_copy(database, guild_id, page_key, field, default=""):
     return value if isinstance(value, str) else default
 
 
+@once_per_database("site_editor")
 def ensure_site_editor_schema(connection):
     connection.execute("""
         CREATE TABLE IF NOT EXISTS dashboard_site_pages (

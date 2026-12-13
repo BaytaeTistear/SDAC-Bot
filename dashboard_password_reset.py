@@ -17,6 +17,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, redirect, render_template_string, request, session, url_for
+from database_backend import add_missing_columns, once_per_database
 
 RESET_TOKEN_MINUTES = 30
 MIN_PASSWORD_LENGTH = 10
@@ -36,6 +37,7 @@ NEUTRAL_NOTICE = (
 REQUEST_ATTEMPTS = {}
 
 
+@once_per_database("password_reset")
 def ensure_password_reset_schema(connection):
     connection.execute("""
         CREATE TABLE IF NOT EXISTS password_reset_tokens (
@@ -52,14 +54,9 @@ def ensure_password_reset_schema(connection):
         CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user
         ON password_reset_tokens (username, created_at)
     """)
-    columns = {
-        row[1]
-        for row in connection.execute("PRAGMA table_info(dashboard_admin_users)").fetchall()
-    }
-    if columns and "password_changed_at" not in columns:
-        connection.execute(
-            "ALTER TABLE dashboard_admin_users ADD COLUMN password_changed_at TEXT NOT NULL DEFAULT ''"
-        )
+    add_missing_columns(connection, "dashboard_admin_users", [
+        ("password_changed_at", "TEXT NOT NULL DEFAULT ''"),
+    ])
 
 
 def hash_token(token):

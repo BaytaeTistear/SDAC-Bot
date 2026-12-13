@@ -33,10 +33,11 @@ import asyncio
 import io
 import json
 import random
-import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+
+from database_backend import add_missing_columns, once_per_database
 
 from sana_services import ACTIVITY_SERVICES, default_features
 
@@ -464,6 +465,7 @@ def season_name(started_on, ended_on, length):
 # -- database ------------------------------------------------------------
 
 
+@once_per_database("levels")
 def ensure_levels_schema(connection):
     connection.execute("""
         CREATE TABLE IF NOT EXISTS level_members (
@@ -596,34 +598,10 @@ _LEVEL_MEMBER_COLUMNS = (
     ("voice_minutes", "INTEGER NOT NULL DEFAULT 0"),
     ("card_color", "TEXT NOT NULL DEFAULT ''"),
 )
-_checked_member_columns = set()
-
-
 def _ensure_level_member_columns(connection):
-    """Add columns newer Sana versions use to an older level_members table.
-    Checked once per database file (the table is created with them otherwise)."""
-    key = _database_key(connection)
-    if key in _checked_member_columns:
-        return
-    existing = {row["name"] for row in connection.execute("PRAGMA table_info(level_members)").fetchall()}
-    for name, definition in _LEVEL_MEMBER_COLUMNS:
-        if existing and name not in existing:
-            connection.execute(f"ALTER TABLE level_members ADD COLUMN {name} {definition}")
-    if key is not None:
-        _checked_member_columns.add(key)
-
-
-def _database_key(connection):
-    """Which database a connection points at, or None for an in-memory one."""
-    if not isinstance(connection, sqlite3.Connection):
-        return "server"  # PostgreSQL: one database per process
-    for row in connection.execute("PRAGMA database_list").fetchall():
-        try:
-            if row["name"] == "main":
-                return row["file"] or None
-        except (IndexError, KeyError):
-            return None
-    return None
+    """Add columns newer Sana versions use to an older level_members table
+    (the table is created with them otherwise)."""
+    add_missing_columns(connection, "level_members", _LEVEL_MEMBER_COLUMNS)
 
 
 def _previous_day(day_text):

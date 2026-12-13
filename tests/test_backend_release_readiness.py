@@ -9,6 +9,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def tracked_by_git(relative):
+    """The release scripts stage every tracked file that changed (git add -u)."""
+    result = subprocess.run(
+        ["git", "ls-files", "--error-unmatch", "--", relative],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    return result.returncode == 0
+
+
+def app_modules():
+    return [
+        line.strip()
+        for line in (ROOT / "app_modules.txt").read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+
+
 class BackendReleaseReadinessTests(unittest.TestCase):
     def test_release_readiness_skip_tests_passes(self):
         result = subprocess.run(
@@ -67,27 +84,25 @@ class BackendReleaseReadinessTests(unittest.TestCase):
             "docker-compose.yml",
             "DOCKER.md",
         ]
-        package_files = [
-            ROOT / "tools" / "build_installers.ps1",
-            ROOT / "tools" / "release_experimental.ps1",
-            ROOT / "tools" / "release_official.ps1",
-        ]
+        build_script = (ROOT / "tools" / "build_installers.ps1").read_text(encoding="utf-8")
         for filename in docker_files:
             self.assertTrue((ROOT / filename).is_file(), filename)
-            for package_file in package_files:
-                self.assertIn(filename, package_file.read_text(encoding="utf-8"), f"{filename} missing from {package_file.relative_to(ROOT)}")
+            self.assertIn(filename, build_script, f"{filename} missing from the installer payload")
+            self.assertTrue(tracked_by_git(filename), f"{filename} is not tracked, so releases won't stage it")
+        for script in ("tools/release_experimental.ps1", "tools/release_official.ps1"):
+            self.assertIn("git add -u", (ROOT / script).read_text(encoding="utf-8"), script)
 
 
     def test_release_scripts_stage_updater_sources(self):
         for filename in ("tools/release_experimental.ps1", "tools/release_official.ps1"):
-            script = (ROOT / filename).read_text(encoding="utf-8")
-            for staged in (
-                "scripts/update_from_github.sh",
-                "scripts/update_from_github_windows.ps1",
-                "server/scripts/update_from_github.sh",
-                "server/scripts/update_from_github_windows.ps1",
-            ):
-                self.assertIn(staged, script, f"{staged} missing from {filename}")
+            self.assertIn("git add -u", (ROOT / filename).read_text(encoding="utf-8"), filename)
+        for staged in (
+            "scripts/update_from_github.sh",
+            "scripts/update_from_github_windows.ps1",
+            "server/scripts/update_from_github.sh",
+            "server/scripts/update_from_github_windows.ps1",
+        ):
+            self.assertTrue(tracked_by_git(staged), f"{staged} is not tracked, so releases won't stage it")
 
     def test_update_script_supports_docker_git_checkouts(self):
         for filename in ("scripts/update_from_github.sh", "server/scripts/update_from_github.sh"):
@@ -139,17 +154,8 @@ class BackendReleaseReadinessTests(unittest.TestCase):
             (ROOT / "mal_integration.py").read_bytes(),
             (ROOT / "server" / "mal_integration.py").read_bytes(),
         )
-        for filename in (
-            "tools/build_installers.ps1",
-            "tools/release_experimental.ps1",
-            "tools/release_official.ps1",
-            ".github/workflows/release.yml",
-        ):
-            self.assertIn(
-                "mal_integration.py",
-                (ROOT / filename).read_text(encoding="utf-8"),
-                filename,
-            )
+        # Every installer, update and release step reads app_modules.txt.
+        self.assertIn("mal_integration.py", app_modules())
         self.assertIn("cryptography>=42.0.0", (ROOT / "requirements.txt").read_text(encoding="utf-8"))
 
     def test_anilist_account_connection_is_packaged(self):
@@ -159,17 +165,8 @@ class BackendReleaseReadinessTests(unittest.TestCase):
             (ROOT / "anilist_integration.py").read_bytes(),
             (ROOT / "server" / "anilist_integration.py").read_bytes(),
         )
-        for filename in (
-            "tools/build_installers.ps1",
-            "tools/release_experimental.ps1",
-            "tools/release_official.ps1",
-            ".github/workflows/release.yml",
-        ):
-            self.assertIn(
-                "anilist_integration.py",
-                (ROOT / filename).read_text(encoding="utf-8"),
-                filename,
-            )
+        # Every installer, update and release step reads app_modules.txt.
+        self.assertIn("anilist_integration.py", app_modules())
 
     def test_docker_compose_uses_portable_environment_syntax(self):
         compose_text = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")

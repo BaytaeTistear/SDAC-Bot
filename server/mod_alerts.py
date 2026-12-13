@@ -11,6 +11,8 @@ a moderator there: they have a moderation permission in Discord, or a moderator
 import json
 from datetime import datetime, timezone
 
+from database_backend import once_per_database
+
 from event_log import EVENT_GROUPS, EVENT_LABELS, build_event_embed, event_label
 
 ALERT_EVENT_TYPES = tuple(EVENT_LABELS)
@@ -66,6 +68,7 @@ def clean_event_types(values):
     return [event_type for event_type in ALERT_EVENT_TYPES if event_type in wanted]
 
 
+@once_per_database("mod_alerts")
 def ensure_mod_alert_schema(connection):
     connection.execute("""
         CREATE TABLE IF NOT EXISTS mod_alert_subscriptions (

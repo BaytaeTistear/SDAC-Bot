@@ -1329,15 +1329,27 @@ MIGRATIONS = (
 
 def ensure_feature_module_tables(connection):
     """Tables owned by feature modules, kept next to their code."""
+    from dashboard_custom_pages import ensure_custom_pages_schema
     from dashboard_password_reset import ensure_password_reset_schema
     from dashboard_site_editor import ensure_site_editor_schema
     from event_log import ensure_event_log_schema
+    from levels import ensure_levels_schema
+    from mod_alerts import ensure_mod_alert_schema
     from reaction_roles import ensure_reaction_role_schema
 
-    ensure_reaction_role_schema(connection)
-    ensure_event_log_schema(connection)
-    ensure_password_reset_schema(connection)
-    ensure_site_editor_schema(connection)
+    # Each of these runs once per database per process (see
+    # database_backend.once_per_database), so feature code can keep calling
+    # them before using its tables at no cost.
+    for ensure in (
+        ensure_reaction_role_schema,
+        ensure_event_log_schema,
+        ensure_mod_alert_schema,
+        ensure_levels_schema,
+        ensure_password_reset_schema,
+        ensure_site_editor_schema,
+        ensure_custom_pages_schema,
+    ):
+        getattr(ensure, "__wrapped__", ensure)(connection)
 
 
 def copy_legacy_server_scopes(connection):

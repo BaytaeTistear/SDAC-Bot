@@ -6,6 +6,13 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# Every Python module Sana runs (see app_modules.txt).
+function Get-AppModules {
+    Get-Content -LiteralPath (Join-Path $Root "app_modules.txt") |
+        ForEach-Object { $_.Trim() } |
+        Where-Object { $_ -and -not $_.StartsWith("#") }
+}
+
 function Copy-PayloadFiles {
     param([string]$PayloadRoot)
 
@@ -31,34 +38,6 @@ function Copy-PayloadFiles {
         "API_WEBHOOKS.md",
         "DATA_PRIVACY.md",
         "SUPPORT_RUNBOOK.md",
-        "bot.py",
-        "community_quotes.py",
-        "community_extensions.py",
-        "dashboard.py",
-        "dashboard_account_templates.py",
-        "dashboard_admin_roles.py",
-        "dashboard_shell_assets.py",
-        "dashboard_sidebar.py",
-        "config.py",
-        "database_backend.py",
-        "database_migrations.py",
-        "anilist_integration.py",
-        "mal_integration.py",
-        "observability.py",
-        "professional_services.py",
-        "reaction_roles.py",
-        "dashboard_reaction_roles.py",
-        "event_log.py",
-        "dashboard_event_log.py",
-        "mod_alerts.py",
-        "dashboard_custom_pages.py",
-        "levels.py",
-        "sana_services.py", "dashboard_templates.py", "bot_constants.py", "bot_menus.py", "bot_core.py", "bot_command_helpers.py", "bot_setup_wizard.py", "bot_admin_commands.py", "bot_community_commands.py", "bot_level_commands.py", "bot_server_commands.py", "bot_submit_commands.py", "bot_game_commands.py", "bot_scheduled_posts.py",
-        "dashboard_levels.py",
-        "dashboard_password_reset.py",
-        "dashboard_site_editor.py",
-        "database_schema.py",
-        "settings_store.py",
         "static\professional.css",
         "requirements.txt",
         "requirements-optional.txt",
@@ -99,6 +78,8 @@ function Copy-PayloadFiles {
         "systemd\sana-journald.conf",
         "nginx\sana-dashboard.conf.template"
     )
+    $files += Get-AppModules
+    $files += "app_modules.txt"
 
     foreach ($file in $files) {
         $source = Join-Path $Root $file
@@ -414,31 +395,10 @@ if [[ -f "`$APP_DIR/bot.py" || -f "`$APP_DIR/dashboard.py" ]]; then
     DEPLOY_BACKUP_DIR="`$APP_DIR/deploy-backups/installer-`$STAMP"
     say "Creating deploy snapshot at `$DEPLOY_BACKUP_DIR"
     mkdir -p "`$DEPLOY_BACKUP_DIR"
+    for path in "`$APP_DIR"/*.py; do
+        if [[ -e "`$path" ]]; then cp -a "`$path" "`$DEPLOY_BACKUP_DIR/"; fi
+    done
     for file in \
-        bot.py \
-        dashboard.py \
-        dashboard_account_templates.py \
-        dashboard_admin_roles.py \
-        dashboard_shell_assets.py \
-        dashboard_sidebar.py \
-        reaction_roles.py \
-        dashboard_reaction_roles.py \
-        event_log.py \
-        dashboard_event_log.py \
-        mod_alerts.py \
-        dashboard_custom_pages.py \
-        levels.py \
-        sana_services.py dashboard_templates.py bot_constants.py bot_menus.py bot_core.py bot_command_helpers.py bot_setup_wizard.py bot_admin_commands.py bot_community_commands.py bot_level_commands.py bot_server_commands.py bot_submit_commands.py bot_game_commands.py bot_scheduled_posts.py \
-        dashboard_levels.py \
-        dashboard_password_reset.py \
-        dashboard_site_editor.py \
-        database_schema.py \
-        settings_store.py \
-        config.py \
-        database_migrations.py \
-        anilist_integration.py \
-        mal_integration.py \
-        observability.py \
         requirements.txt \
         requirements-optional.txt \
         README.md \
@@ -512,8 +472,8 @@ fi
 
 if [[ "`$SKIP_SERVICES" == "1" ]]; then
     say "Compiling Python files without installing services"
-    python3 -m py_compile "`$APP_DIR/bot.py" "`$APP_DIR/dashboard.py" "`$APP_DIR/dashboard_account_templates.py" "`$APP_DIR/dashboard_admin_roles.py" "`$APP_DIR/dashboard_shell_assets.py" "`$APP_DIR/dashboard_sidebar.py" "`$APP_DIR/reaction_roles.py" "`$APP_DIR/dashboard_reaction_roles.py" "`$APP_DIR/event_log.py" "`$APP_DIR/dashboard_event_log.py" "`$APP_DIR/mod_alerts.py" "`$APP_DIR/dashboard_custom_pages.py" "`$APP_DIR/levels.py" "`$APP_DIR/sana_services.py" "`$APP_DIR/dashboard_templates.py" "`$APP_DIR/bot_constants.py" "`$APP_DIR/bot_menus.py" "`$APP_DIR/bot_core.py" "`$APP_DIR/bot_command_helpers.py" "`$APP_DIR/bot_setup_wizard.py" "`$APP_DIR/bot_admin_commands.py" "`$APP_DIR/bot_community_commands.py" "`$APP_DIR/bot_level_commands.py" "`$APP_DIR/bot_server_commands.py" "`$APP_DIR/bot_submit_commands.py" "`$APP_DIR/bot_game_commands.py" "`$APP_DIR/bot_scheduled_posts.py" "`$APP_DIR/dashboard_levels.py" "`$APP_DIR/dashboard_password_reset.py" "`$APP_DIR/dashboard_site_editor.py" "`$APP_DIR/database_schema.py" "`$APP_DIR/settings_store.py" "`$APP_DIR/config.py" "`$APP_DIR/database_backend.py" "`$APP_DIR/professional_services.py"
-    python3 -m py_compile "`$APP_DIR/database_migrations.py" "`$APP_DIR/anilist_integration.py" "`$APP_DIR/mal_integration.py" "`$APP_DIR/observability.py" "`$APP_DIR/scripts/migrate_database.py" "`$APP_DIR/scripts/export_sqlite_to_postgres.py" "`$APP_DIR/scripts/release_readiness.py"
+    python3 -m compileall -q -l "`$APP_DIR"
+    python3 -m py_compile "`$APP_DIR/scripts/migrate_database.py" "`$APP_DIR/scripts/export_sqlite_to_postgres.py" "`$APP_DIR/scripts/release_readiness.py"
     echo "Sana-Chan files extracted to `$APP_DIR"
     exit 0
 fi
@@ -709,8 +669,7 @@ $chunkLiteral
 
         string[] files = new string[]
         {
-            "bot.py", "dashboard.py", "dashboard_account_templates.py", "dashboard_admin_roles.py", "dashboard_shell_assets.py", "dashboard_sidebar.py", "reaction_roles.py", "dashboard_reaction_roles.py", "event_log.py", "dashboard_event_log.py", "mod_alerts.py", "dashboard_custom_pages.py", "levels.py", "sana_services.py", "dashboard_templates.py", "bot_constants.py", "bot_menus.py", "bot_core.py", "bot_command_helpers.py", "bot_setup_wizard.py", "bot_admin_commands.py", "bot_community_commands.py", "bot_level_commands.py", "bot_server_commands.py", "bot_submit_commands.py", "bot_game_commands.py", "bot_scheduled_posts.py", "dashboard_levels.py", "dashboard_password_reset.py", "dashboard_site_editor.py", "database_schema.py", "settings_store.py", "config.py", "professional_services.py", "requirements.txt", "requirements-optional.txt",
-            "database_migrations.py", "anilist_integration.py", "mal_integration.py", "observability.py",
+            "requirements.txt", "requirements-optional.txt",
             "README.md", "HOSTING.md",
         "DOCKER.md", "DEPLOY.md", "PRODUCTION_NEXT.md",
             "MONITORING.md", "POSTGRESQL.md", "DISCORD_PERMISSIONS.md", ".env"
@@ -722,6 +681,10 @@ $chunkLiteral
             {
                 File.Copy(source, Path.Combine(backupDir, file), true);
             }
+        }
+        foreach (string source in Directory.GetFiles(appDir, "*.py"))
+        {
+            File.Copy(source, Path.Combine(backupDir, Path.GetFileName(source)), true);
         }
         CopyDirectoryIfExists(Path.Combine(appDir, "scripts"), Path.Combine(backupDir, "scripts"));
         CopyDirectoryIfExists(Path.Combine(appDir, "systemd"), Path.Combine(backupDir, "systemd"));
@@ -932,7 +895,8 @@ if not exist ""venv\Scripts\python.exe"" (
 )
 ""%~dp0venv\Scripts\python.exe"" -m pip install --upgrade pip
 ""%~dp0venv\Scripts\python.exe"" -m pip install -r requirements.txt
-""%~dp0venv\Scripts\python.exe"" -m py_compile bot.py community_quotes.py dashboard.py dashboard_account_templates.py dashboard_admin_roles.py dashboard_shell_assets.py dashboard_sidebar.py reaction_roles.py dashboard_reaction_roles.py event_log.py dashboard_event_log.py mod_alerts.py dashboard_custom_pages.py levels.py sana_services.py dashboard_templates.py bot_constants.py bot_menus.py bot_core.py bot_command_helpers.py bot_setup_wizard.py bot_admin_commands.py bot_community_commands.py bot_level_commands.py bot_server_commands.py bot_submit_commands.py bot_game_commands.py bot_scheduled_posts.py dashboard_levels.py dashboard_password_reset.py dashboard_site_editor.py database_schema.py settings_store.py config.py database_backend.py database_migrations.py anilist_integration.py mal_integration.py professional_services.py scripts\migrate_database.py scripts\export_sqlite_to_postgres.py
+""%~dp0venv\Scripts\python.exe"" -m compileall -q -l .
+""%~dp0venv\Scripts\python.exe"" -m py_compile scripts\migrate_database.py scripts\export_sqlite_to_postgres.py
 pause
 ", new UTF8Encoding(false));
 
@@ -963,7 +927,8 @@ pause
         Run(pythonCommand, "-m venv \"" + Path.Combine(appDir, "venv") + "\"", appDir, true);
         Run(venvPython, "-m pip install --upgrade pip", appDir, false);
         Run(venvPython, "-m pip install \"discord.py>=2.3.2\" \"Flask>=3.0.0\" \"sentry-sdk>=2.0.0\" \"emoji>=2.16.0\"", appDir, false);
-        Run(venvPython, "-m py_compile bot.py community_quotes.py dashboard.py dashboard_account_templates.py dashboard_admin_roles.py dashboard_shell_assets.py dashboard_sidebar.py reaction_roles.py dashboard_reaction_roles.py event_log.py dashboard_event_log.py mod_alerts.py dashboard_custom_pages.py levels.py sana_services.py dashboard_templates.py bot_constants.py bot_menus.py bot_core.py bot_command_helpers.py bot_setup_wizard.py bot_admin_commands.py bot_community_commands.py bot_level_commands.py bot_server_commands.py bot_submit_commands.py bot_game_commands.py bot_scheduled_posts.py dashboard_levels.py dashboard_password_reset.py dashboard_site_editor.py database_schema.py settings_store.py config.py database_backend.py database_migrations.py anilist_integration.py mal_integration.py observability.py professional_services.py scripts\\migrate_database.py scripts\\export_sqlite_to_postgres.py", appDir, false);
+        Run(venvPython, "-m compileall -q -l .", appDir, false);
+        Run(venvPython, "-m py_compile scripts\\migrate_database.py scripts\\export_sqlite_to_postgres.py", appDir, false);
         if (!String.IsNullOrWhiteSpace(InitialAdminUsername) && !String.IsNullOrWhiteSpace(InitialAdminPassword))
         {
             string script = Path.Combine(appDir, "scripts", "reset_admin_login.py");

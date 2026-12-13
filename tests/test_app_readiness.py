@@ -1,4 +1,5 @@
 import json
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -54,10 +55,14 @@ class AppReadinessTests(unittest.TestCase):
         ]
         for script_name in ("tools/release_experimental.ps1", "tools/release_official.ps1"):
             script = (ROOT / script_name).read_text(encoding="utf-8")
-            self.assertIn("git add -u apps/sdac-official-app", script)
-            self.assertNotIn("git add -A apps/sana-official-app", script)
-            for entry in required:
-                self.assertIn(entry, script, f"{entry} missing from {script_name}")
+            # Releases stage every tracked file that changed.
+            self.assertIn("git add -u", script)
+            self.assertNotIn("git add -A", script)
+        for entry in required:
+            tracked = subprocess.run(
+                ["git", "ls-files", "--error-unmatch", "--", entry], cwd=ROOT, capture_output=True,
+            )
+            self.assertEqual(tracked.returncode, 0, f"{entry} is not tracked, so releases won't stage it")
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         self.assertIn("apps/sana-official-app", workflow)
         self.assertNotIn("apps/sdac-official-app", workflow)

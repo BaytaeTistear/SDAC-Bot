@@ -24,12 +24,24 @@ PUBLIC_URL = (
 PUBLIC_DOMAIN = (os.getenv("SANA_DOMAIN") or os.getenv("SDAC_DOMAIN") or "").strip().strip("/")
 if not PUBLIC_URL and PUBLIC_DOMAIN:
     PUBLIC_URL = f"https://{PUBLIC_DOMAIN}"
-DASHBOARD_HELPER_FILES = [
-    "dashboard_account_templates.py",
-    "dashboard_admin_roles.py",
-    "dashboard_shell_assets.py",
-    "dashboard_sidebar.py",
-]
+def app_module_files():
+    """Every Python module Sana runs, from app_modules.txt when it's there."""
+    manifest = BASE_DIR / "app_modules.txt"
+    if manifest.is_file():
+        return [
+            line.strip()
+            for line in manifest.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        ]
+    return [
+        "dashboard_account_templates.py",
+        "dashboard_admin_roles.py",
+        "dashboard_shell_assets.py",
+        "dashboard_sidebar.py",
+    ]
+
+
+DASHBOARD_HELPER_FILES = app_module_files()
 
 
 def status(label, ok, detail):

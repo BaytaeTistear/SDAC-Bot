@@ -15,3 +15,24 @@ apps/sana-official-app/public/manifest.webmanifest
 apps/sana-official-app/android/keystore.properties
 .venv-win/
 .sdac_secret_key
+
+# Each install keeps its own settings (stored in the database; config.json is
+# only imported once). Start from config.example.json.
+config.json
+
+# Local tools and scratch output, not part of Sana.
+.release-venv/
+.codex_video_frames/
+processed-media/
+reference-repos/
+system-commandline-sentinel-files/
+SubtitleBurner*/
+SubtitleBurner*.zip
+SubtitleBurner*.exe
+SubtitleBurner*.cs
+ExplorerFolderPicker.cs
+burn-subtitles*.ps1
+New Text Document*.txt
+e2e/node_modules/
+e2e/test-results/
+e2e/playwright-report/

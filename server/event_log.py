@@ -14,6 +14,8 @@ import csv
 import io
 from datetime import datetime, timedelta, timezone
 
+from database_backend import once_per_database
+
 EVENT_LOG_CONFIG_KEY = "event_log_channel"
 MAX_TEXT_LENGTH = 4000
 AUDIT_LOOKUP_SECONDS = 20
@@ -107,6 +109,7 @@ def clip(value, limit=MAX_TEXT_LENGTH):
     return text[: limit - 1] + "…"
 
 
+@once_per_database("event_log")
 def ensure_event_log_schema(connection):
     connection.execute("""
         CREATE TABLE IF NOT EXISTS discord_event_log (

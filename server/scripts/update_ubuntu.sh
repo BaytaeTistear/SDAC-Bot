@@ -50,29 +50,10 @@ if [[ -d "$DEPLOY_BACKUP_ROOT" ]]; then
 fi
 
 echo "Creating deploy snapshot: $DEPLOY_BACKUP_DIR"
+for path in "$APP_DIR"/*.py; do
+    if [[ -e "$path" ]]; then cp -a "$path" "$DEPLOY_BACKUP_DIR/"; fi
+done
 for file in \
-    bot.py \
-    dashboard.py \
-    dashboard_account_templates.py \
-    dashboard_admin_roles.py \
-    dashboard_shell_assets.py \
-    dashboard_sidebar.py \
-    reaction_roles.py \
-    dashboard_reaction_roles.py \
-    event_log.py \
-    dashboard_event_log.py \
-    mod_alerts.py \
-    dashboard_custom_pages.py \
-    levels.py \
-    sana_services.py dashboard_templates.py bot_constants.py bot_menus.py bot_core.py bot_command_helpers.py bot_setup_wizard.py bot_admin_commands.py bot_community_commands.py bot_level_commands.py bot_server_commands.py bot_submit_commands.py bot_game_commands.py bot_scheduled_posts.py \
-    dashboard_levels.py \
-    dashboard_password_reset.py \
-    dashboard_site_editor.py \
-    database_schema.py \
-    settings_store.py \
-    config.py \
-    database_migrations.py \
-    observability.py \
     requirements.txt \
     requirements-optional.txt \
     HOSTING.md \
@@ -146,29 +127,8 @@ else
 fi
 install_optional_packages "$PYTHON" "$APP_DIR/requirements-optional.txt" "$ENV_FILE"
 
-"$PYTHON" -m py_compile \
-    "$APP_DIR/bot.py" \
-    "$APP_DIR/dashboard.py" \
-    "$APP_DIR/dashboard_account_templates.py" \
-    "$APP_DIR/dashboard_admin_roles.py" \
-    "$APP_DIR/dashboard_shell_assets.py" \
-    "$APP_DIR/dashboard_sidebar.py" \
-    "$APP_DIR/reaction_roles.py" \
-    "$APP_DIR/dashboard_reaction_roles.py" \
-    "$APP_DIR/event_log.py" \
-    "$APP_DIR/dashboard_event_log.py" \
-    "$APP_DIR/mod_alerts.py" \
-    "$APP_DIR/dashboard_custom_pages.py" \
-    "$APP_DIR/levels.py" \
-    "$APP_DIR/sana_services.py" "$APP_DIR/dashboard_templates.py" "$APP_DIR/bot_constants.py" "$APP_DIR/bot_menus.py" "$APP_DIR/bot_core.py" "$APP_DIR/bot_command_helpers.py" "$APP_DIR/bot_setup_wizard.py" "$APP_DIR/bot_admin_commands.py" "$APP_DIR/bot_community_commands.py" "$APP_DIR/bot_level_commands.py" "$APP_DIR/bot_server_commands.py" "$APP_DIR/bot_submit_commands.py" "$APP_DIR/bot_game_commands.py" "$APP_DIR/bot_scheduled_posts.py" \
-    "$APP_DIR/dashboard_levels.py" \
-    "$APP_DIR/dashboard_password_reset.py" \
-    "$APP_DIR/dashboard_site_editor.py" \
-    "$APP_DIR/database_schema.py" \
-    "$APP_DIR/settings_store.py" \
-    "$APP_DIR/config.py" \
-    "$APP_DIR/database_migrations.py" \
-    "$APP_DIR/observability.py"
+# Every top-level Python file (see app_modules.txt), without recursing.
+"$PYTHON" -m compileall -q -l "$APP_DIR"
 
 if [[ -f "$APP_DIR/sdac.db" ]]; then
     "$PYTHON" "$APP_DIR/scripts/migrate_database.py" --db "$APP_DIR/sdac.db"

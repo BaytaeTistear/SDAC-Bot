@@ -15,34 +15,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / "server"
 
-CORE_PYTHON_FILES = [
-    "bot.py",
-    "community_extensions.py",
-    "config.py",
-    "dashboard.py",
-    "dashboard_account_templates.py",
-    "dashboard_admin_roles.py",
-    "dashboard_shell_assets.py",
-    "dashboard_sidebar.py",
-    "database_backend.py",
-    "database_migrations.py",
-    "anilist_integration.py",
-    "mal_integration.py",
-    "observability.py",
-    "professional_services.py",
-    "reaction_roles.py",
-    "dashboard_reaction_roles.py",
-    "event_log.py",
-    "dashboard_event_log.py",
-    "mod_alerts.py",
-    "dashboard_custom_pages.py",
-    "levels.py",
-    "sana_services.py", "dashboard_templates.py", "bot_constants.py", "bot_menus.py", "bot_core.py", "bot_command_helpers.py", "bot_setup_wizard.py", "bot_admin_commands.py", "bot_community_commands.py", "bot_level_commands.py", "bot_server_commands.py", "bot_submit_commands.py", "bot_game_commands.py", "bot_scheduled_posts.py",
-    "dashboard_levels.py",
-    "dashboard_password_reset.py",
-    "dashboard_site_editor.py",
-    "database_schema.py",
-    "settings_store.py",
+
+def read_app_modules(root: Path = ROOT) -> list[str]:
+    """Every Python module Sana runs, from app_modules.txt."""
+    manifest = root / "app_modules.txt"
+    if not manifest.is_file():
+        return []
+    return [
+        line.strip()
+        for line in manifest.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+
+
+APP_MODULES = read_app_modules()
+
+CORE_PYTHON_FILES = APP_MODULES + [
     "scripts/archive_old_history.py",
     "scripts/export_sqlite_to_postgres.py",
     "scripts/migrate_database.py",
@@ -53,34 +41,8 @@ CORE_PYTHON_FILES = [
     "scripts/sdac_doctor.py",
 ]
 
-MIRRORED_FILES = [
-    "bot.py",
-    "community_extensions.py",
-    "config.py",
-    "dashboard.py",
-    "dashboard_account_templates.py",
-    "dashboard_admin_roles.py",
-    "dashboard_shell_assets.py",
-    "dashboard_sidebar.py",
-    "database_backend.py",
-    "database_migrations.py",
-    "anilist_integration.py",
-    "mal_integration.py",
-    "observability.py",
-    "professional_services.py",
-    "reaction_roles.py",
-    "dashboard_reaction_roles.py",
-    "event_log.py",
-    "dashboard_event_log.py",
-    "mod_alerts.py",
-    "dashboard_custom_pages.py",
-    "levels.py",
-    "sana_services.py", "dashboard_templates.py", "bot_constants.py", "bot_menus.py", "bot_core.py", "bot_command_helpers.py", "bot_setup_wizard.py", "bot_admin_commands.py", "bot_community_commands.py", "bot_level_commands.py", "bot_server_commands.py", "bot_submit_commands.py", "bot_game_commands.py", "bot_scheduled_posts.py",
-    "dashboard_levels.py",
-    "dashboard_password_reset.py",
-    "dashboard_site_editor.py",
-    "database_schema.py",
-    "settings_store.py",
+MIRRORED_FILES = APP_MODULES + [
+    "app_modules.txt",
     "scripts/archive_old_history.py",
     "scripts/backup_guild_offsite.sh",
     "scripts/backup_offsite.sh",
@@ -107,18 +69,6 @@ MIRRORED_FILES = [
     "scripts/update_from_github.sh",
     "scripts/update_from_github_windows.ps1",
     "scripts/update_ubuntu.sh",
-]
-
-PACKAGE_FILES = [
-    ".github/workflows/release.yml",
-    "scripts/install_ubuntu.sh",
-    "scripts/release_checklist.sh",
-    "scripts/update_ubuntu.sh",
-    "server/scripts/install_ubuntu.sh",
-    "server/scripts/release_checklist.sh",
-    "server/scripts/update_ubuntu.sh",
-    "tools/build_installers.ps1",
-    "tools/release_experimental.ps1",
 ]
 
 FOCUSED_TESTS = [
@@ -174,19 +124,6 @@ def normalized_text(path: Path) -> str:
     return read_text(path).replace("\r\n", "\n")
 
 
-def dashboard_helper_modules() -> set[str]:
-    tree = ast.parse(read_text(ROOT / "dashboard.py"))
-    modules: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("dashboard_"):
-            modules.add(node.module)
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.name.startswith("dashboard_"):
-                    modules.add(alias.name)
-    return modules
-
-
 def check_compile(runner: CheckRunner) -> None:
     missing = [path for path in CORE_PYTHON_FILES if not (ROOT / path).is_file()]
     if missing:
@@ -220,23 +157,49 @@ def check_server_mirror(runner: CheckRunner) -> None:
         runner.ok("Server mirror", f"{len(MIRRORED_FILES)} file(s) match")
 
 
+def local_imports(path: Path) -> set[str]:
+    """Top-level modules of this repo that a Python file imports."""
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError):
+        return set()
+    names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            names.add(node.module.split(".")[0])
+        elif isinstance(node, ast.Import):
+            names.update(alias.name.split(".")[0] for alias in node.names)
+    return {f"{name}.py" for name in names if (ROOT / f"{name}.py").is_file()}
+
+
+def app_module_problems() -> list[str]:
+    """Modules Sana needs that app_modules.txt doesn't list, or listed ones
+    that don't exist. Every installer and update script reads that list."""
+    listed = set(APP_MODULES)
+    problems = [f"{name} is listed but missing" for name in sorted(listed) if not (ROOT / name).is_file()]
+    if "bot.py" not in listed or "dashboard.py" not in listed:
+        problems.append("bot.py and dashboard.py must be listed")
+    needed, queue = set(), ["bot.py", "dashboard.py"]
+    while queue:
+        name = queue.pop()
+        if name in needed:
+            continue
+        needed.add(name)
+        queue.extend(local_imports(ROOT / name) - needed)
+    problems.extend(f"{name} is imported but not in app_modules.txt" for name in sorted(needed - listed))
+    # Bot parts are loaded by bot.py without an import, so also require every
+    # top-level .py file here (they are all part of Sana) to be listed.
+    on_disk = {path.name for path in ROOT.glob("*.py")}
+    problems.extend(f"{name} is not in app_modules.txt" for name in sorted(on_disk - listed - needed))
+    return problems
+
+
 def check_dashboard_packaging(runner: CheckRunner) -> None:
-    modules = dashboard_helper_modules()
-    missing = []
-    for module in sorted(modules):
-        filename = f"{module}.py"
-        if not (ROOT / filename).is_file():
-            missing.append(filename)
-        if not (SERVER / filename).is_file():
-            missing.append(f"server/{filename}")
-        for package_file in PACKAGE_FILES:
-            package_path = ROOT / package_file
-            if filename not in read_text(package_path):
-                missing.append(f"{filename} not in {package_file}")
-    if missing:
-        runner.fail("Dashboard helper packaging", ", ".join(missing[:12]))
+    problems = app_module_problems()
+    if problems:
+        runner.fail("App module list", ", ".join(problems[:12]))
     else:
-        runner.ok("Dashboard helper packaging", ", ".join(sorted(modules)))
+        runner.ok("App module list", f"app_modules.txt lists all {len(APP_MODULES)} module(s)")
 
 
 def check_release_metadata(runner: CheckRunner) -> None:
