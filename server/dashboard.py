@@ -8409,6 +8409,33 @@ def public_sidebar_sections():
     return build_public_sidebar_sections()
 
 
+def custom_pages_sidebar_section():
+    """A "Pages" menu section for custom pages set to show in the menu."""
+    try:
+        viewer = {
+            "signed_in": bool(signed_in_username()),
+            "staff": is_admin_logged_in(),
+            "full_access": is_bot_owner_username(signed_in_username()),
+        }
+        current = (request.view_args or {}).get("slug", "") if request.endpoint == "custom_pages.view" else ""
+        with database() as connection:
+            pages = custom_page_menu_links(connection, viewer, current)
+    except Exception:
+        return None
+    if not pages:
+        return None
+    links = [
+        {"label": page["label"], "url": url_for("custom_pages.view", slug=page["slug"]), "active": page["active"]}
+        for page in pages
+    ]
+    return {
+        "label": "Pages",
+        "active": any(link["active"] for link in links),
+        "links": links,
+        "groups": [{"label": "", "active": any(link["active"] for link in links), "links": links}],
+    }
+
+
 def sidebar_sections():
     return build_sidebar_sections(is_admin_logged_in, has_sidebar_admin_role, admin_url)
 
@@ -8480,6 +8507,7 @@ def admin_sidebar_html():
         load_config=load_config,
         sidebar_server_options=sidebar_server_options,
         admin_url=admin_url,
+        extra_sections=custom_pages_sidebar_section,
     )
 
 def _style_tag_contents(style_html):
@@ -8510,6 +8538,26 @@ def shared_stylesheet_link(name):
     return f'<link rel="stylesheet" id="{marker_id}" href="/assets/{SHARED_STYLESHEET_NAMES[name]}">'
 
 
+_PROFESSIONAL_CSS_CACHE = {}
+
+
+def inline_shared_styles(page_html):
+    """Put the shared stylesheets into the page itself. A sealed-off custom
+    page has no origin of its own, and some browsers then refuse to fetch
+    the site's stylesheet files for it."""
+    for name, (marker_id, css) in SHARED_STYLESHEETS.items():
+        page_html = page_html.replace(shared_stylesheet_link(name), f'<style id="{marker_id}">{css}</style>')
+    professional_link = '<link rel="stylesheet" href="/static/professional.css">'
+    if professional_link in page_html:
+        if "css" not in _PROFESSIONAL_CSS_CACHE:
+            try:
+                _PROFESSIONAL_CSS_CACHE["css"] = (Path(app.static_folder) / "professional.css").read_text(encoding="utf-8")
+            except OSError:
+                _PROFESSIONAL_CSS_CACHE["css"] = ""
+        page_html = page_html.replace(professional_link, "<style>" + _PROFESSIONAL_CSS_CACHE["css"] + "</style>")
+    return page_html
+
+
 @app.route("/assets/<file_name>")
 def shared_stylesheet(file_name):
     css = SHARED_STYLESHEET_FILES.get(file_name)
@@ -8531,6 +8579,9 @@ def inject_admin_sidebar(response):
         return optimize_response(response)
     page_html = response.get_data(as_text=True)
     if "<body" not in page_html:
+        return response
+    if getattr(g, "sdac_raw_page", False):
+        # A custom page on the "Blank page" layout: only the owner's code.
         return response
     if "sdac-pwa-head" not in page_html:
         page_html = page_html.replace("</head>", PWA_HEAD_HTML.replace("<link", "<link id=\"sdac-pwa-head\"", 1) + "\n</head>", 1)
@@ -8563,6 +8614,8 @@ def inject_admin_sidebar(response):
             page_html = page_html.replace("</body>", COLOR_MODE_TOGGLE_HTML + "\n</body>", 1)
     if "sdac-pwa-script" not in page_html:
         page_html = page_html.replace("</body>", PWA_INSTALL_HTML + "\n</body>", 1)
+    if getattr(g, "sdac_inline_styles", False):
+        page_html = inline_shared_styles(page_html)
     response.set_data(page_html)
     response.headers["Content-Length"] = str(len(response.get_data()))
     return optimize_response(response)
@@ -20753,6 +20806,7 @@ def delete_submission(submission_id):
 from dashboard_reaction_roles import create_reaction_roles_blueprint
 from dashboard_event_log import create_event_log_blueprint
 from dashboard_site_editor import create_site_editor_blueprint, get_published_page_copy
+from dashboard_custom_pages import create_custom_pages_blueprint, menu_links as custom_page_menu_links
 from dashboard_levels import create_levels_blueprint, default_fetch_mee6
 
 
@@ -20873,6 +20927,20 @@ app.register_blueprint(create_site_editor_blueprint({
     "web_actor": web_actor,
     "utc_now_iso": utc_now_iso,
     "admin_tool_shell": admin_tool_shell,
+}))
+
+app.register_blueprint(create_custom_pages_blueprint({
+    "is_full_access": lambda: is_bot_owner_username(signed_in_username()),
+    "is_signed_in": lambda: bool(signed_in_username()),
+    "is_staff": is_admin_logged_in,
+    "require_login": lambda: None if signed_in_username() else redirect(url_for("account_login", next=request.full_path)),
+    "require_csrf_token": require_csrf_token,
+    "database": database,
+    "add_admin_audit_log": add_admin_audit_log,
+    "web_actor": web_actor,
+    "utc_now_iso": utc_now_iso,
+    "admin_tool_shell": admin_tool_shell,
+    "files_dir": lambda: MEDIA_DIR / "custom_pages",
 }))
 
 if __name__ == "__main__":

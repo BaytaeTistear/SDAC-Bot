@@ -46,11 +46,13 @@ PWA_INSTALL_HTML = """
 <button class="sdac-install-app-button" id="sdac-install-app-button" type="button">Install App</button>
 <script id="sdac-pwa-script">
 (() => {
-    if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-            navigator.serviceWorker.register('/sw.js').catch(() => {});
-        });
-    }
+    // Sealed-off custom pages may not use service workers: reading
+    // navigator.serviceWorker there throws, so every use is guarded.
+    window.addEventListener('load', () => {
+        try {
+            if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+        } catch (error) {}
+    });
     let deferredInstallPrompt = null;
     const installButton = document.getElementById('sdac-install-app-button');
     if (!installButton) return;

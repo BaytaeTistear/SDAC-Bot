@@ -83,6 +83,7 @@ ADMIN_SECTIONS = [
         "required_role": "bot_owner",
         "links": [
             ("Operations Dashboard", "admin_operations_dashboard", {}),
+            ("Custom Pages", "custom_pages.manage", {}),
             ("Release Center", "admin_release_center", {}),
             ("Maintenance", "admin_maintenance", {}),
             ("Jobs", "admin_jobs", {}),
@@ -187,6 +188,7 @@ PUBLIC_SIDEBAR_ENDPOINTS = {
     "community_quotes",
     "user_profile",
     "report_submission",
+    "custom_pages.view",
 }
 
 SIDEBAR_BLOCKED_ENDPOINTS = {
@@ -344,6 +346,7 @@ def admin_sidebar_html(
     load_config,
     sidebar_server_options,
     admin_url,
+    extra_sections=None,
 ):
     account_url = (
         url_for("account_home")
@@ -368,7 +371,11 @@ def admin_sidebar_html(
     home_url = admin_url("admin_staff_home") if is_admin_logged_in() else url_for("index")
     home_active = " active" if request.endpoint in {"admin_staff_home", "index"} else ""
     nav_sections = []
-    for section in sidebar_sections(is_admin_logged_in, has_admin_role, admin_url):
+    all_sections = list(sidebar_sections(is_admin_logged_in, has_admin_role, admin_url))
+    extra = extra_sections() if callable(extra_sections) else extra_sections
+    if extra:
+        all_sections.append(extra)
+    for section in all_sections:
         def render_links(links):
             output = []
             for link in links:

@@ -1,3 +1,16 @@
+# Sana-Chan Version 4.8.6 Experimental
+
+Version 4.8.6 adds Custom Pages: people with Full Site Access can build whole website pages from scratch.
+
+- **Anything goes.** Write your own HTML, CSS and JavaScript. Scripts, iframes, YouTube and Twitch embeds, outside fonts, forms and animations all work, and nothing is filtered out.
+- **Each page gets its own address**, like `/p/event-rules`. Find the tool under Full Site Access → **Custom Pages**.
+- **Two layouts.** "Inside the website" keeps the menu and theme around your page. "Blank page" shows only your code, from `<!DOCTYPE html>` down.
+- **Live preview, drafts and history.** The editor shows a preview as you type, and pages stay hidden until you publish. Each save and publish is kept, so you can put an old version back.
+- **Choose who can see each page:** everyone, signed-in users, moderators and up, or Full Site Access only. A page can also be added to the website menu under "Pages".
+- **Upload files** (pictures, fonts, scripts, up to 25 MB each) and use them in your pages.
+- **Sealed off by default.** Pages run in a sealed box: their scripts work, but they can't use anyone's login on the website. Tick **Trusted** only for a page that needs to act as the person viewing it. Trusted pages are listed at the top of Custom Pages.
+- Only Full Site Access can make, change or delete custom pages, and every change is recorded in the audit log.
+
 # Sana-Chan Version 4.8.5 Experimental
 
 Version 4.8.5 gives the website its own look and makes it easier to use on phones and with screen readers.
