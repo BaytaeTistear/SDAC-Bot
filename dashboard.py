@@ -17816,6 +17816,46 @@ def api_leaderboard():
     return jsonify(ttl_cache_set(cache_id, payload, 30))
 
 
+def public_submission_row(row, guild_id):
+    """A posted submission for the public API, with links to its media."""
+    types = split_values(row["media_types"]) if row["media_types"] else []
+    media = []
+    for index, value in enumerate(split_values(row["media_paths"] or row["file_paths"])):
+        relative_path = media_relative_path(value)
+        url = media_url(relative_path, guild_id) if relative_path else None
+        if url:
+            media.append({"url": url, "type": types[index] if index < len(types) else ""})
+    return {
+        "id": row["id"],
+        "username": row["username"],
+        "category": row["category"],
+        "stars": row["stars"],
+        "created_at": row["created_at"],
+        "media": media,
+    }
+
+
+# Read-only public feeds that anyone may read, including sealed-off custom
+# pages (which have no origin of their own). No cookies are involved: these
+# return the same public data to every caller.
+PUBLIC_DATA_ENDPOINTS = {
+    "api_stats",
+    "api_servers",
+    "api_leaderboard",
+    "api_server",
+    "public_quotes_api",
+    "public_community_api",
+    "levels.public_api",
+}
+
+
+@app.after_request
+def allow_public_data_from_any_page(response):
+    if request.endpoint in PUBLIC_DATA_ENDPOINTS and request.method == "GET":
+        response.headers.setdefault("Access-Control-Allow-Origin", "*")
+    return response
+
+
 @app.route("/api/server/<guild_id>")
 def api_server(guild_id):
     config_data = load_config()
@@ -17830,7 +17870,7 @@ def api_server(guild_id):
         return jsonify(cached)
     with closing(connect_db()) as connection:
         recent = connection.execute("""
-            SELECT id, username, category, stars, created_at
+            SELECT id, username, category, stars, created_at, media_paths, file_paths, media_types
             FROM submissions
             WHERE guild_id = ?
               AND status = 'posted'
@@ -17857,7 +17897,7 @@ def api_server(guild_id):
             or f"Discord {guild_id}"
         ),
         "totals": totals,
-        "recent_submissions": rows_as_dicts(recent),
+        "recent_submissions": [public_submission_row(row, guild_id) for row in recent],
     }
     return jsonify(ttl_cache_set(cache_id, payload, 30))
 
@@ -20941,6 +20981,7 @@ app.register_blueprint(create_custom_pages_blueprint({
     "utc_now_iso": utc_now_iso,
     "admin_tool_shell": admin_tool_shell,
     "files_dir": lambda: MEDIA_DIR / "custom_pages",
+    "public_url": lambda: configured_public_url(prefer_request=True),
 }))
 
 if __name__ == "__main__":

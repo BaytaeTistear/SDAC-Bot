@@ -1,6 +1,7 @@
 import io
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -38,6 +39,28 @@ class CustomPageHelperTests(unittest.TestCase):
     def test_safe_file_names(self):
         name = custom_pages.safe_file_name("../../My Picture!.PNG")
         self.assertRegex(name, r"^[0-9a-f]{8}-My-Picture\.png$")
+
+    def test_every_template_builds(self):
+        for key in custom_pages.TEMPLATES:
+            site = custom_pages.starter_code(key, "site", "Movie <Night>")
+            self.assertIn("Movie &lt;Night&gt;", site)
+            self.assertNotIn("<html", site)
+            blank = custom_pages.starter_code(key, "blank", "Movie Night")
+            self.assertTrue(blank.startswith("<!DOCTYPE html>"))
+
+    def test_head_tags_go_inside_head(self):
+        document = custom_pages.add_head_tags("<html><head><title>x</title></head><body></body></html>", "<meta a>\n")
+        self.assertIn("<head>\n<meta a>\n<title>x</title>", document)
+        bare = custom_pages.add_head_tags("<html><body></body></html>", "<meta a>\n")
+        self.assertIn("<html><head>\n<meta a>\n</head><body>", bare)
+
+    def test_diff_rows(self):
+        rows = custom_pages.diff_rows("a\nb\nc", "a\nB\nc\nd")
+        kinds = [(row["kind"], row["text"]) for row in rows if row["kind"] != "hunk"]
+        self.assertIn(("del", "b"), kinds)
+        self.assertIn(("add", "B"), kinds)
+        self.assertIn(("add", "d"), kinds)
+        self.assertEqual(custom_pages.diff_rows("same", "same"), [])
 
 
 class CustomPageWebsiteTests(unittest.TestCase):
@@ -95,6 +118,10 @@ class CustomPageWebsiteTests(unittest.TestCase):
         self.assertEqual(saved.status_code, 302)
         return slug
 
+    def stored(self, slug):
+        with self.dashboard.database() as connection:
+            return connection.execute("SELECT * FROM custom_pages WHERE slug = ?", (slug,)).fetchone()
+
     def test_only_full_access_can_open_the_tool(self):
         self.assertEqual(self.dashboard.app.test_client().get("/admin/custom-pages").status_code, 302)
         self.assertEqual(self.member().get("/admin/custom-pages").status_code, 403)
@@ -108,6 +135,14 @@ class CustomPageWebsiteTests(unittest.TestCase):
         self.assertEqual(self.dashboard.app.test_client().get("/p/secret").status_code, 404)
         self.assertEqual(client.get("/p/secret?draft=1").status_code, 200)
         self.assertEqual(self.member().get("/p/secret?draft=1").status_code, 403)
+
+    def test_new_page_starts_from_a_template(self):
+        client = self.owner()
+        client.post("/admin/custom-pages/new", data={"csrf_token": "test-csrf", "title": "Gallery", "template": "gallery"})
+        self.assertIn("/api/server/", self.stored("gallery")["draft_html"])
+        edit = client.get("/admin/custom-pages/gallery").get_data(as_text=True)
+        self.assertIn("Find and replace", edit)
+        self.assertIn("/api/levels/SERVER_ID", edit)
 
     def test_published_page_runs_code_unfiltered_and_sealed_off(self):
         slug = self.make_page(self.owner())
@@ -128,11 +163,27 @@ class CustomPageWebsiteTests(unittest.TestCase):
         listing = self.owner().get("/admin/custom-pages").get_data(as_text=True)
         self.assertIn("Trusted pages", listing)
 
-    def test_blank_layout_is_only_the_owners_code(self):
+    def test_blank_layout_is_only_the_owners_code_plus_link_preview(self):
         code = "<!DOCTYPE html><html><head><title>Mine</title></head><body><canvas></canvas></body></html>"
         slug = self.make_page(self.owner(), title="Blank One", layout="blank", page_html=code)
         body = self.dashboard.app.test_client().get(f"/p/{slug}").get_data(as_text=True)
-        self.assertEqual(body, code)
+        self.assertTrue(body.startswith("<!DOCTYPE html><html><head>"))
+        self.assertIn('<meta property="og:title" content="Blank One">', body)
+        self.assertTrue(body.endswith("<title>Mine</title></head><body><canvas></canvas></body></html>"))
+        self.assertNotIn("sdac-sidebar", body)
+
+    def test_link_preview_tags(self):
+        slug = self.make_page(
+            self.owner(), description="Our  rules\nfor events", share_image="/page-files/abc-pic.png",
+        )
+        body = self.dashboard.app.test_client().get(f"/p/{slug}").get_data(as_text=True)
+        self.assertIn('<meta property="og:description" content="Our rules for events">', body)
+        self.assertIn('<meta property="og:image" content="http://localhost/page-files/abc-pic.png">', body)
+        self.assertIn('content="summary_large_image"', body)
+        bad = self.owner().post(f"/admin/custom-pages/{slug}", data={
+            "csrf_token": "test-csrf", "title": "Event Rules", "share_image": "javascript:alert(1)", "action": "draft",
+        })
+        self.assertIn("error=1", bad.headers["Location"])
 
     def test_who_can_see_it(self):
         slug = self.make_page(self.owner(), visibility="logged_in")
@@ -165,9 +216,87 @@ class CustomPageWebsiteTests(unittest.TestCase):
                 "SELECT id FROM custom_page_history WHERE slug = ? ORDER BY id LIMIT 1", (slug,)
             ).fetchone()["id"]
         client.post(f"/admin/custom-pages/{slug}/restore", data={"csrf_token": "test-csrf", "history_id": first})
+        self.assertIn("Hello", self.stored(slug)["draft_html"])
+
+    def test_compare_versions(self):
+        client = self.owner()
+        slug = self.make_page(client)
+        client.post(f"/admin/custom-pages/{slug}", data={
+            "csrf_token": "test-csrf", "title": "Event Rules", "page_html": "<p>Changed line</p>", "action": "draft",
+        })
+        page = client.get(f"/admin/custom-pages/{slug}/compare").get_data(as_text=True)
+        self.assertIn('<tr class="add">', page)
+        self.assertIn("Changed line", page)
+        self.assertIn('<tr class="del">', page)
+        self.assertEqual(self.member().get(f"/admin/custom-pages/{slug}/compare").status_code, 403)
+
+    def test_change_address_forwards_the_old_one(self):
+        client = self.owner()
+        slug = self.make_page(client)
+        moved = client.post(f"/admin/custom-pages/{slug}/address", data={"csrf_token": "test-csrf", "new_slug": "house-rules"})
+        self.assertIn("/admin/custom-pages/house-rules", moved.headers["Location"])
+        guest = self.dashboard.app.test_client()
+        old = guest.get(f"/p/{slug}")
+        self.assertEqual(old.status_code, 301)
+        self.assertTrue(old.headers["Location"].endswith("/p/house-rules"))
+        self.assertEqual(guest.get("/p/house-rules").status_code, 200)
+        client.post("/admin/custom-pages/house-rules/address", data={"csrf_token": "test-csrf", "new_slug": "rules"})
+        self.assertTrue(guest.get(f"/p/{slug}").headers["Location"].endswith("/p/rules"))
         with self.dashboard.database() as connection:
-            draft = connection.execute("SELECT draft_html FROM custom_pages WHERE slug = ?", (slug,)).fetchone()["draft_html"]
-        self.assertIn("Hello", draft)
+            history = connection.execute("SELECT COUNT(*) AS n FROM custom_page_history WHERE slug = 'rules'").fetchone()["n"]
+        self.assertGreater(history, 0)
+        # A new page can take over an address that only forwarded.
+        self.make_page(client, title="Event Rules")
+        self.assertEqual(guest.get(f"/p/{slug}").status_code, 200)
+
+    def test_duplicate_starts_hidden_and_sealed(self):
+        client = self.owner()
+        slug = self.make_page(client, trusted="1", in_menu="1")
+        copied = client.post(f"/admin/custom-pages/{slug}/duplicate", data={"csrf_token": "test-csrf"})
+        self.assertIn("event-rules-copy", copied.headers["Location"])
+        copy = self.stored("event-rules-copy")
+        self.assertIn("Hello", copy["draft_html"])
+        self.assertEqual((copy["is_published"], copy["trusted"], copy["in_menu"]), (0, 0, 0))
+        client.post(f"/admin/custom-pages/{slug}/duplicate", data={"csrf_token": "test-csrf"})
+        self.assertIsNotNone(self.stored("event-rules-copy-2"))
+
+    def test_scheduled_publish_and_take_down(self):
+        client = self.owner()
+        client.post("/admin/custom-pages/new", data={"csrf_token": "test-csrf", "title": "Later"})
+        soon = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+        past = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        rejected = client.post("/admin/custom-pages/later", data={
+            "csrf_token": "test-csrf", "title": "Later", "action": "schedule", "publish_at": past,
+        })
+        self.assertIn("error=1", rejected.headers["Location"])
+        client.post("/admin/custom-pages/later", data={
+            "csrf_token": "test-csrf", "title": "Later", "page_html": "<p>Frozen</p>", "action": "schedule", "publish_at": soon,
+        })
+        client.post("/admin/custom-pages/later", data={
+            "csrf_token": "test-csrf", "title": "Later", "page_html": "<p>Still editing</p>", "action": "draft",
+        })
+        guest = self.dashboard.app.test_client()
+        self.assertEqual(guest.get("/p/later").status_code, 404)
+        with self.dashboard.database() as connection:
+            connection.execute("UPDATE custom_pages SET publish_at = ?, unpublish_at = ? WHERE slug = 'later'", (past, soon))
+        live = guest.get("/p/later")
+        self.assertEqual(live.status_code, 200)
+        self.assertIn("Frozen", live.get_data(as_text=True))
+        self.assertEqual(self.stored("later")["draft_html"], "<p>Still editing</p>")
+        with self.dashboard.database() as connection:
+            connection.execute("UPDATE custom_pages SET unpublish_at = ? WHERE slug = 'later'", (past,))
+        self.assertEqual(guest.get("/p/later").status_code, 404)
+
+    def test_preview_inside_the_website_is_sealed(self):
+        client = self.owner()
+        slug = self.make_page(client)
+        preview = client.post(f"/admin/custom-pages/{slug}/preview", data={
+            "csrf_token": "test-csrf", "title": "Event Rules", "page_html": "<p>Unsaved</p>",
+        })
+        self.assertEqual(preview.status_code, 200)
+        self.assertIn("<p>Unsaved</p>", preview.get_data(as_text=True))
+        self.assertTrue(preview.headers["Content-Security-Policy"].startswith("sandbox "))
+        self.assertEqual(client.post(f"/admin/custom-pages/{slug}/preview", data={"page_html": "x"}).status_code, 400)
 
     def test_bad_and_taken_addresses(self):
         client = self.owner()
@@ -177,7 +306,7 @@ class CustomPageWebsiteTests(unittest.TestCase):
         taken = client.post("/admin/custom-pages/new", data={"csrf_token": "test-csrf", "title": "Event Rules"})
         self.assertIn("error=1", taken.headers["Location"])
 
-    def test_files_are_served_sealed_off(self):
+    def test_files_are_served_sealed_off_and_listed(self):
         client = self.owner()
         uploaded = client.post("/admin/custom-pages/files", data={
             "csrf_token": "test-csrf", "file": (io.BytesIO(b"<svg onload=alert(1)></svg>"), "pic.svg"),
@@ -190,14 +319,28 @@ class CustomPageWebsiteTests(unittest.TestCase):
         self.assertEqual(served.headers["X-Content-Type-Options"], "nosniff")
         served.close()
         self.assertEqual(self.dashboard.app.test_client().get("/page-files/..%2Fpages-site.db").status_code, 404)
+        self.make_page(client, page_html=f'<img src="/page-files/{name}" alt="">')
+        listing = client.get("/admin/custom-pages").get_data(as_text=True)
+        self.assertIn(f'<img src="/page-files/{name}"', listing)
+        self.assertIn("used by", listing)
+        self.assertIn("in all.", listing)
 
     def test_delete_page(self):
         client = self.owner()
         slug = self.make_page(client)
         client.post(f"/admin/custom-pages/{slug}/delete", data={"csrf_token": "test-csrf"})
         self.assertEqual(self.dashboard.app.test_client().get(f"/p/{slug}").status_code, 404)
-        with self.dashboard.database() as connection:
-            self.assertIsNone(connection.execute("SELECT 1 FROM custom_pages WHERE slug = ?", (slug,)).fetchone())
+        self.assertIsNone(self.stored(slug))
+
+    def test_public_data_can_be_read_by_sealed_pages(self):
+        guest = self.dashboard.app.test_client()
+        stats = guest.get("/api/stats")
+        self.assertEqual(stats.status_code, 200)
+        self.assertEqual(stats.headers.get("Access-Control-Allow-Origin"), "*")
+        servers = guest.get("/api/servers")
+        self.assertEqual(servers.headers.get("Access-Control-Allow-Origin"), "*")
+        self.assertEqual(guest.get("/api/levels/123").status_code, 404)
+        self.assertNotIn("Access-Control-Allow-Origin", guest.get("/admin/custom-pages").headers)
 
 
 if __name__ == "__main__":

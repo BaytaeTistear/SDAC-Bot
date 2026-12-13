@@ -1,3 +1,18 @@
+# Sana-Chan Version 4.8.7 Experimental
+
+Version 4.8.7 makes Custom Pages much easier to build, share and manage.
+
+- **Use Sana's data in your pages.** Sealed-off pages can now read Sana's public data with `fetch()`: public servers, each server's latest submissions with their pictures and videos, XP leaderboards, the guessing leaderboard, events and quotes. The editor lists every feed under "Sana's data your page can use", so most pages no longer need Trusted.
+- **New XP leaderboard feed** at `/api/levels/SERVER_ID` for servers with public levels.
+- **Link previews.** Give each page a description and a picture, and Discord shows a proper preview card when someone pastes the link. The editor shows how the card will look.
+- **A real code editor.** Code is coloured, lines are numbered, the next line keeps your indent, Tab and Shift+Tab indent whole blocks, and the status line shows where the matching bracket is. Ctrl+F opens find and replace. Everything is built in; nothing loads from other websites.
+- **Start from a template:** event with a countdown, rules, links, latest submissions gallery, XP leaderboard, or a simple page.
+- **Better preview.** See the page at phone, tablet or full width, and tick "With the website around it" to see it inside the site's menu and theme before saving.
+- **Scheduled publishing.** Pick a time for a page to go live and a time for it to come down. A scheduled publish keeps the code as it was when you scheduled it, so you can keep editing.
+- **Change a page's address** and the old address forwards to the new one. **Duplicate** makes an unpublished copy of any page.
+- **Compare versions.** See exactly which lines changed between the published page, the draft and any saved version.
+- **Better file list.** Pictures show a thumbnail, each file says which pages use it, there's a copy-address button, and the total space used is shown.
+
 # Sana-Chan Version 4.8.6 Experimental
 
 Version 4.8.6 adds Custom Pages: people with Full Site Access can build whole website pages from scratch.

@@ -12,7 +12,7 @@
 import json
 from datetime import date, datetime, timezone
 
-from flask import Blueprint, Response, abort, redirect, render_template_string, request, url_for
+from flask import Blueprint, Response, abort, jsonify, redirect, render_template_string, request, url_for
 
 from levels import (
     ANNOUNCE_MODES,
@@ -1709,6 +1709,32 @@ def create_levels_blueprint(deps):
     def public_index():
         config_data = deps["load_config"]()
         return render_template_string(PUBLIC_INDEX_HTML, servers=public_servers(config_data))
+
+    @bp.route("/api/levels/<guild_id>")
+    def public_api(guild_id):
+        """The top of a public XP leaderboard as JSON (for custom pages)."""
+        config_data = deps["load_config"]()
+        option = next((item for item in public_servers(config_data) if str(item["id"]) == guild_id), None)
+        if option is None:
+            abort(404)
+        features = features_of((config_data.get("guilds") or {}).get(guild_id) or {})
+        try:
+            limit = max(1, min(100, int(request.args.get("limit", "25"))))
+        except ValueError:
+            limit = 25
+        rows = []
+        if features.get("levels"):
+            with deps["database"]() as connection:
+                ensure_levels_schema(connection)
+                rows = xp_leaderboard(connection, guild_id, limit, 0)
+        return jsonify({
+            "id": guild_id,
+            "name": option["name"],
+            "leaderboard": [
+                {key: row[key] for key in ("rank", "username", "level", "xp", "message_count")}
+                for row in rows
+            ],
+        })
 
     @bp.route("/levels/<guild_id>")
     def public_board(guild_id):
