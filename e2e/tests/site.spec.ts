@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { collectPageErrors, expectAccessible, signIn } from './helpers';
 
 const publicPages = ['/', '/status', '/api/docs', '/server/111'];
-const adminPages = ['/admin', '/admin/settings', '/admin/custom-pages'];
+const adminPages = ['/admin', '/admin/settings', '/admin/custom-pages', '/admin/event-log', '/admin/bot-health'];
 
 for (const path of publicPages) {
   test(`public page ${path} loads cleanly and is accessible`, async ({ page }) => {

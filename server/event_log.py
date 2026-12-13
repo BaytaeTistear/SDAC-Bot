@@ -949,6 +949,150 @@ def members_intent_status(client):
     return bool(getattr(client.intents, "members", False))
 
 
+# -- filling in missing names from Discord's audit log ----------------------
+
+# Discord keeps audit-log entries for 45 days, so older events can't be filled in.
+BACKFILL_MAX_AGE_DAYS = 45
+# An event and its audit-log entry are matched when they are this close in time.
+BACKFILL_MATCH_SECONDS = 120
+# At most this many pages of 100 entries are read for each kind of change.
+BACKFILL_MAX_PAGES = 10
+# Event type -> (Discord audit-log action types, which event field is the entry's target).
+BACKFILL_ACTIONS = {
+    "member_roles": ((25,), "target_id"),
+    "member_nickname": ((24,), "target_id"),
+    "member_timeout": ((24,), "target_id"),
+    "member_timeout_removed": ((24,), "target_id"),
+    "member_ban": ((22,), "target_id"),
+    "member_unban": ((23,), "target_id"),
+    "channel_create": ((10,), "target_id"),
+    "channel_update": ((11, 13, 14, 15), "target_id"),
+    "channel_delete": ((12,), "target_id"),
+    "role_create": ((30,), "target_id"),
+    "role_update": ((31,), "target_id"),
+    "role_delete": ((32,), "target_id"),
+    "message_bulk_delete": ((73,), "channel_id"),
+}
+DISCORD_EPOCH_MS = 1420070400000
+
+
+class AuditLogUnavailable(Exception):
+    """Discord would not hand over a server's audit log (message says why)."""
+
+
+def snowflake_time(snowflake):
+    return datetime.fromtimestamp(((int(snowflake) >> 22) + DISCORD_EPOCH_MS) / 1000, tz=timezone.utc)
+
+
+def parse_event_time(value):
+    try:
+        moment = datetime.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def audit_user_name(user):
+    from types import SimpleNamespace
+
+    if not user:
+        return ""
+    return display_user(SimpleNamespace(
+        name=user.get("username", ""),
+        discriminator=user.get("discriminator", "0"),
+        global_name=user.get("global_name"),
+    ))
+
+
+def rows_missing_actor(connection, guild_id, now=None):
+    """Events in guild_id from the last BACKFILL_MAX_AGE_DAYS that don't say
+    who did them. Old nickname changes count too when they were put down to
+    the member themselves, because that was only a guess."""
+    ensure_event_log_schema(connection)
+    now = now or datetime.now(timezone.utc)
+    cutoff = (now - timedelta(days=BACKFILL_MAX_AGE_DAYS)).isoformat()
+    types = list(BACKFILL_ACTIONS)
+    found = connection.execute(
+        f"SELECT id, event_type, target_id, channel_id, actor_id, created_at FROM discord_event_log "
+        f"WHERE guild_id = ? AND event_type IN ({', '.join('?' for _ in types)}) AND created_at >= ? "
+        "AND (actor_name = '' OR (event_type = 'member_nickname' AND actor_id = target_id))",
+        [str(guild_id), *types, cutoff],
+    ).fetchall()
+    return [dict(row) for row in found]
+
+
+def read_audit_entries(fetch_page, guild_id, action_type, oldest):
+    """Every entry of one action type newer than `oldest`, as
+    (time, target_id, user_id, reason) tuples, plus a user id -> name map.
+    fetch_page(guild_id, action_type, before) returns Discord's audit-log JSON."""
+    entries, names, before = [], {}, None
+    for _ in range(BACKFILL_MAX_PAGES):
+        data = fetch_page(guild_id, action_type, before) or {}
+        for user in data.get("users") or []:
+            names[str(user.get("id", ""))] = audit_user_name(user)
+        page = data.get("audit_log_entries") or []
+        for entry in page:
+            entries.append((
+                snowflake_time(entry["id"]),
+                str(entry.get("target_id") or ""),
+                str(entry.get("user_id") or ""),
+                entry.get("reason") or "",
+            ))
+        if len(page) < 100 or snowflake_time(page[-1]["id"]) < oldest:
+            break
+        before = page[-1]["id"]
+    return entries, names
+
+
+def fill_missing_actors(connection, guild_id, fetch_page, now=None):
+    """Look up who made older changes that the event log saved without a name.
+
+    Each event is matched to the audit-log entry for the same member, channel
+    or role closest in time (within BACKFILL_MATCH_SECONDS). Returns
+    {"checked": events looked at, "filled": events given a name}. Raises
+    AuditLogUnavailable when Discord refuses."""
+    rows = rows_missing_actor(connection, guild_id, now=now)
+    if not rows:
+        return {"checked": 0, "filled": 0}
+    window = timedelta(seconds=BACKFILL_MATCH_SECONDS)
+    by_action = {}
+    for row in rows:
+        row["when"] = parse_event_time(row["created_at"])
+        if row["when"] is None:
+            continue
+        for action_type in BACKFILL_ACTIONS[row["event_type"]][0]:
+            by_action.setdefault(action_type, []).append(row)
+    entries, names = [], {}
+    for action_type, action_rows in sorted(by_action.items()):
+        oldest = min(row["when"] for row in action_rows) - window
+        found, found_names = read_audit_entries(fetch_page, guild_id, action_type, oldest)
+        entries.extend((action_type, *entry) for entry in found)
+        names.update(found_names)
+    filled = 0
+    for row in rows:
+        if row.get("when") is None:
+            continue
+        action_types, target_field = BACKFILL_ACTIONS[row["event_type"]]
+        target = str(row.get(target_field) or "")
+        best = None
+        for action_type, moment, entry_target, user_id, reason in entries:
+            if action_type not in action_types or entry_target != target or not user_id:
+                continue
+            gap = abs(moment - row["when"])
+            if gap <= window and (best is None or gap < best[0]):
+                best = (gap, user_id, reason)
+        if best is None:
+            continue
+        _, user_id, reason = best
+        connection.execute(
+            "UPDATE discord_event_log SET actor_id = ?, actor_name = ?, "
+            "reason = CASE WHEN reason = '' THEN ? ELSE reason END WHERE id = ?",
+            (user_id, clip(names.get(user_id) or user_id, 200), clip(reason, 1000), row["id"]),
+        )
+        filled += 1
+    return {"checked": len(rows), "filled": filled}
+
+
 __all__ = [
     "EVENT_LABELS",
     "EVENT_GROUPS",
@@ -961,6 +1105,8 @@ __all__ = [
     "event_group",
     "event_label",
     "events_to_csv",
+    "fill_missing_actors",
+    "AuditLogUnavailable",
     "iter_all_events",
     "members_intent_status",
     "prune_event_log",

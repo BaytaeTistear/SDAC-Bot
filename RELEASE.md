@@ -1,3 +1,12 @@
+# Sana-Chan Version 4.8.10 Experimental
+
+Version 4.8.10 fills in who made older changes in the event log.
+
+- **New "Fill in missing names" button** on the Event Log page. It goes through events from the last 45 days that don't say who did them, finds the matching entry in Discord's audit log (same member, channel or role, within two minutes), and adds the name and reason. It covers role changes, nicknames, timeouts, bans, unbans, bulk deletes, and channel and role changes. Discord only keeps its audit log for 45 days, so older events stay unknown.
+- Old nickname changes that were put down to the member themselves are checked too, and corrected when a moderator actually made the change.
+- If Sana can't read a server's audit log (for example, it lacks View Audit Log), the page says which server and why.
+- The browser tests now also check the Event Log and Bot Health pages.
+
 # Sana-Chan Version 4.8.9 Experimental
 
 Version 4.8.9 makes the event log show who made each change more reliably.

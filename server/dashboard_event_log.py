@@ -6,14 +6,17 @@ from datetime import datetime, timezone
 from flask import Blueprint, Response, abort, redirect, request, url_for
 
 from event_log import (
+    BACKFILL_MAX_AGE_DAYS,
     EVENT_GROUPS,
     EVENT_LABELS,
     EVENT_LOG_CONFIG_KEY,
+    AuditLogUnavailable,
     build_event_filters,
     ensure_event_log_schema,
     event_group,
     event_label,
     events_to_csv,
+    fill_missing_actors,
     iter_all_events,
     query_events,
 )
@@ -54,6 +57,7 @@ EVENT_LOG_BODY = """
     .diff pre { font-family: inherit; margin: 0; white-space: pre-wrap; word-break: break-word; }
     .before { border-color: #7f1d1d !important; }
     .after { border-color: #14532d !important; }
+    .fill-names { align-items: center; display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 12px; }
     .pagination { align-items: center; display: flex; gap: 18px; justify-content: center; margin-top: 18px; }
     .disabled { color: #64748b; }
     @media (max-width: 760px) { .diff { grid-template-columns: 1fr; } }
@@ -174,6 +178,12 @@ EVENT_LOG_BODY = """
         {% for item in log_channels %}{{ item.name }} &rarr; <code>#{{ item.channel }}</code>{% if not loop.last %}, {% endif %}{% endfor %}.
     {% else %}No Discord log channel is set; use <code>/eventlog</code> in a server to post events there.{% endif %}
 </p>
+<form method="post" action="{{ url_for('event_log.fill_names') }}" class="fill-names">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="guild_id" value="{{ filters.guild_id }}">
+    <button type="submit" class="secondary">Fill in missing names</button>
+    <span class="muted">Looks up who made older changes in Discord's audit log{% if filters.guild_id %} for this server{% elif guild_options|length > 1 %} for every server you moderate{% endif %}. Discord only keeps the last {{ backfill_days }} days.</span>
+</form>
 {% for row in rows %}
     <article class="event-row group-{{ row.group }}">
         <div class="event-head">
@@ -231,7 +241,9 @@ def format_when(value):
 def create_event_log_blueprint(deps):
     """deps: ADMIN_KEY, require_admin_login, load_config, guild_options,
     database, admin_tool_shell, retention_days (callable), require_csrf_token,
-    current_discord_user_id (callable returning the signed-in account's Discord ID or "")."""
+    current_discord_user_id (callable returning the signed-in account's Discord ID or ""),
+    fetch_audit_page (callable(guild_id, action_type, before) returning Discord's
+    audit-log JSON, raising AuditLogUnavailable when Discord refuses)."""
     bp = Blueprint("event_log", __name__)
 
     def read_filters(allowed_ids):
@@ -328,6 +340,43 @@ def create_event_log_blueprint(deps):
             notice=notice, error=error,
         ) + "#alerts")
 
+    @bp.route("/admin/event-log/fill-names", methods=["POST"])
+    def fill_names():
+        login_response = deps["require_admin_login"]("moderator")
+        if login_response:
+            return login_response
+        deps["require_csrf_token"]()
+        config_data = deps["load_config"]()
+        options = deps["guild_options"](config_data, minimum_role="moderator")
+        guild_names = {str(item["id"]): item["name"] for item in options}
+        guild_id = request.form.get("guild_id", "").strip()
+        if guild_id and guild_id not in guild_names:
+            abort(403)
+        targets = [guild_id] if guild_id else list(guild_names)
+        checked = filled = 0
+        problems = []
+        for target in targets:
+            try:
+                with deps["database"]() as connection:
+                    result = fill_missing_actors(connection, target, deps["fetch_audit_page"])
+            except AuditLogUnavailable as error:
+                problems.append(f"{guild_names[target]}: {error}")
+                continue
+            checked += result["checked"]
+            filled += result["filled"]
+        if not checked and not problems:
+            notice = f"Nothing to fill in: every event from the last {BACKFILL_MAX_AGE_DAYS} days already says who did it."
+        else:
+            notice = f"Filled in {filled} of {checked} event{'' if checked == 1 else 's'} with no name."
+            if checked > filled:
+                notice += " The rest had no matching audit-log entry (for example, changes Discord made on its own)."
+        if problems:
+            notice += " Couldn't read the audit log for " + "; ".join(problems) + "."
+        args = {"key": deps["ADMIN_KEY"], "notice": notice, "error": 1 if problems and not filled else 0}
+        if guild_id:
+            args["guild_id"] = guild_id
+        return redirect(url_for("event_log.manage", **args))
+
     @bp.route("/admin/event-log")
     def manage():
         login_response = deps["require_admin_login"]("moderator")
@@ -357,6 +406,7 @@ def create_event_log_blueprint(deps):
             "Message edits and deletions, joins and leaves, moderation, and channel, role and invite changes recorded by Sana.",
             EVENT_LOG_BODY,
             alerts=alerts,
+            backfill_days=BACKFILL_MAX_AGE_DAYS,
             csv_url=url_for("event_log.export_csv", **query_args(filters)),
             event_labels=EVENT_LABELS,
             filters=filters,

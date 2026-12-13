@@ -168,6 +168,82 @@ class EventLogStorageTests(unittest.TestCase):
         self.assertTrue(row["before_text"].startswith("'="))
 
 
+def snowflake_at(moment, sequence=0):
+    return str(((int(moment.timestamp() * 1000) - event_log.DISCORD_EPOCH_MS) << 22) + sequence)
+
+
+class FillMissingActorsTests(unittest.TestCase):
+    def setUp(self):
+        self.now = datetime(2026, 12, 13, 18, 0, tzinfo=timezone.utc)
+        self.connection, _ = memory_database()
+        self.calls = []
+
+    def fetcher(self, pages):
+        def fetch(guild_id, action_type, before):
+            self.calls.append((guild_id, action_type, before))
+            return pages.get((action_type, before), {})
+        return fetch
+
+    def test_role_change_gets_the_nearest_matching_entry(self):
+        when = self.now - timedelta(days=2)
+        event_log.record_event(self.connection, 111, "member_roles", target_id="9", target_name="Tooru",
+                               created_at=when.isoformat())
+        event_log.record_event(self.connection, 111, "member_roles", target_id="10", target_name="Other",
+                               created_at=when.isoformat())
+        pages = {(25, None): {
+            "users": [{"id": "2", "username": "baytae", "global_name": "Baytae", "discriminator": "0"},
+                      {"id": "3", "username": "wrong", "discriminator": "0"}],
+            "audit_log_entries": [
+                {"id": snowflake_at(when + timedelta(seconds=2)), "user_id": "2", "target_id": "9", "reason": "event over"},
+                {"id": snowflake_at(when + timedelta(minutes=30)), "user_id": "3", "target_id": "9"},
+                {"id": snowflake_at(when - timedelta(minutes=10)), "user_id": "3", "target_id": "10"},
+            ],
+        }}
+        result = event_log.fill_missing_actors(self.connection, 111, self.fetcher(pages), now=self.now)
+        self.assertEqual(result, {"checked": 2, "filled": 1})
+        saved = {row["target_id"]: row for row in rows(self.connection)}
+        self.assertEqual(saved["9"]["actor_id"], "2")
+        self.assertEqual(saved["9"]["actor_name"], "Baytae (baytae)")
+        self.assertEqual(saved["9"]["reason"], "event over")
+        self.assertEqual(saved["10"]["actor_name"], "")
+
+    def test_events_older_than_discord_keeps_are_left_alone(self):
+        event_log.record_event(self.connection, 111, "member_roles", target_id="9",
+                               created_at=(self.now - timedelta(days=60)).isoformat())
+        event_log.record_event(self.connection, 111, "member_join", target_id="9",
+                               created_at=(self.now - timedelta(days=1)).isoformat())
+        event_log.record_event(self.connection, 111, "member_ban", target_id="9", actor_id="2", actor_name="mod",
+                               created_at=(self.now - timedelta(days=1)).isoformat())
+        result = event_log.fill_missing_actors(self.connection, 111, self.fetcher({}), now=self.now)
+        self.assertEqual(result, {"checked": 0, "filled": 0})
+        self.assertEqual(self.calls, [])
+
+    def test_guessed_nickname_actor_is_corrected_and_pages_are_followed(self):
+        when = self.now - timedelta(days=3)
+        event_log.record_event(self.connection, 111, "member_nickname", target_id="9", actor_id="9",
+                               actor_name="member", created_at=when.isoformat())
+        filler = [{"id": snowflake_at(self.now - timedelta(hours=1), index), "user_id": "4", "target_id": "8"}
+                  for index in range(100)]
+        last = filler[-1]["id"]
+        pages = {
+            (24, None): {"users": [], "audit_log_entries": filler},
+            (24, last): {"users": [{"id": "2", "username": "mod", "discriminator": "0"}],
+                         "audit_log_entries": [{"id": snowflake_at(when), "user_id": "2", "target_id": "9"}]},
+        }
+        result = event_log.fill_missing_actors(self.connection, 111, self.fetcher(pages), now=self.now)
+        self.assertEqual(result["filled"], 1)
+        self.assertEqual(rows(self.connection)[0]["actor_name"], "mod")
+        self.assertEqual([call[2] for call in self.calls], [None, last])
+
+    def test_bulk_delete_matches_on_channel(self):
+        when = self.now - timedelta(hours=5)
+        event_log.record_event(self.connection, 111, "message_bulk_delete", channel_id="77", created_at=when.isoformat())
+        pages = {(73, None): {"users": [{"id": "2", "username": "mod", "discriminator": "0"}],
+                              "audit_log_entries": [{"id": snowflake_at(when), "user_id": "2", "target_id": "77"}]}}
+        event_log.fill_missing_actors(self.connection, 111, self.fetcher(pages), now=self.now)
+        self.assertEqual(rows(self.connection)[0]["actor_id"], "2")
+
+
 class EventLoggerTests(unittest.TestCase):
     def test_message_edit_records_before_and_after(self):
         guild = FakeGuild()
@@ -466,6 +542,46 @@ class BotAndDashboardIntegrationTests(unittest.TestCase):
                 body = export.get_data(as_text=True)
                 self.assertIn("typo herre", body)
                 self.assertNotIn("spammer", body)
+
+    def test_fill_names_button_fills_in_and_reports(self):
+        config = {"guilds": {"111": {"guild_name": "Alpha"}, "222": {"guild_name": "Beta"}}}
+        when = datetime.now(timezone.utc) - timedelta(days=1)
+        with self.dashboard.database() as connection:
+            connection.execute("DELETE FROM discord_event_log")
+            event_log.record_event(connection, 111, "member_roles", target_id="9", target_name="Tooru",
+                                   created_at=when.isoformat())
+            event_log.record_event(connection, 222, "member_roles", target_id="9", created_at=when.isoformat())
+
+        def fake_page(guild_id, action_type, before=None):
+            if str(guild_id) == "222":
+                raise event_log.AuditLogUnavailable("Sana needs the View Audit Log permission there")
+            return {"users": [{"id": "2", "username": "baytae", "discriminator": "0"}],
+                    "audit_log_entries": [{"id": snowflake_at(when), "user_id": "2", "target_id": "9"}]}
+
+        ensure_site_owner(self.dashboard)
+        with self.dashboard.app.test_client() as client:
+            with client.session_transaction() as session:
+                session["sdac_admin"] = True
+                session["sdac_admin_username"] = "baytae"
+                session["sdac_admin_role"] = "bot_owner"
+                session["csrf_token"] = "test-csrf"
+            with mock.patch.object(self.dashboard, "load_config", return_value=config), \
+                    mock.patch.object(self.dashboard, "event_log_audit_page", side_effect=fake_page):
+                page = client.get(f"/admin/event-log?key={self.dashboard.ADMIN_KEY}").get_data(as_text=True)
+                self.assertIn("Fill in missing names", page)
+                refused = client.post("/admin/event-log/fill-names", data={"guild_id": "111"})
+                self.assertEqual(refused.status_code, 400)
+                done = client.post("/admin/event-log/fill-names", data={"csrf_token": "test-csrf"})
+                self.assertEqual(done.status_code, 302)
+                self.assertIn("Filled+in+1+of+1", done.headers["Location"])
+                self.assertIn("Beta", done.headers["Location"])
+                forbidden = client.post("/admin/event-log/fill-names",
+                                        data={"csrf_token": "test-csrf", "guild_id": "999"})
+                self.assertEqual(forbidden.status_code, 403)
+        with self.dashboard.database() as connection:
+            names = {row["guild_id"]: row["actor_name"] for row in connection.execute(
+                "SELECT guild_id, actor_name FROM discord_event_log")}
+        self.assertEqual(names, {"111": "baytae", "222": ""})
 
     def test_dashboard_page_requires_login(self):
         with self.dashboard.app.test_client() as client:

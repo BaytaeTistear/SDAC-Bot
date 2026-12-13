@@ -20435,6 +20435,35 @@ app.register_blueprint(create_password_reset_blueprint({
     "remote_address": lambda: public_remote_address(),
 }))
 
+def event_log_audit_page(guild_id, action_type, before=None):
+    """One page (100 entries, newest first) of a server's Discord audit log,
+    for the Event Log page's "Fill in missing names" button."""
+    from event_log import AuditLogUnavailable
+
+    if not TOKEN:
+        raise AuditLogUnavailable("Sana's bot token is not set for the website")
+    url = f"https://discord.com/api/v10/guilds/{guild_id}/audit-logs?action_type={int(action_type)}&limit=100"
+    if before:
+        url += f"&before={int(before)}"
+    for attempt in range(2):
+        try:
+            return discord_json_request(url, TOKEN, token_type="Bot")
+        except HTTPError as error:
+            if error.code == 429 and attempt == 0:
+                try:
+                    wait = float(error.headers.get("Retry-After") or 1)
+                except (TypeError, ValueError):
+                    wait = 1.0
+                time.sleep(min(max(wait, 0.5), 5.0))
+                continue
+            if error.code == 403:
+                raise AuditLogUnavailable("Sana needs the View Audit Log permission there") from error
+            raise AuditLogUnavailable(discord_api_error_message(error)) from error
+        except (URLError, TimeoutError, json.JSONDecodeError) as error:
+            raise AuditLogUnavailable("Discord could not be reached") from error
+    raise AuditLogUnavailable("Discord asked Sana to slow down; try again in a minute")
+
+
 app.register_blueprint(create_event_log_blueprint({
     "ADMIN_KEY": ADMIN_KEY,
     "require_admin_login": lambda role="moderator": require_admin_login(role),
@@ -20445,6 +20474,7 @@ app.register_blueprint(create_event_log_blueprint({
     "retention_days": lambda config_data: (config_data.get("limits") or {}).get("audit_retention_days", 365),
     "require_csrf_token": lambda: require_csrf_token(),
     "current_discord_user_id": lambda: current_account_discord_user_id(),
+    "fetch_audit_page": lambda guild_id, action_type, before=None: event_log_audit_page(guild_id, action_type, before),
 }))
 
 
