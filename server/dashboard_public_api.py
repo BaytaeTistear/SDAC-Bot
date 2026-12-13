@@ -1,11 +1,13 @@
 """Sana's public read-only data feeds (/api/...).
 
 Anyone may read these, including sealed-off custom pages, which have no
-origin of their own. They return the same public data to every caller (no
-cookies are involved), so:
+origin of their own. Signed-out callers all get the same answer (sealed
+pages are always signed out: they have no origin, so no cookies are sent).
+Signed-in callers may see a slightly different list of servers, so their
+answers are never cached or shared. So:
 
 - every answer may be read from any page (Access-Control-Allow-Origin: *),
-- answers are kept for FEED_CACHE_SECONDS and shared between callers; any
+- signed-out answers are kept for FEED_CACHE_SECONDS and shared; any
   change made through the website (a POST that succeeds) empties the cache,
   so a vote or an approval shows at once. Changes made in Discord show
   within FEED_CACHE_SECONDS,
@@ -119,7 +121,7 @@ def register_public_api(app, deps):
     """deps: load_config, guild_options, guild_id_filter, connect_db, current_month_key,
     rows_as_dicts, feature_enabled, split_values, media_relative_path,
     media_url, community_clean_text, community_quote_rows,
-    community_post_rows, remote_address."""
+    community_post_rows, remote_address, is_signed_in."""
     limiter = VisitorLimiter()
     cache = FeedCache()
     app.extensions["sana_feed_limiter"] = limiter
@@ -136,7 +138,7 @@ def register_public_api(app, deps):
     def public_feed_limits_and_cache():
         if request.endpoint not in PUBLIC_DATA_ENDPOINTS or request.method != "GET":
             return None
-        cached = cache.get(request.full_path)
+        cached = None if deps["is_signed_in"]() else cache.get(request.full_path)
         if cached is not None:
             body, mimetype = cached
             response = Response(body, mimetype=mimetype)
@@ -165,6 +167,7 @@ def register_public_api(app, deps):
             response.status_code == 200
             and "X-Sana-Cache" not in response.headers
             and not response.direct_passthrough
+            and not deps["is_signed_in"]()
         ):
             cache.set(request.full_path, (response.get_data(), response.mimetype))
         return response

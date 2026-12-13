@@ -109,6 +109,13 @@ async def delete_source_message(message):
     except discord.NotFound:
         return True, ""
     except discord.Forbidden:
+        record_bot_problem(
+            "permission",
+            guild_id=getattr(message.guild, "id", ""),
+            channel_id=getattr(message.channel, "id", ""),
+            action="delete submitted message",
+            details="Needs Manage Messages in the submit channel.",
+        )
         return (
             False,
             "The bot needs the **Manage Messages** permission in the submit channel.",

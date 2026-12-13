@@ -272,6 +272,15 @@ def database():
         connection.close()
 
 
+def record_bot_problem(kind, **fields):
+    """Note a problem for the website's Bot health page (see sana_bot_health.py)."""
+    record_bot_problem_with(database, kind, **fields)
+
+
+# Discord's "slow down" answers show on the Bot health page too.
+watch_discord_rate_limits(database)
+
+
 def active_user_restriction(connection, guild_id, user_id, scope):
     lock_column = "lock_games" if scope == "games" else "lock_submissions"
     return connection.execute(f"""
@@ -1845,7 +1854,19 @@ async def send_submission_message(channel, content, row, view):
                 files=files,
                 view=view,
             )
-        except discord.Forbidden as error:
+        except discord.HTTPException as error:
+            kind = classify_discord_error(error)
+            record_bot_problem(
+                kind,
+                guild_id=getattr(getattr(channel, "guild", None), "id", "") or (row["guild_id"] if "guild_id" in row.keys() else ""),
+                channel_id=getattr(channel, "id", ""),
+                action="post submission",
+                details=(
+                    "Needs View Channel, Send Messages and Attach Files here. " if kind == "permission" else ""
+                ) + f"Discord said: {error}",
+            )
+            if kind != "permission":
+                raise
             channel_name = getattr(channel, "mention", None) or getattr(
                 channel, "name", "the configured destination"
             )

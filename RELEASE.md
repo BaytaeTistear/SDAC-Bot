@@ -1,3 +1,21 @@
+# Sana-Chan Version 4.8.8 Experimental
+
+Version 4.8.8 is a tidy-up across the whole project: safer, faster, easier to release, and tested in a real browser.
+
+- **New Bot health page** (Server Owner → **Bot Health**). It shows whether the bot is running and lists what it ran into: missing permissions, submissions it could not repost, Discord asking it to slow down, and command errors, with the server, channel and how often it happened. Repeats within 10 minutes are counted rather than listed again. Mark a problem fixed once you've sorted it, and it comes back if it happens again. Member cooldowns hit in the last day are listed too.
+- **Public data feeds are protected.** Answers are kept for 30 seconds and shared between visitors, and any change made on the website shows at once. Each visitor gets 120 uncached feed requests a minute; past that they're asked to wait (429 with Retry-After).
+- **Faster custom pages.** Sealed-off pages now link the site's stylesheets instead of carrying a 50 KB copy, so browsers load them once and reuse them.
+- **Accessibility fixes** found by a new automatic check: every page declares its language, the sidebar health badge has readable contrast, and links inside text are underlined.
+- **Website editor**: signed-out visitors are sent to sign in before anything else is shown.
+- **The old admin key** (SDAC_ADMIN_KEY) opens nothing by itself; staff always sign in. It's now compared in constant time, and the dead code that checked it alone is gone. You can remove it from the env file.
+- **Theme styles cleaned up.** About half of the theme's `!important` flags are gone. Each one was removed only after a browser check showed no style change on any page, in light and dark mode, at desktop and phone width.
+- **Less database work.** Feature tables are checked once at start-up instead of on every request, using one shared helper.
+- **`config.json` is no longer in the repository.** A `config.example.json` shows the format. Your own `config.json` stays where it is; the installers still create one if it's missing.
+- **One list of modules.** `app_modules.txt` lists every Python module. The installers, update scripts and release checks all read it, so a new module can no longer be left out of an update.
+- **Simpler releases.** The release scripts update the `server/` copy themselves and keep the app source archive in the release commit.
+- **Real browser tests.** `e2e/` now runs a throwaway copy of the site and checks public and admin pages, the app helper, light/dark mode, custom pages and the data feeds in a real browser, with an accessibility scan on each page. Another test loads every page of the site, signed out and as the site owner, using the site's own list of pages.
+- `dashboard.py` is smaller: the data feeds, CSV downloads, install files and Bot health page now live in their own modules.
+
 # Sana-Chan Version 4.8.7 Experimental
 
 Version 4.8.7 makes Custom Pages much easier to build, share and manage.

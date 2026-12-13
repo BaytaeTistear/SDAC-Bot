@@ -155,6 +155,9 @@ class CustomPageWebsiteTests(unittest.TestCase):
         self.assertTrue(policy.startswith("sandbox "))
         self.assertIn("allow-scripts", policy)
         self.assertNotIn("allow-same-origin", policy)
+        # The shared styles are linked (cached by browsers), not copied in.
+        self.assertIn('href="/assets/look-', body)
+        self.assertNotIn('<style id="sdac-dashboard-redesign">', body)
 
     def test_trusted_page_is_not_sealed_off(self):
         slug = self.make_page(self.owner(), trusted="1")
@@ -296,6 +299,8 @@ class CustomPageWebsiteTests(unittest.TestCase):
         self.assertEqual(preview.status_code, 200)
         self.assertIn("<p>Unsaved</p>", preview.get_data(as_text=True))
         self.assertTrue(preview.headers["Content-Security-Policy"].startswith("sandbox "))
+        # The editor's preview frame carries its own copy of the styles.
+        self.assertIn('<style id="sdac-dashboard-redesign">', preview.get_data(as_text=True))
         self.assertEqual(client.post(f"/admin/custom-pages/{slug}/preview", data={"page_html": "x"}).status_code, 400)
 
     def test_bad_and_taken_addresses(self):

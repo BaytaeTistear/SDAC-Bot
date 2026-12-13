@@ -691,6 +691,8 @@ ADMIN_ENDPOINT_GUILD_ROLE_REQUIREMENTS = {
     "admin_setup_checklist": "owner",
     "admin_category_manager": "owner",
     "admin_permission_health": "owner",
+    "admin_bot_health": "owner",
+    "admin_bot_health_resolve": "owner",
     "admin_config_history": "owner",
     "admin_theme": "owner",
     "admin_layout": "owner",
@@ -8550,9 +8552,9 @@ _PROFESSIONAL_CSS_CACHE = {}
 
 
 def inline_shared_styles(page_html):
-    """Put the shared stylesheets into the page itself. A sealed-off custom
-    page has no origin of its own, and some browsers then refuse to fetch
-    the site's stylesheet files for it."""
+    """Put the shared stylesheets into the page itself. Used for the custom
+    page editor's live preview, which runs in a sandboxed frame inside the
+    editor, so it always looks right even where a frame can't fetch files."""
     for name, (marker_id, css) in SHARED_STYLESHEETS.items():
         page_html = page_html.replace(shared_stylesheet_link(name), f'<style id="{marker_id}">{css}</style>')
     professional_link = '<link rel="stylesheet" href="/static/professional.css">'
@@ -19714,7 +19716,7 @@ def notification_inbox():
                 connection.execute("UPDATE user_notifications SET is_read=1 WHERE user_id=?", (user_id,))
             return redirect(url_for("notification_inbox"))
         rows = [dict(row) for row in connection.execute("SELECT id,title,body,category,action_url,is_read,created_at FROM user_notifications WHERE user_id=? ORDER BY id DESC LIMIT 100", (user_id,)).fetchall()]
-    return render_template_string("""<!doctype html><html><head><title>Notifications</title>{{ pwa|safe }}</head><body><main><h1>Notifications</h1><p><a href="{{ url_for('account_home') }}">Account</a></p><form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button>Mark all read</button></form>{% for row in rows %}<article class="sdac-card"><h2>{{ row.title }}</h2><p>{{ row.body }}</p><p class="sdac-muted">{{ row.category }} · {{ row.created_at }} · {{ 'Read' if row.is_read else 'New' }}</p>{% if row.action_url %}<a href="{{ row.action_url }}">Open</a>{% endif %}{% if not row.is_read %}<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="notification_id" value="{{ row.id }}"><button>Mark read</button></form>{% endif %}</article>{% else %}<p>No notifications yet.</p>{% endfor %}</main></body></html>""", rows=rows, csrf_token=get_csrf_token(), pwa=PWA_HEAD_HTML)
+    return render_template_string("""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Notifications</title>{{ pwa|safe }}</head><body><main><h1>Notifications</h1><p><a href="{{ url_for('account_home') }}">Account</a></p><form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button>Mark all read</button></form>{% for row in rows %}<article class="sdac-card"><h2>{{ row.title }}</h2><p>{{ row.body }}</p><p class="sdac-muted">{{ row.category }} · {{ row.created_at }} · {{ 'Read' if row.is_read else 'New' }}</p>{% if row.action_url %}<a href="{{ row.action_url }}">Open</a>{% endif %}{% if not row.is_read %}<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="notification_id" value="{{ row.id }}"><button>Mark read</button></form>{% endif %}</article>{% else %}<p>No notifications yet.</p>{% endfor %}</main></body></html>""", rows=rows, csrf_token=get_csrf_token(), pwa=PWA_HEAD_HTML)
 
 
 @app.route("/account/privacy", methods=["GET", "POST"])
@@ -19737,7 +19739,7 @@ def account_privacy_center():
                 return redirect(url_for("account_privacy_center", notice="Deletion request submitted."))
             abort(400)
         requests = connection.execute("SELECT * FROM privacy_requests WHERE user_id=? ORDER BY id DESC", (user_id,)).fetchall()
-    return render_template_string("""<!doctype html><html><head><title>Privacy Center</title>{{ pwa|safe }}</head><body><main><h1>Privacy Center</h1><p>Download a machine-readable copy of your SDAC data or request deletion. A moderator must verify destructive requests before processing.</p>{% if request.args.get('notice') %}<p>{{ request.args.get('notice') }}</p>{% endif %}<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button name="action" value="export">Download my data</button><button name="action" value="delete" onclick="return confirm('Request deletion of your account data?')">Request deletion</button></form><h2>Requests</h2>{% for row in requests %}<p>#{{ row.id }} {{ row.request_type }} — {{ row.status }} · {{ row.created_at }}</p>{% else %}<p>No privacy requests.</p>{% endfor %}</main></body></html>""", requests=requests, csrf_token=get_csrf_token(), pwa=PWA_HEAD_HTML)
+    return render_template_string("""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Privacy Center</title>{{ pwa|safe }}</head><body><main><h1>Privacy Center</h1><p>Download a machine-readable copy of your SDAC data or request deletion. A moderator must verify destructive requests before processing.</p>{% if request.args.get('notice') %}<p>{{ request.args.get('notice') }}</p>{% endif %}<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button name="action" value="export">Download my data</button><button name="action" value="delete" onclick="return confirm('Request deletion of your account data?')">Request deletion</button></form><h2>Requests</h2>{% for row in requests %}<p>#{{ row.id }} {{ row.request_type }} — {{ row.status }} · {{ row.created_at }}</p>{% else %}<p>No privacy requests.</p>{% endfor %}</main></body></html>""", requests=requests, csrf_token=get_csrf_token(), pwa=PWA_HEAD_HTML)
 
 
 @app.route("/support", methods=["GET", "POST"])
@@ -19852,7 +19854,7 @@ def public_openapi():
 
 @app.get("/api/docs")
 def public_api_docs():
-    return render_template_string("""<!doctype html><html><head><title>SDAC API</title>{{ pwa|safe }}</head><body><main><h1>Sana-Chan Public API</h1><p>Versioned, read-only access to approved public community data. Maximum 100 records per request.</p><ul><li><a href='/api/v1/quotes'>GET /api/v1/quotes</a></li><li><a href='/api/v1/community'>GET /api/v1/community</a></li><li><a href='/api/v1/openapi.json'>OpenAPI 3.1 document</a></li><li><a href='/status'>Service status</a></li></ul><h2>Webhook verification</h2><p>Compute HMAC-SHA256 over the raw request body using the configured secret and compare it to <code>X-SDAC-Signature-256</code>. Use <code>Idempotency-Key</code> to ignore duplicate deliveries.</p></main></body></html>""", pwa=PWA_HEAD_HTML)
+    return render_template_string("""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SDAC API</title>{{ pwa|safe }}</head><body><main><h1>Sana-Chan Public API</h1><p>Versioned, read-only access to approved public community data. Maximum 100 records per request.</p><ul><li><a href='/api/v1/quotes'>GET /api/v1/quotes</a></li><li><a href='/api/v1/community'>GET /api/v1/community</a></li><li><a href='/api/v1/openapi.json'>OpenAPI 3.1 document</a></li><li><a href='/status'>Service status</a></li></ul><h2>Webhook verification</h2><p>Compute HMAC-SHA256 over the raw request body using the configured secret and compare it to <code>X-SDAC-Signature-256</code>. Use <code>Idempotency-Key</code> to ignore duplicate deliveries.</p></main></body></html>""", pwa=PWA_HEAD_HTML)
 
 
 @app.get("/status")
@@ -19866,7 +19868,7 @@ def public_service_status():
     payload = {"status": state, "checked_at": utc_now_iso(), "components": {"dashboard": "operational", "database": "operational", "webhook_queue": "operational" if not failed_webhooks else "degraded", "backups": "operational" if backups else "needs_attention"}, "queue": {"webhooks": int(pending or 0), "open_cases": int(open_cases or 0)}}
     if "application/json" in request.headers.get("Accept", "") or request.args.get("format") == "json":
         return jsonify(payload)
-    return render_template_string("""<!doctype html><html><head><title>SDAC Status</title>{{ pwa|safe }}</head><body><main><h1>Service Status: {{ payload.status.title() }}</h1><p>Last checked {{ payload.checked_at }}</p>{% for name,state in payload.components.items() %}<article class='sdac-card'><h2>{{ name.replace('_',' ').title() }}</h2><p>{{ state.replace('_',' ').title() }}</p></article>{% endfor %}</main></body></html>""", payload=payload, pwa=PWA_HEAD_HTML)
+    return render_template_string("""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SDAC Status</title>{{ pwa|safe }}</head><body><main><h1>Service Status: {{ payload.status.title() }}</h1><p>Last checked {{ payload.checked_at }}</p>{% for name,state in payload.components.items() %}<article class='sdac-card'><h2>{{ name.replace('_',' ').title() }}</h2><p>{{ state.replace('_',' ').title() }}</p></article>{% endfor %}</main></body></html>""", payload=payload, pwa=PWA_HEAD_HTML)
 
 
 def queue_webhook_event(event_key, guild_id, payload):
@@ -20061,177 +20063,6 @@ def admin_health():
     return jsonify(payload)
 
 
-@app.route("/export/submissions.csv")
-def export_submissions():
-    login_response = require_admin_login()
-    if login_response:
-        return login_response
-    config_data = load_config()
-    scope_sql, scope_params = admin_scope_filter("guild_id", config_data)
-    where_sql = f"WHERE {scope_sql}" if scope_sql else ""
-    with closing(connect_db()) as connection:
-        rows = connection.execute(f"""
-            SELECT id, guild_id, user_id, username, category, stars,
-                   status, media_sizes, media_metadata_json,
-                   created_at, submitted_at
-            FROM submissions
-            {where_sql}
-            ORDER BY created_at DESC, id DESC
-        """, scope_params).fetchall()
-    return csv_response(
-        "sdac-submissions.csv",
-        rows,
-        [
-            "id",
-            "guild_id",
-            "user_id",
-            "username",
-            "category",
-            "stars",
-            "status",
-            "media_sizes",
-            "media_metadata_json",
-            "created_at",
-            "submitted_at",
-        ],
-    )
-
-
-@app.route("/export/guessing.csv")
-def export_guessing():
-    login_response = require_admin_login()
-    if login_response:
-        return login_response
-    config_data = load_config()
-    scope_sql, scope_params = admin_scope_filter("guild_id", config_data)
-    where_sql = f"WHERE {scope_sql}" if scope_sql else ""
-    with closing(connect_db()) as connection:
-        rows = connection.execute(f"""
-            SELECT guild_id, channel_id, user_id, username, month, points,
-                   updated_at
-            FROM guess_points
-            {where_sql}
-            ORDER BY month DESC, points DESC
-        """, scope_params).fetchall()
-    return csv_response(
-        "sdac-guessing.csv",
-        rows,
-        ["guild_id", "channel_id", "user_id", "username", "month", "points", "updated_at"],
-    )
-
-
-@app.route("/export/monthly-report.csv")
-def export_monthly_report():
-    login_response = require_admin_login("admin")
-    if login_response:
-        return login_response
-
-    config_data = load_config()
-    options = guild_options(config_data)
-    valid_ids = {option["id"] for option in options}
-    requested_guild_id = request.args.get("guild_id", "").strip()
-    guild_id = requested_guild_id if requested_guild_id in valid_ids else None
-    month = request.args.get("month", current_month_key()).strip()
-    report = monthly_report_data(month, guild_id)
-    rows = []
-    for label, value in report["totals"].items():
-        rows.append({
-            "section": "summary",
-            "rank": "",
-            "guild_id": guild_id or "all",
-            "label": label,
-            "user": "",
-            "category": "",
-            "value": value,
-            "submission_id": "",
-            "month": report["month"],
-        })
-    for rank, row in enumerate(report["top_submissions"], start=1):
-        rows.append({
-            "section": "top_submission",
-            "rank": rank,
-            "guild_id": row["guild_id"],
-            "label": "votes",
-            "user": row["username"],
-            "category": row["category"] or "Uncategorized",
-            "value": row["stars"],
-            "submission_id": row["id"],
-            "month": report["month"],
-        })
-    for rank, row in enumerate(report["top_guessers"], start=1):
-        rows.append({
-            "section": "top_guesser",
-            "rank": rank,
-            "guild_id": row["guild_id"],
-            "label": "points",
-            "user": row["username"],
-            "category": "",
-            "value": row["points"],
-            "submission_id": "",
-            "month": report["month"],
-        })
-    return csv_response(
-        f"sdac-monthly-report-{report['month']}.csv",
-        rows,
-        [
-            "section",
-            "rank",
-            "guild_id",
-            "label",
-            "user",
-            "category",
-            "value",
-            "submission_id",
-            "month",
-        ],
-    )
-
-
-@app.route("/export/audit.csv")
-def export_audit():
-    login_response = require_admin_login()
-    if login_response:
-        return login_response
-    config_data = load_config()
-    scope_sql, scope_params = admin_scope_filter(
-        "guild_id",
-        config_data,
-        include_global=True,
-    )
-    where_sql = f"WHERE {scope_sql}" if scope_sql else ""
-    with closing(connect_db()) as connection:
-        rows = connection.execute(f"""
-            SELECT guild_id, action, actor_user_id, actor_username,
-                   target_type, target_id, details, created_at
-            FROM (
-                SELECT id AS sort_id, guild_id, action, actor_user_id, actor_username,
-                       target_type, target_id, details, created_at
-                FROM admin_audit_log
-                UNION ALL
-                SELECT id AS sort_id, guild_id, 'moderation_' || action AS action,
-                       actor_user_id, actor_username,
-                       'submission' AS target_type,
-                       CAST(submission_id AS TEXT) AS target_id,
-                       details, created_at
-                FROM moderation_history
-                UNION ALL
-                SELECT id AS sort_id, guild_id, 'rate_limit_' || bucket AS action,
-                       user_id AS actor_user_id, username AS actor_username,
-                       action AS target_type,
-                       CAST(retry_after_seconds AS TEXT) AS target_id,
-                       details, created_at
-                FROM rate_limit_events
-            )
-            {where_sql}
-            ORDER BY created_at DESC, sort_id DESC
-        """, scope_params).fetchall()
-    return csv_response(
-        "sdac-audit.csv",
-        rows,
-        ["guild_id", "action", "actor_user_id", "actor_username", "target_type", "target_id", "details", "created_at"],
-    )
-
-
 @app.route("/admin/backup/<path:name>")
 def download_backup(name):
     login_response = require_admin_login()
@@ -20325,77 +20156,6 @@ def app_home():
         return redirect(url_for("account_home", **marker_args))
     return redirect(url_for("index", **marker_args))
 
-
-@app.route("/manifest.webmanifest")
-def pwa_manifest():
-    manifest = {
-        "name": "Sana-Chan Bot and App",
-        "short_name": "Sana-Chan",
-        "description": "Sana-Chan submissions, games, moderation, and server tools.",
-        "start_url": url_for("app_home"),
-        "scope": "/",
-        "display": "standalone",
-        "display_override": ["window-controls-overlay", "standalone", "browser"],
-        "background_color": "#0f172a",
-        "theme_color": dashboard_theme().get("primary", "#4f46e5"),
-        "orientation": "any",
-        "categories": ["social", "utilities", "entertainment"],
-        "icons": [
-            {
-                "src": url_for("pwa_icon", _external=False),
-                "sizes": "any",
-                "type": "image/svg+xml",
-                "purpose": "any maskable",
-            }
-        ],
-        "shortcuts": [
-            {"name": "Submissions", "url": url_for("index"), "description": "Open Sana-Chan submissions."},
-            {"name": "My Account", "url": url_for("account_home"), "description": "Open your Sana-Chan account."},
-            {"name": "Guessing", "url": url_for("guessing_leaderboard"), "description": "Open guessing leaderboards."},
-        ],
-    }
-    return Response(
-        json.dumps(manifest, indent=2) + "\n",
-        mimetype="application/manifest+json",
-        headers={"Cache-Control": "public, max-age=300"},
-    )
-
-
-@app.route("/app-icon.svg")
-def pwa_icon():
-    svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f46e5"/><stop offset="1" stop-color="#06b6d4"/></linearGradient></defs>
-<rect width="512" height="512" rx="96" fill="url(#g)"/>
-<path d="M126 174c0-31 25-56 56-56h148c31 0 56 25 56 56v164c0 31-25 56-56 56H182c-31 0-56-25-56-56V174Z" fill="#0f172a" opacity=".92"/>
-<path d="M176 194h160v44H176v-44Zm0 70h116v44H176v-44Zm0 70h160v44H176v-44Z" fill="#f8fafc"/>
-<circle cx="342" cy="286" r="34" fill="#f59e0b"/>
-</svg>"""
-    return Response(svg, mimetype="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
-
-
-@app.route("/sw.js")
-def pwa_service_worker():
-    script = """
-// Sana's app helper only makes "Install app" work. It does not handle page
-// loads: the browser loads every page itself, exactly like a normal website.
-// (Handling page loads here broke filtering in some desktop browsers, where
-// blockers stopped the helper's requests.) It also deletes anything older
-// versions of this helper saved.
-self.addEventListener('install', () => {
-  self.skipWaiting();
-});
-self.addEventListener('activate', (event) => {
-  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key)))).then(() => self.clients.claim()));
-});
-""".strip() + "\n"
-    return Response(
-        script,
-        mimetype="application/javascript",
-        headers={
-            "Cache-Control": "public, max-age=300",
-            "Service-Worker-Allowed": "/",
-        },
-    )
 
 @app.route("/thumbnail/<path:filename>")
 def serve_thumbnail(filename):
@@ -20631,7 +20391,10 @@ from dashboard_reaction_roles import create_reaction_roles_blueprint
 from dashboard_event_log import create_event_log_blueprint
 from dashboard_site_editor import create_site_editor_blueprint, get_published_page_copy
 from dashboard_custom_pages import create_custom_pages_blueprint, menu_links as custom_page_menu_links
-from dashboard_public_api import PUBLIC_DATA_ENDPOINTS, register_public_api
+from dashboard_public_api import register_public_api
+from dashboard_bot_health import register_bot_health
+from dashboard_exports import register_exports
+from dashboard_install_assets import register_install_assets
 from dashboard_levels import create_levels_blueprint, default_fetch_mee6
 
 
@@ -20754,9 +20517,35 @@ app.register_blueprint(create_site_editor_blueprint({
     "admin_tool_shell": admin_tool_shell,
 }))
 
+def late(name):
+    """A stand-in that looks the named function up when called, so modules
+    registered below always use the current one (tests replace some)."""
+    return lambda *args, **kwargs: globals()[name](*args, **kwargs)
+
+
+register_install_assets(app, {"dashboard_theme": late("dashboard_theme")})
+
+register_exports(app, {name: late(name) for name in (
+    "require_admin_login", "load_config", "admin_scope_filter", "connect_db",
+    "csv_response", "guild_options", "current_month_key", "monthly_report_data",
+)})
+
+register_bot_health(app, {
+    "require_admin_login": require_admin_login,
+    "require_csrf_token": require_csrf_token,
+    "load_config": late("load_config"),
+    "guild_options": late("guild_options"),
+    "is_site_owner": lambda: is_bot_owner_username(current_admin_username()),
+    "database": database,
+    "connect_db": connect_db,
+    "read_bot_status": read_bot_status,
+    "admin_tool_shell": admin_tool_shell,
+    "web_actor": web_actor,
+})
+
 register_public_api(app, {
-    "load_config": load_config,
-    "guild_options": guild_options,
+    "load_config": late("load_config"),
+    "guild_options": late("guild_options"),
     "guild_id_filter": guild_id_filter,
     "connect_db": connect_db,
     "current_month_key": current_month_key,
@@ -20769,6 +20558,7 @@ register_public_api(app, {
     "community_quote_rows": community_quote_rows,
     "community_post_rows": community_post_rows,
     "remote_address": public_remote_address,
+    "is_signed_in": lambda: bool(signed_in_username() or is_admin_logged_in()),
 })
 
 app.register_blueprint(create_custom_pages_blueprint({

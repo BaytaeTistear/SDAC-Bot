@@ -54,7 +54,7 @@ routes = [
     "/admin/releases",
     "/admin/release-center",
     "/admin/install-success",
-    "/admin/release-checklist, "
+    "/admin/release-checklist",
     "/admin/go-live-checklist",
     "/admin/production-health",
     "/",

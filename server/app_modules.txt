@@ -22,8 +22,11 @@ config.py
 dashboard.py
 dashboard_account_templates.py
 dashboard_admin_roles.py
+dashboard_bot_health.py
 dashboard_custom_pages.py
 dashboard_event_log.py
+dashboard_exports.py
+dashboard_install_assets.py
 dashboard_levels.py
 dashboard_password_reset.py
 dashboard_public_api.py
@@ -42,5 +45,6 @@ mod_alerts.py
 observability.py
 professional_services.py
 reaction_roles.py
+sana_bot_health.py
 sana_services.py
 settings_store.py

@@ -113,6 +113,7 @@ from event_log import (
     event_label,
     start_with_members_fallback,
 )
+from sana_bot_health import classify_discord_error, safe_record as record_bot_problem_with, watch_discord_rate_limits
 from mod_alerts import (
     SUGGESTED_ALERTS,
     alert_embed,
@@ -924,6 +925,14 @@ async def on_app_command_error(interaction, error):
     capture_exception(error)
     command_name = getattr(getattr(interaction, "command", None), "name", "unknown")
     details = traceback.format_exception_only(type(error), error)[-1].strip()[:900]
+    original = getattr(error, "original", error)
+    record_bot_problem(
+        "permission" if isinstance(original, discord.Forbidden) else "error",
+        guild_id=interaction.guild_id,
+        channel_id=getattr(interaction, "channel_id", ""),
+        action=f"/{command_name}",
+        details=details,
+    )
     user_message = (
         "Sana-Chan hit an internal error while running this command. "
         "The issue was logged for the bot owner. Try again after the bot is updated or restarted."

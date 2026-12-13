@@ -1329,6 +1329,7 @@ MIGRATIONS = (
 
 def ensure_feature_module_tables(connection):
     """Tables owned by feature modules, kept next to their code."""
+    from sana_bot_health import ensure_bot_health_schema
     from dashboard_custom_pages import ensure_custom_pages_schema
     from dashboard_password_reset import ensure_password_reset_schema
     from dashboard_site_editor import ensure_site_editor_schema
@@ -1348,6 +1349,7 @@ def ensure_feature_module_tables(connection):
         ensure_password_reset_schema,
         ensure_site_editor_schema,
         ensure_custom_pages_schema,
+        ensure_bot_health_schema,
     ):
         getattr(ensure, "__wrapped__", ensure)(connection)
 

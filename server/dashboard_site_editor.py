@@ -440,6 +440,11 @@ def create_site_editor_blueprint(deps):
 
     @bp.route("/admin/website-editor", methods=["GET", "POST"])
     def manage():
+        # Signed-out visitors go to sign in before anything else, even the
+        # "no servers" message.
+        response = deps["require_admin_login"]("user")
+        if response:
+            return response
         config_data = deps["load_config"]()
         options, guild_id = selected_server(config_data)
         if not guild_id:

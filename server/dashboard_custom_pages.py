@@ -1745,8 +1745,10 @@ def create_custom_pages_blueprint(deps):
         response.mimetype = "text/html"
         response.headers["Cache-Control"] = "no-store" if (draft or page["visibility"] != "public") else "no-cache"
         if not page["trusted"]:
+            # Sealed off. The shared stylesheets stay as links: browsers load
+            # them for sealed pages too, and visitors then reuse the cached
+            # files instead of downloading about 50 KB of styles per page.
             response.headers["Content-Security-Policy"] = SANDBOX_POLICY
-            g.sdac_inline_styles = True
         return response
 
     return bp

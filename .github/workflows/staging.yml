@@ -54,6 +54,7 @@ jobs:
         working-directory: e2e
       - run: npm test
         working-directory: e2e
+        env: {SDAC_E2E_PYTHON: python}
 
   staging:
     needs: [verify, browser]

@@ -384,6 +384,8 @@ body.sdac-theme .sdac-muted, body.sdac-theme .empty, body.sdac-theme label small
 body.sdac-theme button small, body.sdac-theme .button small { color: inherit !important; opacity: .85; }
 body.sdac-theme a { color: var(--ui-link) !important; text-decoration: none; }
 body.sdac-theme a:hover { text-decoration: underline; color: var(--ui-link-hover) !important; }
+/* Links inside running text are underlined so they don't rely on colour alone. */
+body.sdac-theme :is(p, li, td, dd, small, .notice, .hint, .muted, label) > a:not([class]) { text-decoration: underline; text-underline-offset: 2px; }
 body.sdac-theme :focus-visible { outline: 0 !important; box-shadow: 0 0 0 .25rem var(--ui-focus-ring) !important; }
 body.sdac-theme code, body.sdac-theme kbd {
   color: var(--ui-text) !important; background: transparent !important; padding: 0 !important; border: 0 !important; font-size: .875em;
@@ -520,10 +522,12 @@ body.sdac-theme .sdac-sidebar-health {
   color: var(--ui-text) !important; background: var(--ui-raised) !important;
   border: 1px solid var(--ui-border) !important; border-radius: 50rem !important; box-shadow: none !important; font-weight: 500 !important;
 }
-body.sdac-theme .sdac-sidebar-health.ok { color: var(--ui-success) !important; border-color: var(--ui-success) !important; }
+body.sdac-theme .sdac-sidebar-health.ok { color: #146c43 !important; border-color: var(--ui-success) !important; }
 body.sdac-theme .sdac-sidebar-health.warn { color: #997404 !important; border-color: var(--ui-warning) !important; }
 html.sdac-dark body.sdac-theme .sdac-sidebar-health.warn { color: #ffda6a !important; }
-body.sdac-theme .sdac-sidebar-health.bad { color: var(--ui-danger) !important; border-color: var(--ui-danger) !important; }
+html.sdac-dark body.sdac-theme .sdac-sidebar-health.ok { color: #75b798 !important; }
+html.sdac-dark body.sdac-theme .sdac-sidebar-health.bad { color: #ea868f !important; }
+body.sdac-theme .sdac-sidebar-health.bad { color: #b02a37 !important; border-color: var(--ui-danger) !important; }
 body.sdac-theme .sdac-sidebar-warning { color: #664d03 !important; background: #fff3cd !important; border-color: #ffecb5 !important; }
 html.sdac-dark body.sdac-theme .sdac-sidebar-warning { color: #ffda6a !important; background: #332701 !important; border-color: #997404 !important; }
 body.sdac-theme .sdac-sidebar-invite {
