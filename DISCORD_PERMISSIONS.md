@@ -91,6 +91,10 @@ and turn it off again with `/eventlog` and no channel. Sana needs View Channel,
 Send Messages and Embed Links in that channel. Events that happen in the log
 channel itself are not logged, so the channel does not log its own posts.
 
+Moderators can also opt in to DMs for the events they choose with `/modalerts`
+(Discord shows it to members with Timeout Members). Sana needs nothing extra for
+this, but each moderator must allow Direct Messages from the server.
+
 After inviting the bot or changing channel overrides, run:
 
 ```text

@@ -60,7 +60,7 @@ SERVICES = (
      False, ()),
     ("event_log", "server", "Event log",
      "Records message edits and deletions, joins and leaves, moderation and server changes.",
-     True, ("eventlog",)),
+     True, ("eventlog", "modalerts")),
     ("reaction_roles", "server", "Reaction roles",
      "Members pick their own roles from reaction, button or dropdown panels.",
      True, ()),

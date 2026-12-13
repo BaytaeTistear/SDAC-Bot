@@ -1,6 +1,6 @@
 # Sana-Chan Bot
 
-Current official backend: **4.5.0**. Current experimental backend: **4.8.3**: reaction roles that tell members what changed, keep their order and can be posted again. 4.8.2 clearly marked no-XP channels and roles. 4.8.1 made the Levels & XP settings page easier. 4.8.0 added XP for voice chat, rank card colours and backgrounds with `/rankcolor`, monthly or quarterly seasons, undo for XP changes, season ends and the MEE6 import, and `bot.py` split into smaller files. 4.7.0 added picture rank cards, `/xp` for admins, XP bonuses for roles and warnings for level roles Sana can't give. 4.6.0 added levels and XP with a one-time MEE6 import, level roles, activity streaks, member of the week, server anniversaries, and a Services page to turn each service on or off.
+Current official backend: **4.5.0**. Current experimental backend: **4.8.4**: opt-in moderator alerts by DM for bans, timeouts and other events, each chosen separately with `/modalerts` or on the Event Log page. 4.8.3 improved reaction roles. 4.8.2 clearly marked no-XP channels and roles. 4.8.1 made the Levels & XP settings page easier. 4.8.0 added XP for voice chat, rank card colours and backgrounds with `/rankcolor`, monthly or quarterly seasons, undo for XP changes, season ends and the MEE6 import, and `bot.py` split into smaller files. 4.7.0 added picture rank cards, `/xp` for admins, XP bonuses for roles and warnings for level roles Sana can't give. 4.6.0 added levels and XP with a one-time MEE6 import, level roles, activity streaks, member of the week, server anniversaries, and a Services page to turn each service on or off.
 
 ## One-Line Linux Install
 
@@ -541,9 +541,10 @@ By default SDAC syncs only the mobile-friendly main commands. Everything else is
 /guess guess
 /hint
 /eventlog [channel]
+/modalerts
 ```
 
-`/eventlog` is admin-only: Discord shows it to members with Manage Server, and Sana also requires Administrator or a Sana admin role.
+`/eventlog` is admin-only: Discord shows it to members with Manage Server, and Sana also requires Administrator or a Sana admin role. `/modalerts` is for moderators: Discord shows it to members with Timeout Members.
 
 `/sana` is always the fallback control center. Server owners can also set an optional server-specific launcher such as `/pepo` from `/sana` -> Setup -> Command Name, or from the setup wizard's final page. During setup, owners are prompted to optionally set the bot's server nickname from `/sana` -> Setup -> Bot Name; leaving the name blank resets it to the bot's global username. Bot Owners are also prompted to optionally change the global bot image from `/sana` -> Setup -> Bot Image with an HTTPS image URL, or from the dashboard Settings page by upload or URL. The bot needs Manage Nicknames and a high enough role to apply server nicknames; global username and image changes may be rate limited by Discord. Run `/sana` -> Setup -> Sync Commands after changing the alias or if Discord still shows old duplicate commands. Discord may take a minute to show or remove commands after sync.
 
@@ -582,6 +583,8 @@ Sana keeps a Mee6-style log of what happens in each server: message edits (befor
 Moderators read the log on the dashboard at `/admin/event-log`, next to `/admin/audit`. It has filters for server, category, event, member, moderator, channel and date, a text search, before-and-after views for edits, pagination, and an **Export CSV** button that downloads every event matching the current filters.
 
 Posting the log into Discord is off by default. A server admin turns it on with `/eventlog channel:#mod-log` and off with `/eventlog` and no channel.
+
+**Moderator alerts.** Each moderator can choose to get a DM from Sana for the events they care about, such as bans, kicks and timeouts. Every event type can be ticked on its own. They pick them with `/modalerts` in the server (which also has a "Send me a test" button), or under **Alerts sent to you** on the Event Log page. Alerts are off until someone opts in. They only go to people who are still in the server and are still moderators there: they have a moderation permission in Discord (Timeout, Kick or Ban Members, Manage Messages, Manage Server or Administrator) or a moderator role for that server on the website. Nobody is alerted about something they did themselves. Website accounts need a linked Discord account to get alerts. Choices are saved in `sdac.db` (table `mod_alert_subscriptions`).
 
 What the bot needs:
 

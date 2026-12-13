@@ -110,7 +110,17 @@ from event_log import (
     members_intent_status,
     prune_event_log,
     register_event_log_listeners,
+    event_label,
     start_with_members_fallback,
+)
+from mod_alerts import (
+    SUGGESTED_ALERTS,
+    alert_embed,
+    alert_groups,
+    can_get_alerts,
+    get_alert_choices,
+    set_alert_choices,
+    site_moderator_ids,
 )
 
 
@@ -140,7 +150,7 @@ BACKUP_KEEP_COUNT = 30
 SCHEMA_VERSION = DATABASE_SCHEMA_VERSION
 ENABLE_ANIME_COMMANDS = os.getenv("SANA_ENABLE_ANIME_COMMANDS", os.getenv("SDAC_ENABLE_ANIME_COMMANDS", "1")).strip().casefold() not in {"0", "false", "no", "off"}
 SIMPLIFIED_SLASH_COMMANDS = os.getenv("SANA_SIMPLIFIED_COMMANDS", os.getenv("SDAC_SIMPLIFIED_COMMANDS", "1")).strip().casefold() not in {"0", "false", "no", "off"}
-CORE_SLASH_COMMANDS = {"sana", "submit", "mysubmissions", "guess", "hint", "createevent", "createmeetup", "eventlog", "rank", "leaderboard", "xp", "rankcolor"}
+CORE_SLASH_COMMANDS = {"sana", "submit", "mysubmissions", "guess", "hint", "createevent", "createmeetup", "eventlog", "modalerts", "rank", "leaderboard", "xp", "rankcolor"}
 GUILD_FAST_SLASH_COMMANDS = ("createevent", "createmeetup")
 GUILD_FAST_COMMAND_OBJECTS = {}
 PROJECT_GITHUB_URL = f"https://github.com/{ORIGINAL_REPO}"

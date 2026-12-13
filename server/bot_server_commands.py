@@ -1,4 +1,4 @@
-# Part of bot.py: /eventlog, approval, limits, moderation, game settings, backups, digests
+# Part of bot.py: /eventlog, /modalerts, approval, limits, moderation, game settings, backups, digests
 # and support bundles.
 #
 # This is not a module to import. bot.py runs it with load_bot_part() at the
@@ -63,6 +63,109 @@ async def eventlog(interaction, channel: discord.TextChannel = None):
         notes.append("Give Sana View Audit Log so the log can show who made each change.")
     await interaction.response.send_message(
         "\n".join([f"Sana will post the server event log in {channel.mention}."] + notes),
+        ephemeral=True,
+    )
+
+
+def mod_alert_summary(chosen):
+    if not chosen:
+        return "Alerts are **off**. Pick the events you want a DM for."
+    names = ", ".join(event_label(event_type) for event_type in chosen)
+    return f"Sana will DM you about: **{names}**."
+
+
+class ModAlertsView(discord.ui.View):
+    """Ephemeral picker for one moderator's alert choices in one server."""
+
+    def __init__(self, guild_id, user_id, chosen):
+        super().__init__(timeout=600)
+        self.guild_id = str(guild_id)
+        self.user_id = str(user_id)
+        self.chosen = list(chosen)
+        self.build()
+
+    def build(self):
+        self.clear_items()
+        options = []
+        for _group, title, events in alert_groups():
+            for event_type, label, hint in events:
+                options.append(discord.SelectOption(
+                    label=label, value=event_type,
+                    description=f"{title}: {hint}"[:100],
+                    default=event_type in self.chosen,
+                ))
+        select = discord.ui.Select(
+            placeholder="Choose the events you want a DM for",
+            min_values=0, max_values=len(options), options=options,
+        )
+        select.callback = self.picked
+        self.add_item(select)
+        for label, style, handler in (
+            ("Just moderation", discord.ButtonStyle.primary, self.just_moderation),
+            ("Send me a test", discord.ButtonStyle.secondary, self.send_test),
+            ("Turn all off", discord.ButtonStyle.danger, self.turn_off),
+        ):
+            button = discord.ui.Button(label=label, style=style)
+            button.callback = handler
+            self.add_item(button)
+
+    async def interaction_check(self, interaction):
+        return str(interaction.user.id) == self.user_id
+
+    def save(self, event_types):
+        with database() as connection:
+            self.chosen = set_alert_choices(connection, self.guild_id, self.user_id, event_types)
+        self.build()
+
+    async def picked(self, interaction):
+        self.save((interaction.data or {}).get("values", []))
+        await interaction.response.edit_message(content=mod_alert_summary(self.chosen), view=self)
+
+    async def just_moderation(self, interaction):
+        self.save(SUGGESTED_ALERTS)
+        await interaction.response.edit_message(content=mod_alert_summary(self.chosen), view=self)
+
+    async def turn_off(self, interaction):
+        self.save([])
+        await interaction.response.edit_message(content=mod_alert_summary(self.chosen), view=self)
+
+    async def send_test(self, interaction):
+        sample = {
+            "event_type": "member_timeout",
+            "target_name": "Example member",
+            "actor_name": "A moderator",
+            "reason": "This is a test alert. Real ones look just like this.",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        try:
+            await interaction.user.send(embed=alert_embed(discord, interaction.guild, sample))
+        except discord.HTTPException:
+            await interaction.response.send_message(
+                "Sana couldn't DM you. In Discord, open this server's Privacy Settings and turn on Direct Messages, then try again.",
+                ephemeral=True,
+            )
+            return
+        await interaction.response.send_message("Test alert sent. Check your DMs.", ephemeral=True)
+
+
+@tree.command(name="modalerts", description="Choose which moderation events Sana DMs you about")
+@app_commands.guild_only()
+@app_commands.default_permissions(moderate_members=True)
+async def modalerts(interaction):
+    if not feature_enabled(get_guild_config(interaction.guild_id), "event_log"):
+        await interaction.response.send_message(service_off_message("event_log"), ephemeral=True)
+        return
+    with database() as connection:
+        site_moderators = site_moderator_ids(connection, interaction.guild_id)
+        chosen = get_alert_choices(connection, interaction.guild_id, interaction.user.id)
+    if not can_get_alerts(interaction.user, site_moderators):
+        await interaction.response.send_message(
+            "Moderator alerts are for this server's moderators.", ephemeral=True,
+        )
+        return
+    await interaction.response.send_message(
+        mod_alert_summary(chosen) + "\nYou can also change these on the website's Event Log page.",
+        view=ModAlertsView(interaction.guild_id, interaction.user.id, chosen),
         ephemeral=True,
     )
 

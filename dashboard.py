@@ -20787,7 +20787,27 @@ app.register_blueprint(create_event_log_blueprint({
     "database": lambda: database(),
     "admin_tool_shell": lambda *args, **kwargs: admin_tool_shell(*args, **kwargs),
     "retention_days": lambda config_data: (config_data.get("limits") or {}).get("audit_retention_days", 365),
+    "require_csrf_token": lambda: require_csrf_token(),
+    "current_discord_user_id": lambda: current_account_discord_user_id(),
 }))
+
+
+def current_account_discord_user_id():
+    """The signed-in account's Discord user ID: from a Discord login, or linked to the account."""
+    discord_id = str(session.get("sdac_discord_user_id") or "").strip()
+    if discord_id.isdigit():
+        return discord_id
+    username = current_account_username().strip() if is_account_logged_in() else ""
+    if not username:
+        return ""
+    with database() as connection:
+        row = connection.execute(
+            "SELECT discord_user_id FROM dashboard_admin_users WHERE lower(username) = lower(?)",
+            (username,),
+        ).fetchone()
+    value = str(row["discord_user_id"] or "").strip() if row else ""
+    return value if value.isdigit() else ""
+
 
 app.register_blueprint(create_reaction_roles_blueprint({
     "TOKEN": TOKEN,

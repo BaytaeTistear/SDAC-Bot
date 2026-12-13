@@ -37,6 +37,7 @@ check "Python compile" "$PYTHON" -m py_compile \
     dashboard_reaction_roles.py \
     event_log.py \
     dashboard_event_log.py \
+    mod_alerts.py \
     levels.py \
     sana_services.py dashboard_templates.py bot_constants.py bot_menus.py bot_core.py bot_command_helpers.py bot_setup_wizard.py bot_admin_commands.py bot_community_commands.py bot_level_commands.py bot_server_commands.py bot_submit_commands.py bot_game_commands.py bot_scheduled_posts.py \
     dashboard_levels.py \

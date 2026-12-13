@@ -484,7 +484,17 @@ class EventLogger:
             self.log_error(error, f"saving {event_type}")
             return None
         await self.post_to_log_channel(guild, row)
+        await self.send_alerts(guild, row)
         return row
+
+    async def send_alerts(self, guild, row):
+        """DM moderators who opted in to this kind of event (see mod_alerts.py)."""
+        from mod_alerts import send_mod_alerts
+
+        try:
+            await send_mod_alerts(guild, row, self.deps["database"], log_error=self.log_error)
+        except Exception as error:
+            self.log_error(error, "sending moderator alerts")
 
     async def post_to_log_channel(self, guild, row):
         channel_id = self.log_channel_id(guild.id)

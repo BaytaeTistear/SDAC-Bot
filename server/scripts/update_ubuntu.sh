@@ -61,6 +61,7 @@ for file in \
     dashboard_reaction_roles.py \
     event_log.py \
     dashboard_event_log.py \
+    mod_alerts.py \
     levels.py \
     sana_services.py dashboard_templates.py bot_constants.py bot_menus.py bot_core.py bot_command_helpers.py bot_setup_wizard.py bot_admin_commands.py bot_community_commands.py bot_level_commands.py bot_server_commands.py bot_submit_commands.py bot_game_commands.py bot_scheduled_posts.py \
     dashboard_levels.py \
@@ -155,6 +156,7 @@ install_optional_packages "$PYTHON" "$APP_DIR/requirements-optional.txt" "$ENV_F
     "$APP_DIR/dashboard_reaction_roles.py" \
     "$APP_DIR/event_log.py" \
     "$APP_DIR/dashboard_event_log.py" \
+    "$APP_DIR/mod_alerts.py" \
     "$APP_DIR/levels.py" \
     "$APP_DIR/sana_services.py" "$APP_DIR/dashboard_templates.py" "$APP_DIR/bot_constants.py" "$APP_DIR/bot_menus.py" "$APP_DIR/bot_core.py" "$APP_DIR/bot_command_helpers.py" "$APP_DIR/bot_setup_wizard.py" "$APP_DIR/bot_admin_commands.py" "$APP_DIR/bot_community_commands.py" "$APP_DIR/bot_level_commands.py" "$APP_DIR/bot_server_commands.py" "$APP_DIR/bot_submit_commands.py" "$APP_DIR/bot_game_commands.py" "$APP_DIR/bot_scheduled_posts.py" \
     "$APP_DIR/dashboard_levels.py" \

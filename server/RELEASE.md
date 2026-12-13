@@ -1,3 +1,14 @@
+# Sana-Chan Version 4.8.4 Experimental
+
+Version 4.8.4 adds moderator alerts: moderators who opt in get a DM from Sana when something they choose happens in the server.
+
+- **Each event is a separate choice.** Bans, unbans, kicks, timeouts and timeouts lifted early, plus joins, leaves, nickname and role changes, message edits and deletions, and channel, role and invite changes. Tick just the ones you want.
+- **Opt in from Discord or the website.** In the server, `/modalerts` opens a private menu to pick events, with "Just moderation", "Send me a test" (to check Sana can DM you) and "Turn all off" buttons. On the website, the Event Log page has a new **Alerts sent to you** section with the same choices, grouped and explained.
+- **Off for everyone until they opt in**, and set separately for each server.
+- **Only for moderators.** Alerts only go to people still in the server who are still moderators there: a moderation permission in Discord (Timeout, Kick or Ban Members, Manage Messages, Manage Server or Administrator), or a moderator role for that server on the website. If someone stops being a moderator, their alerts stop.
+- **No alerts about yourself.** A moderator isn't told about a ban or timeout they did.
+- Each alert looks like the event log post, with the server's name, who it was, who did it and the reason. Website accounts need a linked Discord account (sign in with Discord once) to get alerts.
+
 # Sana-Chan Version 4.8.3 Experimental
 
 Version 4.8.3 makes reaction roles more reliable and easier to set up.
