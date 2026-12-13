@@ -1,3 +1,11 @@
+# Sana-Chan Version 4.8.9 Experimental
+
+Version 4.8.9 makes the event log show who made each change more reliably.
+
+- **"By …" on more events.** Discord often sends a change a moment before it writes the matching audit-log entry, so Sana used to look too early and find nothing. It now checks again after a few seconds before giving up. This mostly affected role changes, nicknames, timeouts and server changes.
+- **Role changes and timeouts say when the person is unknown** ("by unknown (no audit-log entry)") instead of leaving it out.
+- **Missing View Audit Log permission shows on the Bot Health page**, so you know why the event log can't name anyone.
+
 # Sana-Chan Version 4.8.8 Experimental
 
 Version 4.8.8 is a tidy-up across the whole project: safer, faster, easier to release, and tested in a real browser.

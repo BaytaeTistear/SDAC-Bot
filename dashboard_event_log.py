@@ -182,7 +182,7 @@ EVENT_LOG_BODY = """
         </div>
         <div class="event-meta">
             {% if row.target_name or row.target_id %}Member/target: <strong>{{ row.target_name or row.target_id }}</strong>{% if row.target_id and row.target_name %} <code>{{ row.target_id }}</code>{% endif %}{% endif %}
-            {% if row.actor_name and row.actor_id != row.target_id %} &middot; by <strong>{{ row.actor_name }}</strong>{% elif not row.actor_name and row.group in ['moderation', 'server'] %} &middot; by <em>unknown (no audit-log entry)</em>{% endif %}
+            {% if row.actor_name and row.actor_id != row.target_id %} &middot; by <strong>{{ row.actor_name }}</strong>{% elif not row.actor_name and (row.group in ['moderation', 'server'] or row.event_type in ['member_roles', 'member_timeout', 'member_timeout_removed']) %} &middot; by <em>unknown (no audit-log entry)</em>{% endif %}
             {% if row.channel_name or row.channel_id %} &middot; #{{ row.channel_name or row.channel_id }}{% endif %}
             {% if row.message_id %} &middot; message <code>{{ row.message_id }}</code>{% endif %}
         </div>

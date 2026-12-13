@@ -16,6 +16,9 @@ import discord
 
 import event_log
 
+# The real lookup waits for Discord to write late audit-log entries; tests don't wait.
+event_log.AUDIT_RETRY_DELAYS = ()
+
 
 def memory_database():
     connection = sqlite3.connect(":memory:")
@@ -242,6 +245,45 @@ class EventLoggerTests(unittest.TestCase):
         saved = rows(connection)
         self.assertEqual(saved[0]["event_type"], "member_ban")
         self.assertEqual(saved[0]["actor_name"], "")
+
+    def test_missing_audit_permission_is_shown_on_bot_health(self):
+        import sana_bot_health
+
+        guild = FakeGuild(view_audit_log=False)
+        logger, connection = make_logger(guild)
+        asyncio.run(logger.on_member_ban(guild, user(9, "spammer")))
+        problems = sana_bot_health.problem_rows(connection)
+        self.assertEqual(len(problems), 1)
+        self.assertEqual(problems[0]["kind"], "permission")
+        self.assertIn("View Audit Log", problems[0]["details"])
+
+    def test_role_change_waits_for_a_late_audit_entry(self):
+        moderator = user(2, "Baytae")
+
+        class LateGuild(FakeGuild):
+            reads = 0
+
+            def audit_logs(self, limit=6, action=None):
+                LateGuild.reads += 1
+                if LateGuild.reads == 1:
+                    self.entries = {}
+                else:
+                    self.entries = {discord.AuditLogAction.member_role_update: [FakeAuditEntry(moderator, 9)]}
+                return FakeGuild.audit_logs(self, limit, action)
+
+        guild = LateGuild()
+        logger, connection = make_logger(guild)
+        everyone = SimpleNamespace(id=1, name="@everyone")
+        red = SimpleNamespace(id=3, name="Hori Claus Red")
+        common = dict(id=9, nick=None, timed_out_until=None, guild=guild, name="member", discriminator="0", global_name=None)
+        before = SimpleNamespace(roles=[everyone, red], **common)
+        after = SimpleNamespace(roles=[everyone], **common)
+        with mock.patch.object(event_log, "AUDIT_RETRY_DELAYS", (0, 0)):
+            asyncio.run(logger.on_member_update(before, after))
+        saved = rows(connection)
+        self.assertEqual(saved[0]["event_type"], "member_roles")
+        self.assertEqual(saved[0]["actor_name"], "Baytae")
+        self.assertEqual(LateGuild.reads, 2)
 
     def test_member_update_records_nickname_roles_and_timeout(self):
         moderator = user(2, "mod")

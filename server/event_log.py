@@ -10,6 +10,7 @@ bot's View Audit Log permission. Without it the event is still recorded, with an
 unknown actor.
 """
 
+import asyncio
 import csv
 import io
 from datetime import datetime, timedelta, timezone
@@ -19,6 +20,7 @@ from database_backend import once_per_database
 EVENT_LOG_CONFIG_KEY = "event_log_channel"
 MAX_TEXT_LENGTH = 4000
 AUDIT_LOOKUP_SECONDS = 20
+AUDIT_RETRY_DELAYS = (1.5, 3.0, 5.0)
 
 EVENT_LABELS = {
     "message_edit": "Message edited",
@@ -441,8 +443,12 @@ class EventLogger:
         log_channel = self.log_channel_id(guild_id)
         return bool(log_channel) and log_channel == str(channel_id)
 
-    async def find_audit_entry(self, guild, action_name, target_id, *, seconds=AUDIT_LOOKUP_SECONDS):
-        """Find the most recent audit-log entry for target_id. Returns (user, reason) or (None, "")."""
+    async def find_audit_entry(self, guild, action_name, target_id, *, seconds=AUDIT_LOOKUP_SECONDS, retry=True):
+        """Find the most recent audit-log entry for target_id. Returns (user, reason) or (None, "").
+
+        Discord often sends the change itself a moment before it writes the
+        audit-log entry, so when nothing matches yet the lookup tries again after
+        each of AUDIT_RETRY_DELAYS (unless retry is False)."""
         import discord
 
         action = getattr(discord.AuditLogAction, action_name, None)
@@ -451,20 +457,43 @@ class EventLogger:
         me = getattr(guild, "me", None)
         permissions = getattr(me, "guild_permissions", None)
         if permissions is not None and not permissions.view_audit_log:
+            self.note_missing_audit_permission(guild)
             return None, ""
-        cutoff = datetime.now(timezone.utc) - timedelta(seconds=seconds)
-        try:
-            async for entry in guild.audit_logs(limit=6, action=action):
-                if entry.created_at < cutoff:
-                    break
-                entry_target = getattr(entry, "target", None)
-                if target_id is None or str(getattr(entry_target, "id", "")) == str(target_id):
-                    return entry.user, entry.reason or ""
-        except (discord.Forbidden, discord.HTTPException):
-            return None, ""
-        except Exception as error:
-            self.log_error(error, "audit lookup")
+        delays = AUDIT_RETRY_DELAYS if retry else ()
+        for attempt in range(len(delays) + 1):
+            if attempt:
+                await asyncio.sleep(delays[attempt - 1])
+            cutoff = datetime.now(timezone.utc) - timedelta(seconds=seconds)
+            try:
+                async for entry in guild.audit_logs(limit=6, action=action):
+                    if entry.created_at < cutoff:
+                        break
+                    entry_target = getattr(entry, "target", None)
+                    if target_id is None or str(getattr(entry_target, "id", "")) == str(target_id):
+                        return entry.user, entry.reason or ""
+            except discord.Forbidden:
+                self.note_missing_audit_permission(guild)
+                return None, ""
+            except discord.HTTPException:
+                return None, ""
+            except Exception as error:
+                self.log_error(error, "audit lookup")
+                return None, ""
         return None, ""
+
+    def note_missing_audit_permission(self, guild):
+        """Show the missing View Audit Log permission on the Bot Health page."""
+        try:
+            from sana_bot_health import safe_record
+
+            safe_record(
+                self.deps["database"], "permission",
+                guild_id=str(getattr(guild, "id", "")),
+                action="read the audit log",
+                details="Sana-Chan needs the View Audit Log permission to show who made each change in the event log.",
+            )
+        except Exception as error:
+            self.log_error(error, "noting missing audit permission")
 
     def service_enabled(self, guild_id):
         """The server's "Event log" switch on the website's Services page."""
@@ -565,7 +594,7 @@ class EventLogger:
         author = message.author if message is not None else None
         actor, reason = None, ""
         if author is not None:
-            actor, reason = await self.find_audit_entry(guild, "message_delete", author.id, seconds=60)
+            actor, reason = await self.find_audit_entry(guild, "message_delete", author.id, seconds=60, retry=False)
         details = []
         if message is None:
             details.append("Message was not in Sana's message cache; content unknown.")
