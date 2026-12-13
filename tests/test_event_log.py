@@ -166,6 +166,31 @@ class EventLogStorageTests(unittest.TestCase):
         self.assertEqual(exported, ["amy", "kai", "Mia", "zed"])
         self.assertEqual(event_log.people_in_events(connection, where, params, "actor_name"), [("bob", 2), ("Alice", 1)])
 
+    def test_role_filter_finds_added_and_removed_roles(self):
+        connection, _ = memory_database()
+        event_log.record_event(connection, 1, "member_roles", target_name="tooru",
+                               before_text="Rewarded VIP, PC", after_text="PC", details="Removed: Rewarded VIP")
+        event_log.record_event(connection, 1, "member_roles", target_name="amy",
+                               before_text="PC", after_text="PC, Rewarded VIP", details="Added: Rewarded VIP")
+        event_log.record_event(connection, 1, "member_roles", target_name="kai", before_text="Rewarded VIP",
+                               after_text="Rewarded VIP, Helper", details="Added: Helper")
+        event_log.record_event(connection, 1, "member_roles", target_name="mia",
+                               details="Added: Helper; Removed: rewarded vip")
+        event_log.record_event(connection, 1, "role_update", target_name="Rewarded VIP", before_text="Name: VIP")
+
+        def names(**filters):
+            where, params = event_log.build_event_filters(guild_ids=["1"], **filters)
+            return sorted(row["target_name"] for row in event_log.query_events(connection, where, params)[0])
+
+        self.assertEqual(names(role="Rewarded VIP", role_change="removed"), ["mia", "tooru"])
+        self.assertEqual(names(role="rewarded vip", role_change="added"), ["amy"])
+        self.assertEqual(names(role="Rewarded VIP"), ["Rewarded VIP", "amy", "mia", "tooru"])
+        self.assertEqual(names(role="Helper", role_change="removed"), [])
+        self.assertEqual(names(role_change="removed"), ["Rewarded VIP", "amy", "kai", "mia", "tooru"])
+        where, params = event_log.build_event_filters(guild_ids=["1"])
+        self.assertEqual(event_log.roles_in_events(connection, where, params),
+                         [("Helper", 2), ("Rewarded VIP", 2), ("rewarded vip", 1)])
+
     def test_pagination(self):
         connection, _ = memory_database()
         for index in range(30):
@@ -631,6 +656,12 @@ class BotAndDashboardIntegrationTests(unittest.TestCase):
                 self.assertLess(by_actor.index(">Tooru<"), by_actor.index(">Akira<"))
                 self.assertIn('<option value="actor" selected>', by_actor)
                 self.assertIn("sort=actor", by_actor)
+                with self.dashboard.database() as connection:
+                    connection.execute("UPDATE discord_event_log SET details = 'Removed: Rewarded VIP' WHERE target_id = '9'")
+                removed = client.get("/admin/event-log?role=rewarded+vip&role_change=removed").get_data(as_text=True)
+                self.assertIn("1 event found", removed)
+                self.assertIn('<option value="removed" selected>', removed)
+                self.assertIn('<option value="Rewarded VIP" label="1 change">', removed)
                 only_tooru = client.get("/admin/event-log?target=9").get_data(as_text=True)
                 self.assertIn("1 event found", only_tooru)
 

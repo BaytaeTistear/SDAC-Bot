@@ -1,3 +1,11 @@
+# Sana-Chan Version 4.8.12 Experimental
+
+Version 4.8.12 lets you search the event log by role.
+
+- **New Role filter** on the Event Log page. Type a role name (or pick one from the suggestions, which list every role added or removed recently) and choose whether it was **added**, **removed**, or either. For example, "Rewarded VIP" + "Removed" lists everyone who lost that role. Upper and lower case don't matter, and part of a name works too.
+- Only the roles that actually changed are matched, so members who simply had the role during some other change don't show up.
+- With "Added or removed", the role being created, renamed or deleted is listed too.
+
 # Sana-Chan Version 4.8.11 Experimental
 
 Version 4.8.11 makes it easier to follow one person through the event log.

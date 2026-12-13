@@ -195,7 +195,7 @@ def prune_event_log(connection, retention_days, now=None):
 
 def build_event_filters(*, guild_ids=None, guild_id="", event_type="", group="",
                         groups=(), search="", actor="", target="", channel="",
-                        date_from="", date_to=""):
+                        date_from="", date_to="", role="", role_change=""):
     """Return (where_sql, parameters) for the event-log page and CSV export.
 
     guild_ids limits results to the servers the viewer may see; an empty list
@@ -203,6 +203,10 @@ def build_event_filters(*, guild_ids=None, guild_id="", event_type="", group="",
     keys (for example messages + members + server, but not moderation); group
     is the older single-category form and is added to groups. No categories
     means all of them.
+
+    role finds member role changes naming that role (any part of the name, any
+    case). role_change narrows it to "added" or "removed"; without it, roles
+    being created, renamed or deleted with that name are found too.
     """
     where = []
     parameters = []
@@ -240,6 +244,32 @@ def build_event_filters(*, guild_ids=None, guild_id="", event_type="", group="",
         like = f"%{target}%"
         where.append("(target_id LIKE ? OR target_name LIKE ?)")
         parameters.extend([like, like])
+    if role:
+        needle = role.lower()
+        # details reads "Added: a, b; Removed: c, d" (either part may be missing).
+        added_part = (
+            "CASE WHEN instr(details, '; Removed: ') > 0 "
+            "THEN substr(details, 1, instr(details, '; Removed: ')) ELSE details END"
+        )
+        added = f"(details LIKE 'Added: %' AND instr(lower({added_part}), ?) > 0)"
+        removed = (
+            "(instr(details, 'Removed: ') > 0 "
+            "AND instr(lower(substr(details, instr(details, 'Removed: '))), ?) > 0)"
+        )
+        if role_change == "added":
+            where.append(f"(event_type = 'member_roles' AND {added})")
+            parameters.append(needle)
+        elif role_change == "removed":
+            where.append(f"(event_type = 'member_roles' AND {removed})")
+            parameters.append(needle)
+        else:
+            where.append(
+                f"((event_type = 'member_roles' AND ({added} OR {removed})) "
+                "OR (event_type IN ('role_create', 'role_update', 'role_delete') "
+                "AND (instr(lower(target_name), ?) > 0 OR instr(lower(before_text), ?) > 0 "
+                "OR instr(lower(after_text), ?) > 0)))"
+            )
+            parameters.extend([needle] * 5)
     if channel:
         like = f"%{channel}%"
         where.append("(channel_id LIKE ? OR channel_name LIKE ?)")
@@ -301,6 +331,26 @@ def iter_all_events(connection, where_sql, parameters, batch_size=1000, sort="ne
         for row in rows:
             yield dict(row)
         offset += batch_size
+
+
+def roles_in_events(connection, where_sql, parameters, scan=5000):
+    """Role names that were added or removed in the newest `scan` role changes,
+    for the Role filter's suggestions, most often changed first."""
+    extra = "event_type = 'member_roles' AND details != ''"
+    where = f"{where_sql} AND {extra}" if where_sql else f" WHERE {extra}"
+    counts = {}
+    for row in connection.execute(
+        f"SELECT details FROM discord_event_log{where} ORDER BY created_at DESC LIMIT ?",
+        list(parameters) + [scan],
+    ):
+        for part in str(row["details"]).split("; "):
+            for prefix in ("Added: ", "Removed: "):
+                if part.startswith(prefix):
+                    for name in part[len(prefix):].split(", "):
+                        name = name.strip()
+                        if name:
+                            counts[name] = counts.get(name, 0) + 1
+    return sorted(counts.items(), key=lambda item: (-item[1], item[0].lower()))
 
 
 def people_in_events(connection, where_sql, parameters, column, limit=300):
@@ -1143,6 +1193,7 @@ __all__ = [
     "prune_event_log",
     "people_in_events",
     "query_events",
+    "roles_in_events",
     "record_event",
     "register_event_log_listeners",
     "start_with_members_fallback",

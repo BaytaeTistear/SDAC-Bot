@@ -20,6 +20,7 @@ from event_log import (
     fill_missing_actors,
     iter_all_events,
     people_in_events,
+    roles_in_events,
     query_events,
 )
 from mod_alerts import SUGGESTED_ALERTS, alert_groups, get_alert_choices, set_alert_choices
@@ -166,6 +167,15 @@ EVENT_LOG_BODY = """
         <label>Done by<input name="actor" value="{{ filters.actor }}" placeholder="Moderator name or ID" list="event-actors"></label>
         <datalist id="event-targets">{% for name, count in people.targets %}<option value="{{ name }}" label="{{ count }} event{{ '' if count == 1 else 's' }}"></option>{% endfor %}</datalist>
         <datalist id="event-actors">{% for name, count in people.actors %}<option value="{{ name }}" label="{{ count }} event{{ '' if count == 1 else 's' }}"></option>{% endfor %}</datalist>
+        <label>Role<input name="role" value="{{ filters.role }}" placeholder="Role name" list="event-roles"></label>
+        <datalist id="event-roles">{% for name, count in people.roles %}<option value="{{ name }}" label="{{ count }} change{{ '' if count == 1 else 's' }}"></option>{% endfor %}</datalist>
+        <label>Role was
+            <select name="role_change">
+                <option value="">Added or removed</option>
+                <option value="added" {% if filters.role_change == 'added' %}selected{% endif %}>Added</option>
+                <option value="removed" {% if filters.role_change == 'removed' %}selected{% endif %}>Removed</option>
+            </select>
+        </label>
         <label>Channel<input name="channel" value="{{ filters.channel }}" placeholder="Channel name or ID"></label>
         <label>From<input type="date" name="date_from" value="{{ filters.date_from }}"></label>
         <label>To<input type="date" name="date_to" value="{{ filters.date_to }}"></label>
@@ -267,6 +277,7 @@ def create_event_log_blueprint(deps):
         date_from = request.args.get("date_from", "").strip()
         date_to = request.args.get("date_to", "").strip()
         sort = request.args.get("sort", "").strip()
+        role_change = request.args.get("role_change", "").strip()
         return {
             "guild_id": guild_id,
             "event_type": event_type,
@@ -275,6 +286,8 @@ def create_event_log_blueprint(deps):
             "actor": request.args.get("actor", "").strip()[:100],
             "target": request.args.get("target", "").strip()[:100],
             "channel": request.args.get("channel", "").strip()[:100],
+            "role": request.args.get("role", "").strip()[:100],
+            "role_change": role_change if role_change in {"added", "removed"} else "",
             "date_from": date_from if DATE_PATTERN.match(date_from) else "",
             "date_to": date_to if DATE_PATTERN.match(date_to) else "",
             "sort": sort if sort in SORT_ORDERS else "newest",
@@ -300,6 +313,8 @@ def create_event_log_blueprint(deps):
             "actor": filters["actor"],
             "target": filters["target"],
             "channel": filters["channel"],
+            "role": filters["role"],
+            "role_change": filters["role_change"] if filters["role"] else "",
             "date_from": filters["date_from"],
             "date_to": filters["date_to"],
             "sort": "" if filters["sort"] == "newest" else filters["sort"],
@@ -411,6 +426,7 @@ def create_event_log_blueprint(deps):
             people = {
                 "actors": people_in_events(connection, people_scope, people_parameters, "actor_name"),
                 "targets": people_in_events(connection, people_scope, people_parameters, "target_name"),
+                "roles": roles_in_events(connection, people_scope, people_parameters)[:300],
             }
         for row in rows:
             row["label"] = event_label(row["event_type"])
