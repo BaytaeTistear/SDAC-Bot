@@ -10,6 +10,7 @@ from event_log import (
     EVENT_GROUPS,
     EVENT_LABELS,
     EVENT_LOG_CONFIG_KEY,
+    SORT_ORDERS,
     AuditLogUnavailable,
     build_event_filters,
     ensure_event_log_schema,
@@ -18,6 +19,7 @@ from event_log import (
     events_to_csv,
     fill_missing_actors,
     iter_all_events,
+    people_in_events,
     query_events,
 )
 from mod_alerts import SUGGESTED_ALERTS, alert_groups, get_alert_choices, set_alert_choices
@@ -160,11 +162,18 @@ EVENT_LOG_BODY = """
             </select>
         </label>
         <label>Search<input name="q" value="{{ filters.search }}" placeholder="Message text, names, IDs, reason"></label>
-        <label>Member<input name="target" value="{{ filters.target }}" placeholder="Name or user ID"></label>
-        <label>Done by<input name="actor" value="{{ filters.actor }}" placeholder="Moderator name or ID"></label>
+        <label>Member affected<input name="target" value="{{ filters.target }}" placeholder="Name or user ID" list="event-targets"></label>
+        <label>Done by<input name="actor" value="{{ filters.actor }}" placeholder="Moderator name or ID" list="event-actors"></label>
+        <datalist id="event-targets">{% for name, count in people.targets %}<option value="{{ name }}" label="{{ count }} event{{ '' if count == 1 else 's' }}"></option>{% endfor %}</datalist>
+        <datalist id="event-actors">{% for name, count in people.actors %}<option value="{{ name }}" label="{{ count }} event{{ '' if count == 1 else 's' }}"></option>{% endfor %}</datalist>
         <label>Channel<input name="channel" value="{{ filters.channel }}" placeholder="Channel name or ID"></label>
         <label>From<input type="date" name="date_from" value="{{ filters.date_from }}"></label>
         <label>To<input type="date" name="date_to" value="{{ filters.date_to }}"></label>
+        <label>Sort by
+            <select name="sort">
+                {% for key, item in sort_orders.items() %}<option value="{{ key }}" {% if filters.sort == key %}selected{% endif %}>{{ item[0] }}</option>{% endfor %}
+            </select>
+        </label>
         <div class="actions">
             <button type="submit">Filter</button>
             <a class="button secondary" href="{{ url_for('event_log.manage', key=admin_key) }}">Clear</a>
@@ -191,8 +200,8 @@ EVENT_LOG_BODY = """
             <span class="event-meta">{{ row.when }}{% if row.guild_name %} &middot; {{ row.guild_name }}{% endif %}</span>
         </div>
         <div class="event-meta">
-            {% if row.target_name or row.target_id %}Member/target: <strong>{{ row.target_name or row.target_id }}</strong>{% if row.target_id and row.target_name %} <code>{{ row.target_id }}</code>{% endif %}{% endif %}
-            {% if row.actor_name and row.actor_id != row.target_id %} &middot; by <strong>{{ row.actor_name }}</strong>{% elif not row.actor_name and (row.group in ['moderation', 'server'] or row.event_type in ['member_roles', 'member_timeout', 'member_timeout_removed']) %} &middot; by <em>unknown (no audit-log entry)</em>{% endif %}
+            {% if row.target_name or row.target_id %}Member/target: <strong>{% if row.target_id %}<a href="{{ person_url('target', row.target_id) }}" title="Show everything that happened to them">{{ row.target_name or row.target_id }}</a>{% else %}{{ row.target_name }}{% endif %}</strong>{% if row.target_id and row.target_name %} <code>{{ row.target_id }}</code>{% endif %}{% endif %}
+            {% if row.actor_name and row.actor_id != row.target_id %} &middot; by <strong>{% if row.actor_id %}<a href="{{ person_url('actor', row.actor_id) }}" title="Show everything they did">{{ row.actor_name }}</a>{% else %}{{ row.actor_name }}{% endif %}</strong>{% elif not row.actor_name and (row.group in ['moderation', 'server'] or row.event_type in ['member_roles', 'member_timeout', 'member_timeout_removed']) %} &middot; by <em>unknown (no audit-log entry)</em>{% endif %}
             {% if row.channel_name or row.channel_id %} &middot; #{{ row.channel_name or row.channel_id }}{% endif %}
             {% if row.message_id %} &middot; message <code>{{ row.message_id }}</code>{% endif %}
         </div>
@@ -257,6 +266,7 @@ def create_event_log_blueprint(deps):
         groups = [key for key in EVENT_GROUPS if key in requested_groups]
         date_from = request.args.get("date_from", "").strip()
         date_to = request.args.get("date_to", "").strip()
+        sort = request.args.get("sort", "").strip()
         return {
             "guild_id": guild_id,
             "event_type": event_type,
@@ -267,6 +277,7 @@ def create_event_log_blueprint(deps):
             "channel": request.args.get("channel", "").strip()[:100],
             "date_from": date_from if DATE_PATTERN.match(date_from) else "",
             "date_to": date_to if DATE_PATTERN.match(date_to) else "",
+            "sort": sort if sort in SORT_ORDERS else "newest",
         }
 
     def scope():
@@ -274,7 +285,9 @@ def create_event_log_blueprint(deps):
         options = deps["guild_options"](config_data, minimum_role="moderator")
         allowed_ids = {str(item["id"]) for item in options}
         filters = read_filters(allowed_ids)
-        where_sql, parameters = build_event_filters(guild_ids=sorted(allowed_ids), **filters)
+        where_sql, parameters = build_event_filters(
+            guild_ids=sorted(allowed_ids), **{key: value for key, value in filters.items() if key != "sort"},
+        )
         return config_data, options, filters, where_sql, parameters
 
     def query_args(filters, **extra):
@@ -289,6 +302,7 @@ def create_event_log_blueprint(deps):
             "channel": filters["channel"],
             "date_from": filters["date_from"],
             "date_to": filters["date_to"],
+            "sort": "" if filters["sort"] == "newest" else filters["sort"],
         }
         values.update(extra)
         return {key: value for key, value in values.items() if value not in ("", None)}
@@ -389,8 +403,15 @@ def create_event_log_blueprint(deps):
         with deps["database"]() as connection:
             ensure_event_log_schema(connection)
             rows, total, page, total_pages = query_events(
-                connection, where_sql, parameters, page=page, page_size=PAGE_SIZE,
+                connection, where_sql, parameters, page=page, page_size=PAGE_SIZE, sort=filters["sort"],
             )
+            people_scope, people_parameters = build_event_filters(
+                guild_ids=sorted(guild_names), guild_id=filters["guild_id"],
+            )
+            people = {
+                "actors": people_in_events(connection, people_scope, people_parameters, "actor_name"),
+                "targets": people_in_events(connection, people_scope, people_parameters, "target_name"),
+            }
         for row in rows:
             row["label"] = event_label(row["event_type"])
             row["group"] = event_group(row["event_type"])
@@ -415,6 +436,10 @@ def create_event_log_blueprint(deps):
             log_channels=log_channels,
             page=page,
             page_url=lambda number: url_for("event_log.manage", **query_args(filters, page=number)),
+            people=people,
+            person_url=lambda field, value: url_for("event_log.manage", **query_args(
+                {**filters, "search": "", "actor": "", "target": ""}, **{field: value})),
+            sort_orders=SORT_ORDERS,
             retention_days=deps["retention_days"](config_data),
             rows=rows,
             total=total,
@@ -426,11 +451,11 @@ def create_event_log_blueprint(deps):
         login_response = deps["require_admin_login"]("moderator")
         if login_response:
             return login_response
-        _, _, _, where_sql, parameters = scope()
+        _, _, filters, where_sql, parameters = scope()
         with deps["database"]() as connection:
             ensure_event_log_schema(connection)
             rows = []
-            for row in iter_all_events(connection, where_sql, parameters):
+            for row in iter_all_events(connection, where_sql, parameters, sort=filters["sort"]):
                 rows.append(row)
                 if len(rows) >= CSV_ROW_LIMIT:
                     break

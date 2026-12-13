@@ -142,6 +142,30 @@ class EventLogStorageTests(unittest.TestCase):
         self.assertEqual(types(groups=["bogus"]), types())
         self.assertEqual(types(group="members"), ["member_join"])
 
+    def test_sort_by_who_did_it_and_who_was_affected(self):
+        connection, _ = memory_database()
+        event_log.record_event(connection, 1, "member_roles", target_name="zed", actor_name="bob",
+                               created_at="2026-12-01T10:00:00+00:00")
+        event_log.record_event(connection, 1, "member_roles", target_name="amy", actor_name="",
+                               created_at="2026-12-03T10:00:00+00:00")
+        event_log.record_event(connection, 1, "member_ban", target_name="Mia", actor_name="Alice",
+                               created_at="2026-12-02T10:00:00+00:00")
+        event_log.record_event(connection, 1, "member_kick", target_name="kai", actor_name="bob",
+                               created_at="2026-12-04T10:00:00+00:00")
+        where, params = event_log.build_event_filters(guild_ids=["1"])
+
+        def order(sort, field):
+            return [row[field] for row in event_log.query_events(connection, where, params, sort=sort)[0]]
+
+        self.assertEqual(order("newest", "target_name"), ["kai", "amy", "Mia", "zed"])
+        self.assertEqual(order("oldest", "target_name"), ["zed", "Mia", "amy", "kai"])
+        self.assertEqual(order("actor", "target_name"), ["Mia", "kai", "zed", "amy"])
+        self.assertEqual(order("target", "target_name"), ["amy", "kai", "Mia", "zed"])
+        self.assertEqual(order("nonsense", "target_name"), order("newest", "target_name"))
+        exported = [row["target_name"] for row in event_log.iter_all_events(connection, where, params, sort="target")]
+        self.assertEqual(exported, ["amy", "kai", "Mia", "zed"])
+        self.assertEqual(event_log.people_in_events(connection, where, params, "actor_name"), [("bob", 2), ("Alice", 1)])
+
     def test_pagination(self):
         connection, _ = memory_database()
         for index in range(30):
@@ -582,6 +606,33 @@ class BotAndDashboardIntegrationTests(unittest.TestCase):
             names = {row["guild_id"]: row["actor_name"] for row in connection.execute(
                 "SELECT guild_id, actor_name FROM discord_event_log")}
         self.assertEqual(names, {"111": "baytae", "222": ""})
+
+    def test_dashboard_sorts_and_links_people(self):
+        config = {"guilds": {"111": {"guild_name": "Alpha"}}}
+        with self.dashboard.database() as connection:
+            connection.execute("DELETE FROM discord_event_log")
+            event_log.record_event(connection, 111, "member_roles", target_id="9", target_name="Tooru",
+                                   actor_id="2", actor_name="Baytae", created_at="2026-12-01T10:00:00+00:00")
+            event_log.record_event(connection, 111, "member_ban", target_id="8", target_name="Akira",
+                                   actor_id="3", actor_name="Zoe", created_at="2026-12-02T10:00:00+00:00")
+        ensure_site_owner(self.dashboard)
+        with self.dashboard.app.test_client() as client:
+            with client.session_transaction() as session:
+                session["sdac_admin"] = True
+                session["sdac_admin_username"] = "baytae"
+                session["sdac_admin_role"] = "bot_owner"
+            with mock.patch.object(self.dashboard, "load_config", return_value=config):
+                newest = client.get("/admin/event-log").get_data(as_text=True)
+                self.assertLess(newest.index("Akira"), newest.index("Tooru"))
+                self.assertIn('<option value="Baytae" label="1 event">', newest)
+                self.assertIn("actor=2", newest)
+                self.assertIn("target=9", newest)
+                by_actor = client.get("/admin/event-log?sort=actor").get_data(as_text=True)
+                self.assertLess(by_actor.index(">Tooru<"), by_actor.index(">Akira<"))
+                self.assertIn('<option value="actor" selected>', by_actor)
+                self.assertIn("sort=actor", by_actor)
+                only_tooru = client.get("/admin/event-log?target=9").get_data(as_text=True)
+                self.assertIn("1 event found", only_tooru)
 
     def test_dashboard_page_requires_login(self):
         with self.dashboard.app.test_client() as client:

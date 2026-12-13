@@ -258,7 +258,23 @@ def build_event_filters(*, guild_ids=None, guild_id="", event_type="", group="",
     return (" WHERE " + " AND ".join(where)) if where else "", parameters
 
 
-def query_events(connection, where_sql, parameters, *, page=1, page_size=25):
+# Sort choices for the event-log page: key -> (label, ORDER BY). Names sort
+# A to Z with blanks last, newest first within each person.
+SORT_ORDERS = {
+    "newest": ("Newest first", "created_at DESC, id DESC"),
+    "oldest": ("Oldest first", "created_at ASC, id ASC"),
+    "actor": ("Who did it (A to Z)",
+              "actor_name = '' ASC, actor_name COLLATE NOCASE ASC, actor_id ASC, created_at DESC, id DESC"),
+    "target": ("Who was affected (A to Z)",
+               "target_name = '' ASC, target_name COLLATE NOCASE ASC, target_id ASC, created_at DESC, id DESC"),
+}
+
+
+def order_by(sort):
+    return SORT_ORDERS.get(sort, SORT_ORDERS["newest"])[1]
+
+
+def query_events(connection, where_sql, parameters, *, page=1, page_size=25, sort="newest"):
     total = connection.execute(
         f"SELECT COUNT(*) FROM discord_event_log{where_sql}", parameters,
     ).fetchone()[0]
@@ -266,18 +282,18 @@ def query_events(connection, where_sql, parameters, *, page=1, page_size=25):
     page = min(max(1, int(page)), total_pages)
     rows = connection.execute(
         f"SELECT * FROM discord_event_log{where_sql} "
-        "ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+        f"ORDER BY {order_by(sort)} LIMIT ? OFFSET ?",
         list(parameters) + [page_size, (page - 1) * page_size],
     ).fetchall()
     return [dict(row) for row in rows], total, page, total_pages
 
 
-def iter_all_events(connection, where_sql, parameters, batch_size=1000):
+def iter_all_events(connection, where_sql, parameters, batch_size=1000, sort="newest"):
     offset = 0
     while True:
         rows = connection.execute(
             f"SELECT * FROM discord_event_log{where_sql} "
-            "ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+            f"ORDER BY {order_by(sort)} LIMIT ? OFFSET ?",
             list(parameters) + [batch_size, offset],
         ).fetchall()
         if not rows:
@@ -285,6 +301,21 @@ def iter_all_events(connection, where_sql, parameters, batch_size=1000):
         for row in rows:
             yield dict(row)
         offset += batch_size
+
+
+def people_in_events(connection, where_sql, parameters, column, limit=300):
+    """Distinct names in actor_name or target_name for the filter suggestions,
+    with how many events each has, busiest first."""
+    if column not in {"actor_name", "target_name"}:
+        raise ValueError(column)
+    extra = f"{column} != ''"
+    where = f"{where_sql} AND {extra}" if where_sql else f" WHERE {extra}"
+    found = connection.execute(
+        f"SELECT {column} AS name, COUNT(*) AS events FROM discord_event_log{where} "
+        f"GROUP BY {column} ORDER BY events DESC, {column} COLLATE NOCASE LIMIT ?",
+        list(parameters) + [limit],
+    ).fetchall()
+    return [(row["name"], row["events"]) for row in found]
 
 
 def csv_safe(value):
@@ -1110,6 +1141,7 @@ __all__ = [
     "iter_all_events",
     "members_intent_status",
     "prune_event_log",
+    "people_in_events",
     "query_events",
     "record_event",
     "register_event_log_listeners",

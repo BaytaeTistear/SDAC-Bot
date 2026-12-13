@@ -1,3 +1,11 @@
+# Sana-Chan Version 4.8.11 Experimental
+
+Version 4.8.11 makes it easier to follow one person through the event log.
+
+- **Sort by person.** The Event Log page has a new "Sort by" choice: newest first, oldest first, who did it (A to Z), or who was affected (A to Z). Events with no name go last. The CSV export uses the same order.
+- **Click a name to see their history.** Click the member affected to see everything that happened to them, or the person after "by" to see everything they did. Your other filters stay as they are.
+- **Name suggestions.** The "Member affected" and "Done by" boxes suggest names from the log, with how many events each person has.
+
 # Sana-Chan Version 4.8.10 Experimental
 
 Version 4.8.10 fills in who made older changes in the event log.
