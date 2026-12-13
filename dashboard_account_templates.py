@@ -53,7 +53,7 @@ LOGIN_HTML = """
             border-radius: 8px;
             color: white;
             margin: 0 0 18px;
-            padding: 11px;
+            padding: 12px;
             text-align: center;
             text-decoration: none;
         }
@@ -160,7 +160,7 @@ ACCOUNT_LOGIN_HTML = """
         .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-bottom: 16px; padding: 10px; text-align: center; }
         .error { border-color: #e45d68; }
         .muted { color: var(--ui-muted, #a8adb8); }
-        .oauth { background: #5865f2; border-radius: 8px; color: white; display: block; font-weight: bold; margin-bottom: 16px; padding: 11px; text-align: center; text-decoration: none; }
+        .oauth { background: #5865f2; border-radius: 8px; color: white; display: block; font-weight: bold; margin-bottom: 16px; padding: 12px; text-align: center; text-decoration: none; }
     </style>
 </head>
 <body>

@@ -305,7 +305,7 @@ def _editor_body(can_use_html):
         .se-section input,.se-section textarea{box-sizing:border-box;width:100%;padding:8px;margin-top:4px}
         .se-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
         .se-preview{min-height:160px;border:1px dashed #60718e;border-radius:10px;padding:14px;overflow:auto;background:var(--ui-raised, #0c1423)}
-        .se-status{color:var(--ui-muted, #aab9ce);font-size:.9rem}
+        .se-status{color:var(--ui-muted, #aab9ce);font-size:.875rem}
         .se-history-row{align-items:center;display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap}
         .se-toolbar{display:flex;gap:6px;flex-wrap:wrap}
         @media(max-width:760px){.se-layout{grid-template-columns:1fr}}
@@ -665,12 +665,6 @@ def create_site_editor_blueprint(deps):
                     '<a class="sdac-edit-this-page" href="'
                     + html.escape(editor_url, quote=True)
                     + '">Edit This Page</a>'
-                    '<style>.sdac-edit-this-page{position:fixed;top:16px;right:16px;z-index:99999;'
-                    'display:inline-flex;align-items:center;justify-content:center;padding:10px 16px;'
-                    'border:1px solid rgba(255,255,255,.25);border-radius:10px;background:linear-gradient(110deg,#7357ff,#14c9ee);'
-                    'box-shadow:0 6px 22px rgba(0,0,0,.3);color:#fff;font:700 14px/1.2 system-ui,sans-serif;'
-                    'text-decoration:none}.sdac-edit-this-page:hover{filter:brightness(1.08)}'
-                    '@media(max-width:600px){.sdac-edit-this-page{top:10px;right:10px;padding:8px 11px;font-size:12px}}</style>'
                 )
                 body_match = re.search(r"<body\b[^>]*>", body, re.IGNORECASE)
                 if body_match:

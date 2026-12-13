@@ -598,23 +598,23 @@ def create_reaction_roles_blueprint(deps):
         body = r"""
         <style>
           .rr-card{padding:16px;border:1px solid var(--ui-border,#3a4a63);border-radius:10px;margin:14px 0;background:var(--ui-raised,transparent)}
-          .rr-card h3{margin:0 0 4px}
+          .rr-card h2,.rr-card h3{margin:0 0 4px}
           .rr-sub{margin:0 0 12px;color:var(--ui-muted,#9fb0c8)}
           .rr-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
           .rr-grid label{display:block;font-weight:600}
-          .rr-grid input,.rr-grid select,.rr-grid textarea{box-sizing:border-box;width:100%;padding:9px;margin-top:5px}
+          .rr-grid input,.rr-grid select,.rr-grid textarea{box-sizing:border-box;width:100%;padding:8px;margin-top:4px}
           .rr-wide{grid-column:1/-1}
           .rr-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
           .rr-cards label{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--ui-border,#3a4a63);border-radius:8px;cursor:pointer;font-weight:400}
           .rr-cards label:has(input:checked){border-color:#4ac8ef;background:#4ac8ef1f}
-          .rr-cards input{width:auto!important;margin:3px 0 0!important}
+          .rr-cards input{width:auto!important;margin:4px 0 0!important}
           .rr-cards strong{display:block}
           .rr-cards small{color:var(--ui-muted,#9fb0c8)}
           .rr-options{display:grid;gap:10px}
           .rr-option{display:grid;grid-template-columns:28px minmax(220px,1fr) minmax(180px,1fr) auto;gap:8px;align-items:center;padding:8px;border:1px solid var(--ui-border,#3a4a63);border-radius:8px}
           .rr-option-num{font-weight:700;text-align:center;color:var(--ui-muted,#9fb0c8)}
           .rr-option-label-wrap{grid-column:2/-1;font-size:.92em}
-          .rr-option-label-wrap input{box-sizing:border-box;width:100%;padding:7px;margin-top:4px}
+          .rr-option-label-wrap input{box-sizing:border-box;width:100%;padding:8px;margin-top:4px}
           .rr-option-label-wrap[hidden]{display:none!important}
           .rr-option>select{box-sizing:border-box;width:100%;padding:8px}
           body.sdac-theme .rr-option .rr-remove{width:auto!important;min-height:0!important;margin:0!important;padding:6px 10px!important;background:transparent!important;border:1px solid #c0525a!important;color:#ff9aa1!important}
@@ -630,7 +630,7 @@ def create_reaction_roles_blueprint(deps):
           .rr-emoji-section{margin:0 0 6px;border:1px solid #34435a;border-radius:6px}
           .rr-emoji-section summary{position:sticky;top:0;z-index:1;padding:8px;background:#1c2b42;color:#fff;font-weight:700;cursor:pointer}
           .rr-emoji-section-items{padding:4px}
-          .rr-emoji-item{display:flex;align-items:center;gap:10px;width:100%;padding:7px;border:0;border-radius:5px;background:transparent;color:#fff;text-align:left;cursor:pointer}
+          .rr-emoji-item{display:flex;align-items:center;gap:10px;width:100%;padding:8px;border:0;border-radius:5px;background:transparent;color:#fff;text-align:left;cursor:pointer}
           .rr-emoji-item[hidden]{display:none!important}
           .rr-emoji-item:hover,.rr-emoji-item:focus{background:#273b59;outline:2px solid #4ac8ef}
           .rr-emoji-item img{flex:0 0 40px;width:40px;height:40px;object-fit:contain}
@@ -660,7 +660,7 @@ def create_reaction_roles_blueprint(deps):
         {% if blocked_roles %}<div class="rr-warn"><strong>{{ blocked_roles }} role{{ '' if blocked_roles == 1 else 's' }} can't be given yet</strong> because {{ 'it is' if blocked_roles == 1 else 'they are' }} above Sana's role. In Discord, open Server Settings → Roles and drag Sana's role higher. Those roles are greyed out below.</div>{% endif %}
 
         <form method="post" action="{{ url_for('reaction_roles.manage') }}" class="rr-card" id="rr-form">
-          <h3>{{ 'Edit “' ~ edit_panel.title ~ '”' if edit_panel else 'Make a new role panel' }}</h3>
+          <h2>{{ 'Edit “' ~ edit_panel.title ~ '”' if edit_panel else 'Make a new role panel' }}</h2>
           <p class="rr-sub">Sana posts a message members can use to give themselves roles, like colour roles, pings or pronouns.</p>
           <input type="hidden" name="key" value="{{ admin_key }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="guild_id" value="{{ guild_id }}">
           {% if edit_panel %}<input type="hidden" name="action" value="edit"><input type="hidden" name="message_id" value="{{ edit_panel.message_id }}">{% endif %}
@@ -670,24 +670,24 @@ def create_reaction_roles_blueprint(deps):
             <label class="rr-wide">Message (optional)<textarea name="description" maxlength="500" rows="2" placeholder="Tell members what these roles are for.">{{ edit_panel.description if edit_panel else '' }}</textarea></label>
           </div>
 
-          <h4>How members pick</h4>
+          <h3>How members pick</h3>
           <div class="rr-cards">
             {% set current_display = edit_panel.display_mode if edit_panel else 'buttons' %}
             <label><input type="radio" name="display_mode" value="buttons" {% if current_display == 'buttons' %}checked{% endif %}><span><strong>Buttons</strong><small>Easiest. Sana privately tells them what changed.</small></span></label>
             <label><input type="radio" name="display_mode" value="dropdown" {% if current_display == 'dropdown' %}checked{% endif %}><span><strong>Dropdown menu</strong><small>Tidy for long lists of roles.</small></span></label>
             <label><input type="radio" name="display_mode" value="reactions" {% if current_display == 'reactions' %}checked{% endif %}><span><strong>Emoji reactions</strong><small>The classic way: react to get a role.</small></span></label>
           </div>
-          <h4>How many roles</h4>
+          <h3>How many roles</h3>
           <div class="rr-cards">
             {% set current_mode = edit_panel.mode if edit_panel else 'multi' %}
             <label><input type="radio" name="mode" value="multi" {% if current_mode == 'multi' %}checked{% endif %}><span><strong>As many as they like</strong><small>Good for pings and interests.</small></span></label>
             <label><input type="radio" name="mode" value="single" {% if current_mode == 'single' %}checked{% endif %}><span><strong>Just one</strong><small>Picking another swaps it. Good for colours.</small></span></label>
           </div>
 
-          <h4>Choices</h4>
+          <h3>Choices</h3>
           <p class="rr-sub">{{ helper_text|e }} {% if emoji_error %}Couldn't load this server's own emojis, so only the standard ones are listed.{% elif server_emoji_count %}This server's own emojis are at the top of the list.{% endif %}</p>
           <div class="rr-options" id="rr-options"></div>
-          <template id="rr-option-template"><div class="rr-option"><span class="rr-option-num"></span><div class="rr-emoji-fields"><button class="rr-emoji-trigger" type="button" aria-expanded="false"><span class="rr-emoji-trigger-label">Choose emoji</span><img alt="" hidden></button><input type="hidden" name="server_emoji___INDEX__"><input class="rr-emoji-unicode" name="unicode_emoji___INDEX__" placeholder="or paste an emoji 😀" aria-label="Emoji for choice __INDEX__"></div><select name="role___INDEX__" aria-label="Role for choice __INDEX__"><option value="">Choose the role it gives</option>{% for role in roles %}<option value="{{ role.id }}" {% if role.problem %}disabled{% endif %}>{{ role.name }}{% if role.problem %} ({{ role.problem }}){% endif %}</option>{% endfor %}</select><button type="button" class="rr-remove" aria-label="Remove this choice">Remove</button><label class="rr-option-label-wrap" hidden>Text on the button or menu (optional)<input class="rr-option-label" name="label___INDEX__" maxlength="100" placeholder="Uses the role name if left empty"></label></div></template>
+          <template id="rr-option-template"><div class="rr-option"><span class="rr-option-num"></span><div class="rr-emoji-fields"><button class="rr-emoji-trigger" type="button" aria-expanded="false"><span class="rr-emoji-trigger-label">Choose emoji</span><img alt="" width="28" height="28" hidden></button><input type="hidden" name="server_emoji___INDEX__"><input class="rr-emoji-unicode" name="unicode_emoji___INDEX__" placeholder="or paste an emoji 😀" aria-label="Emoji for choice __INDEX__"></div><select name="role___INDEX__" aria-label="Role for choice __INDEX__"><option value="">Choose the role it gives</option>{% for role in roles %}<option value="{{ role.id }}" {% if role.problem %}disabled{% endif %}>{{ role.name }}{% if role.problem %} ({{ role.problem }}){% endif %}</option>{% endfor %}</select><button type="button" class="rr-remove" aria-label="Remove this choice">Remove</button><label class="rr-option-label-wrap" hidden>Text on the button or menu (optional)<input class="rr-option-label" name="label___INDEX__" maxlength="100" placeholder="Uses the role name if left empty"></label></div></template>
           <div class="rr-option-controls"><button type="button" id="rr-add-option">+ Add a choice</button><span class="rr-option-count" id="rr-option-count"></span></div>
           <div id="rr-emoji-menu" class="rr-emoji-menu" role="listbox" aria-label="Emojis" hidden></div>
           <p class="rr-actions"><button type="submit">{{ 'Save and update in Discord' if edit_panel else 'Post the panel' }}</button>{% if edit_panel %}<a href="{{ url_for('reaction_roles.manage', key=admin_key, guild_id=guild_id) }}">Cancel</a>{% endif %}</p>

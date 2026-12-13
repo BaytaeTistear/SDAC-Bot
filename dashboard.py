@@ -614,15 +614,23 @@ LOCKOUT_SCOPE_LABELS = {
 
 OWNER_BAN_CODE_TTL_SECONDS = 600
 DEFAULT_DASHBOARD_THEME = {
-    "primary": "#8b5cf6",
-    "secondary": "#18d9ff",
-    "accent": "#b45cff",
+    "primary": "#c0265a",
+    "secondary": "#f58fae",
+    "accent": "#a01f4b",
     "background": "#030713",
     "surface": "#080f20",
     "sidebar": "#050a17",
     "text": "#f8fbff",
     "muted": "#a6b0ca",
     "background_image": "",
+}
+# Colours older versions used as defaults (and saved into config.json). A
+# saved colour equal to one of these still counts as "not set", so servers
+# that never picked a colour follow the current look instead of the old one.
+LEGACY_DASHBOARD_THEME_DEFAULTS = {
+    "primary": {"#8b5cf6"},
+    "secondary": {"#18d9ff"},
+    "accent": {"#b45cff"},
 }
 DEFAULT_DASHBOARD_LAYOUT = {
     "content_width": "1220",
@@ -1093,13 +1101,13 @@ COMMAND_CENTER_BODY = """
 
 NOTIFICATION_CENTER_BODY = """
 <section class="panel"><h2>Notification Center</h2><div class="grid"><div class="metric"><strong>{{ totals.critical }}</strong><span>Critical</span></div><div class="metric"><strong>{{ totals.warning }}</strong><span>Warnings</span></div><div class="metric"><strong>{{ totals.info }}</strong><span>Info</span></div><div class="metric"><strong>{{ totals.total }}</strong><span>Total</span></div></div></section>
-<section class="panel"><h2>Alerts</h2><table><thead><tr><th>Severity</th><th>Area</th><th>Message</th><th>Action</th></tr></thead><tbody>{% for item in notifications %}<tr><td class="{{ item.class }}">{{ item.severity }}</td><td>{{ item.area }}</td><td>{{ item.message }}</td><td><a class="button secondary" href="{{ item.url }}">Open</a></td></tr>{% else %}<tr><td colspan="4" class="muted">No dashboard notifications are active.</td></tr>{% endfor %}</tbody></table></section>
-<section class="panel"><h2>Recent Discord Deliveries</h2><div style="overflow-x:auto"><table><thead><tr><th>When</th><th>Event</th><th>Server</th><th>Channel</th><th>Status</th><th>Result</th><th>Retry</th></tr></thead><tbody>{% for row in deliveries %}<tr><td>{{ row.created_at }}</td><td>{{ row.event_key }}</td><td>{{ row.guild_id or 'Global' }}</td><td>{{ row.channel_id }}</td><td class="{{ 'ok' if row.status == 'sent' else 'bad' }}">{{ row.status.title() }}</td><td>{{ row.response_message_id or row.error_text }}</td><td>{% if row.status == 'failed' and row.payload_text and row.chain_retries < 3 and not row.chain_sent %}<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="delivery_type" value="discord"><input type="hidden" name="delivery_id" value="{{ row.id }}"><button type="submit">Retry</button></form>{% else %}<span class="muted">—</span>{% endif %}</td></tr>{% else %}<tr><td colspan="7" class="muted">No Discord notification attempts have been recorded yet.</td></tr>{% endfor %}</tbody></table></div></section>
-<section class="panel"><h2>Recent Email Deliveries</h2><div style="overflow-x:auto"><table><thead><tr><th>When</th><th>Subject</th><th>Recipient</th><th>Server</th><th>Status</th><th>Result</th><th>Retry</th></tr></thead><tbody>{% for row in email_deliveries %}<tr><td>{{ row.created_at }}</td><td>{{ row.subject }}</td><td>{{ row.recipient }}</td><td>{{ row.guild_id or 'Global' }}</td><td class="{{ 'ok' if row.status == 'sent' else 'bad' }}">{{ row.status.title() }}</td><td>{{ row.detail }}</td><td>{% if row.status == 'failed' and row.body_text and row.chain_retries < 3 and not row.chain_sent %}<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="delivery_type" value="email"><input type="hidden" name="delivery_id" value="{{ row.id }}"><button type="submit">Retry</button></form>{% else %}<span class="muted">—</span>{% endif %}</td></tr>{% else %}<tr><td colspan="7" class="muted">No email notification attempts have been recorded yet.</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="panel"><h2>Alerts</h2><table><thead><tr><th scope="col">Severity</th><th scope="col">Area</th><th scope="col">Message</th><th scope="col">Action</th></tr></thead><tbody>{% for item in notifications %}<tr><td class="{{ item.class }}">{{ item.severity }}</td><td>{{ item.area }}</td><td>{{ item.message }}</td><td><a class="button secondary" href="{{ item.url }}">Open</a></td></tr>{% else %}<tr><td colspan="4" class="muted">No dashboard notifications are active.</td></tr>{% endfor %}</tbody></table></section>
+<section class="panel"><h2>Recent Discord Deliveries</h2><div style="overflow-x:auto"><table><thead><tr><th scope="col">When</th><th scope="col">Event</th><th scope="col">Server</th><th scope="col">Channel</th><th scope="col">Status</th><th scope="col">Result</th><th scope="col">Retry</th></tr></thead><tbody>{% for row in deliveries %}<tr><td>{{ row.created_at }}</td><td>{{ row.event_key }}</td><td>{{ row.guild_id or 'Global' }}</td><td>{{ row.channel_id }}</td><td class="{{ 'ok' if row.status == 'sent' else 'bad' }}">{{ row.status.title() }}</td><td>{{ row.response_message_id or row.error_text }}</td><td>{% if row.status == 'failed' and row.payload_text and row.chain_retries < 3 and not row.chain_sent %}<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="delivery_type" value="discord"><input type="hidden" name="delivery_id" value="{{ row.id }}"><button type="submit">Retry</button></form>{% else %}<span class="muted">—</span>{% endif %}</td></tr>{% else %}<tr><td colspan="7" class="muted">No Discord notification attempts have been recorded yet.</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="panel"><h2>Recent Email Deliveries</h2><div style="overflow-x:auto"><table><thead><tr><th scope="col">When</th><th scope="col">Subject</th><th scope="col">Recipient</th><th scope="col">Server</th><th scope="col">Status</th><th scope="col">Result</th><th scope="col">Retry</th></tr></thead><tbody>{% for row in email_deliveries %}<tr><td>{{ row.created_at }}</td><td>{{ row.subject }}</td><td>{{ row.recipient }}</td><td>{{ row.guild_id or 'Global' }}</td><td class="{{ 'ok' if row.status == 'sent' else 'bad' }}">{{ row.status.title() }}</td><td>{{ row.detail }}</td><td>{% if row.status == 'failed' and row.body_text and row.chain_retries < 3 and not row.chain_sent %}<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="delivery_type" value="email"><input type="hidden" name="delivery_id" value="{{ row.id }}"><button type="submit">Retry</button></form>{% else %}<span class="muted">—</span>{% endif %}</td></tr>{% else %}<tr><td colspan="7" class="muted">No email notification attempts have been recorded yet.</td></tr>{% endfor %}</tbody></table></div></section>
 """
 
 LAUNCH_SCORES_BODY = """
-<section class="panel"><h2>Per-Server Launch Score</h2><p class="muted">Scores reuse the setup checklist weighting: required items count twice, optional polish counts once.</p><table><thead><tr><th>Server</th><th>Score</th><th>Required</th><th>Optional</th><th>Next Fixes</th><th>Action</th></tr></thead><tbody>{% for row in rows %}<tr><td><strong>{{ row.name }}</strong><br><code>{{ row.id }}</code></td><td class="{{ 'ok' if row.health_score >= 80 else ('warn' if row.health_score >= 55 else 'bad') }}">{{ row.health_score }}%</td><td>{{ row.complete_count }} / {{ row.total_count }}</td><td>{{ row.optional_complete_count }} / {{ row.optional_total_count }}</td><td>{% for item in row.next_items %}<div>{{ item.label }} <code>{{ item.command }}</code></div>{% else %}<span class="ok">Ready</span>{% endfor %}</td><td><a class="button secondary" href="{{ url_for('admin_setup_wizard', key=admin_key, guild_id=row.id) }}">Fix</a></td></tr>{% else %}<tr><td colspan="6" class="muted">No visible servers.</td></tr>{% endfor %}</tbody></table></section>
+<section class="panel"><h2>Per-Server Launch Score</h2><p class="muted">Scores reuse the setup checklist weighting: required items count twice, optional polish counts once.</p><table><thead><tr><th scope="col">Server</th><th scope="col">Score</th><th scope="col">Required</th><th scope="col">Optional</th><th scope="col">Next Fixes</th><th scope="col">Action</th></tr></thead><tbody>{% for row in rows %}<tr><td><strong>{{ row.name }}</strong><br><code>{{ row.id }}</code></td><td class="{{ 'ok' if row.health_score >= 80 else ('warn' if row.health_score >= 55 else 'bad') }}">{{ row.health_score }}%</td><td>{{ row.complete_count }} / {{ row.total_count }}</td><td>{{ row.optional_complete_count }} / {{ row.optional_total_count }}</td><td>{% for item in row.next_items %}<div>{{ item.label }} <code>{{ item.command }}</code></div>{% else %}<span class="ok">Ready</span>{% endfor %}</td><td><a class="button secondary" href="{{ url_for('admin_setup_wizard', key=admin_key, guild_id=row.id) }}">Fix</a></td></tr>{% else %}<tr><td colspan="6" class="muted">No visible servers.</td></tr>{% endfor %}</tbody></table></section>
 """
 
 DISCORD_PANELS_BODY = """
@@ -1110,7 +1118,7 @@ DISCORD_PANELS_BODY = """
 UNDO_CENTER_BODY = """
 <section class="panel"><h2>Undo Center</h2><p class="muted">Quick recovery for common dashboard changes. Config snapshots remain available in Config History and the backups folder.</p><div class="toolbar"><a class="button secondary" href="{{ url_for('admin_config_history', key=admin_key) }}">Config History</a><a class="button secondary" href="{{ url_for('admin_release_center', key=admin_key) }}">Safe Mode</a><a class="button secondary" href="{{ url_for('admin_ui_health', key=admin_key) }}">UI Health</a></div></section>
 <section class="panel"><h2>Fast Reset</h2><form method="post" class="toolbar"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button name="action" value="theme_defaults" type="submit">Reset Theme</button><button name="action" value="layout_defaults" type="submit">Reset Layout</button><button name="action" value="safe_mode" type="submit">Enable Safe Mode</button></form></section>
-<section class="panel"><h2>Recent Audit Trail</h2><table><thead><tr><th>When</th><th>Action</th><th>Actor</th><th>Details</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.created_at }}</td><td><code>{{ row.action }}</code></td><td>{{ row.actor_username }}</td><td>{{ row.details }}</td></tr>{% else %}<tr><td colspan="4" class="muted">No recent audit rows.</td></tr>{% endfor %}</tbody></table></section>
+<section class="panel"><h2>Recent Audit Trail</h2><table><thead><tr><th scope="col">When</th><th scope="col">Action</th><th scope="col">Actor</th><th scope="col">Details</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.created_at }}</td><td><code>{{ row.action }}</code></td><td>{{ row.actor_username }}</td><td>{{ row.details }}</td></tr>{% else %}<tr><td colspan="4" class="muted">No recent audit rows.</td></tr>{% endfor %}</tbody></table></section>
 """
 
 
@@ -1125,12 +1133,12 @@ TRAINING_MODE_BODY = """
 
 MAINTENANCE_PLANNER_BODY = """
 <section class="panel"><h2>Scheduled Maintenance Planner</h2><p class="muted">Plan maintenance windows before using Maintenance Mode. These are reminders for owners; the live pause still happens on the Maintenance Mode page.</p><form method="post" class="toolbar"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><select name="guild_id"><option value="all">All servers</option>{% for guild in guild_options %}<option value="{{ guild.id }}">{{ guild.name }}</option>{% endfor %}</select><input name="starts_at" placeholder="Start UTC, e.g. 2026-07-17 22:00"><input name="ends_at" placeholder="End UTC"><input name="reason" placeholder="Reason shown to owners"><button type="submit">Add Window</button></form></section>
-<section class="panel"><h2>Upcoming Windows</h2><table><thead><tr><th>Server</th><th>Start</th><th>End</th><th>Reason</th><th>Action</th></tr></thead><tbody>{% for window in windows %}<tr><td>{{ window.guild_name }}</td><td>{{ window.starts_at }}</td><td>{{ window.ends_at }}</td><td>{{ window.reason }}</td><td><a class="button secondary" href="{{ url_for('admin_maintenance_mode', key=admin_key, guild_id=window.guild_id) }}">Open</a></td></tr>{% else %}<tr><td colspan="5" class="muted">No scheduled windows.</td></tr>{% endfor %}</tbody></table></section>
+<section class="panel"><h2>Upcoming Windows</h2><table><thead><tr><th scope="col">Server</th><th scope="col">Start</th><th scope="col">End</th><th scope="col">Reason</th><th scope="col">Action</th></tr></thead><tbody>{% for window in windows %}<tr><td>{{ window.guild_name }}</td><td>{{ window.starts_at }}</td><td>{{ window.ends_at }}</td><td>{{ window.reason }}</td><td><a class="button secondary" href="{{ url_for('admin_maintenance_mode', key=admin_key, guild_id=window.guild_id) }}">Open</a></td></tr>{% else %}<tr><td colspan="5" class="muted">No scheduled windows.</td></tr>{% endfor %}</tbody></table></section>
 """
 
 POST_UPDATE_WIZARD_BODY = """
 <section class="panel"><h2>Post-Update Wizard</h2><div class="grid"><div class="metric"><strong>{{ release.installed_version or release.installed or 'development' }}</strong><span>Installed</span></div><div class="metric"><strong>{{ release.experimental_version or 'unknown' }}</strong><span>Experimental</span></div><div class="metric"><strong>{{ release.official_version or 'unknown' }}</strong><span>Official</span></div><div class="metric"><strong>{{ 'Needed' if restart_warning else 'Current' }}</strong><span>Bot Restart</span></div></div></section>
-<section class="panel"><h2>Checks</h2><table><thead><tr><th>Step</th><th>Status</th><th>Action</th></tr></thead><tbody>{% for step in steps %}<tr><td>{{ step.label }}</td><td class="{{ step.class }}">{{ step.state }}</td><td><a class="button secondary" href="{{ step.url }}">Open</a></td></tr>{% endfor %}</tbody></table></section>
+<section class="panel"><h2>Checks</h2><table><thead><tr><th scope="col">Step</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead><tbody>{% for step in steps %}<tr><td>{{ step.label }}</td><td class="{{ step.class }}">{{ step.state }}</td><td><a class="button secondary" href="{{ step.url }}">Open</a></td></tr>{% endfor %}</tbody></table></section>
 <section class="panel"><h2>Update Command</h2><p><code>sana-update latest-experimental</code></p></section>
 """
 
@@ -8107,6 +8115,8 @@ def dashboard_theme(config_data=None):
     overrides = {}
     for key in THEME_COLOR_KEYS:
         color = sanitize_theme_color(raw.get(key), "")
+        if color and color.lower() in LEGACY_DASHBOARD_THEME_DEFAULTS.get(key, set()):
+            color = ""
         if color and color != DEFAULT_DASHBOARD_THEME[key]:
             overrides[key] = color
         theme[key] = color or DEFAULT_DASHBOARD_THEME[key]
@@ -9787,7 +9797,7 @@ def account_access_debug():
     <section class="panel">
         <h2>Servers</h2>
         <table>
-            <thead><tr><th>Server</th><th>Visible</th><th>Admin Visible</th><th>Your Role</th><th>Source</th><th>Features</th></tr></thead>
+            <thead><tr><th scope="col">Server</th><th scope="col">Visible</th><th scope="col">Admin Visible</th><th scope="col">Your Role</th><th scope="col">Source</th><th scope="col">Features</th></tr></thead>
             <tbody>
             {% for row in rows %}
                 <tr>
@@ -12090,7 +12100,7 @@ def admin_preview_as():
         .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
         th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
-        input, select, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 15px; padding: 9px 10px; }
+        input, select, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 1rem; padding: 8px 10px; }
         button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; }
         .ok { color: var(--ui-success-text, #63c174); font-weight: bold; }
         .bad { color: #e45d68; font-weight: bold; }
@@ -12132,7 +12142,7 @@ def admin_preview_as():
     <section class="panel">
         <h2>Sidebar Sections</h2>
         <table>
-            <thead><tr><th>Section</th><th>Required</th><th>Visible</th></tr></thead>
+            <thead><tr><th scope="col">Section</th><th scope="col">Required</th><th scope="col">Visible</th></tr></thead>
             <tbody>
                 {% for section in visible_sections %}
                     <tr>
@@ -14825,7 +14835,7 @@ def admin_go_live_control_room():
     <section class="panel"><h2>Go Live Control Room</h2><div class="grid"><div class="metric"><strong>{{ ready_count }} / {{ total_count }}</strong><span>Ready Checks</span></div><div class="metric"><strong>{{ blocker_count }}</strong><span>Blockers</span></div><div class="metric"><strong>{{ notifications|length }}</strong><span>Notifications</span></div><div class="metric"><strong>{{ release.experimental_version }}</strong><span>Candidate</span></div></div></section>
     <section class="panel"><h2>Final Actions</h2><div class="action-list"><div class="action"><div><h3>Review Release Notes</h3><p class="muted">Preview the exact notes before publishing.</p></div><a class="button" href="{{ url_for('admin_release_notes_preview', key=admin_key) }}">Open</a></div><div class="action"><div><h3>Run Self Tests</h3><p class="muted">OAuth, heartbeat, upload, review, invite, release, and mobile checks.</p></div><a class="button secondary" href="{{ url_for('admin_self_tests', key=admin_key) }}">Open</a></div><div class="action"><div><h3>Check App Store</h3><p class="muted">Package name, target SDK, AAB/APK, listing, and version metadata.</p></div><a class="button secondary" href="{{ url_for('admin_app_store_readiness', key=admin_key) }}">Open</a></div></div></section>
     <section class="panel"><h2>Operations Snapshot</h2><div class="grid"><div class="card"><strong>{{ summary.pending }}</strong><span>Pending Review</span></div><div class="card"><strong>{{ summary.open_reports }}</strong><span>Open Reports</span></div><div class="card"><strong>{{ summary.active_games }}</strong><span>Active Games</span></div><div class="card"><strong>{{ summary.media_size }}</strong><span>Media Storage</span></div></div></section>
-    <section class="panel"><h2>Blocking Checks</h2><table><thead><tr><th>Area</th><th>Status</th><th>Next Step</th></tr></thead><tbody>{% for item in checklist if not item.ok %}<tr><td>{{ item.label }}</td><td class="{{ 'warn' if item.severity == 'warning' else 'bad' }}">{{ item.state }}</td><td>{{ item.next_step }}</td></tr>{% else %}<tr><td colspan="3" class="ok">No blockers in the automated checklist.</td></tr>{% endfor %}</tbody></table></section>
+    <section class="panel"><h2>Blocking Checks</h2><table><thead><tr><th scope="col">Area</th><th scope="col">Status</th><th scope="col">Next Step</th></tr></thead><tbody>{% for item in checklist if not item.ok %}<tr><td>{{ item.label }}</td><td class="{{ 'warn' if item.severity == 'warning' else 'bad' }}">{{ item.state }}</td><td>{{ item.next_step }}</td></tr>{% else %}<tr><td colspan="3" class="ok">No blockers in the automated checklist.</td></tr>{% endfor %}</tbody></table></section>
     <section class="panel"><h2>Manual Path</h2><ol>{% for step in manual_steps %}<li>{{ step }}</li>{% endfor %}</ol></section>
     """
     return admin_tool_shell("Go Live Control Room", "One final screen for official-release confidence.", body, app_rows=app_rows, blocker_count=blocker_count, checklist=checklist, manual_steps=manual_steps, notifications=notifications, ready_count=ready_count, release=release, summary=summary, total_count=len(checklist))
@@ -14837,7 +14847,7 @@ def admin_empty_states():
     if login_response:
         return login_response
     body = """
-    <section class="panel"><h2>Guided Empty States</h2><p class="muted">Use these as the standard wording and first action when a dashboard page has no rows.</p><table><thead><tr><th>Page</th><th>Message</th><th>Action</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.page }}</td><td>{{ row.message }}</td><td><a class="button secondary" href="{{ row.url }}">{{ row.cta }}</a></td></tr>{% endfor %}</tbody></table></section>
+    <section class="panel"><h2>Guided Empty States</h2><p class="muted">Use these as the standard wording and first action when a dashboard page has no rows.</p><table><thead><tr><th scope="col">Page</th><th scope="col">Message</th><th scope="col">Action</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.page }}</td><td>{{ row.message }}</td><td><a class="button secondary" href="{{ row.url }}">{{ row.cta }}</a></td></tr>{% endfor %}</tbody></table></section>
     <section class="panel"><h2>Rules</h2><ul><li>Never leave an empty table without a next action.</li><li>Always mention the current server/filter when possible.</li><li>Prefer one clear button over a paragraph of instructions.</li></ul></section>
     """
     return admin_tool_shell("Guided Empty States", "Standard empty-page wording and CTAs for release polish.", body, rows=empty_state_rows())
@@ -14863,7 +14873,7 @@ def admin_command_cleanup_audit():
         return login_response
     rows, names, extra = command_cleanup_audit_rows()
     body = """
-    <section class="panel"><h2>Bot Command Cleanup Audit</h2><table><thead><tr><th>Area</th><th>Status</th><th>Detail</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.area }}</td><td class="{{ 'ok' if row.state in ['Ready','Clean','Supported','Hidden by simplified mode'] else 'warn' }}">{{ row.state }}</td><td>{{ row.detail }}</td></tr>{% endfor %}</tbody></table></section>
+    <section class="panel"><h2>Bot Command Cleanup Audit</h2><table><thead><tr><th scope="col">Area</th><th scope="col">Status</th><th scope="col">Detail</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.area }}</td><td class="{{ 'ok' if row.state in ['Ready','Clean','Supported','Hidden by simplified mode'] else 'warn' }}">{{ row.state }}</td><td>{{ row.detail }}</td></tr>{% endfor %}</tbody></table></section>
     <section class="panel"><h2>Declared Commands</h2><p class="muted">Core public commands should be visible; the rest should be reachable through /sana in simplified mode.</p><p>{% for name in names %}<code>/{{ name }}</code>{% if not loop.last %} {% endif %}{% endfor %}</p></section>
     <section class="panel"><h2>Sync Reminder</h2><p>Use <code>/sana -> Setup -> Sync Commands</code> after restart if Discord still shows duplicate/stale commands.</p></section>
     """
@@ -14900,7 +14910,7 @@ def admin_install_success():
     <section class="panel"><h2>First Install Success Screen</h2><div class="grid"><div class="metric"><strong>{{ rows|length }}</strong><span>Configured Servers</span></div><div class="metric"><strong>{{ 'Ready' if app_info.invite_url else 'Missing' }}</strong><span>Invite Bot</span></div><div class="metric"><strong>/sana</strong><span>Default Command</span></div></div></section>
     <section class="panel"><h2>Install On Another Server</h2><p class="muted">Use this on a fresh Linux host. It verifies the release checksum before running the interactive installer.</p><pre id="sdac-install-command">bash -c "$(curl --proto '=https' --tlsv1.2 -fsSL https://github.com/BaytaeTistear/SDAC-Bot/releases/download/latest-experimental/sana-install)"</pre><button type="button" onclick="navigator.clipboard.writeText(document.getElementById('sdac-install-command').textContent.trim())">Copy Install Command</button></section>
     <section class="panel"><h2>Next Steps</h2><div class="action-list"><div class="action"><div><h3>Invite Sana-Chan</h3><p class="muted">Install with bot and applications.commands scopes.</p></div><a class="button" href="{{ url_for('bot_invite') }}">Open</a></div><div class="action"><div><h3>Run Setup Wizard</h3><p class="muted">Pick channels, categories, command name, and setup tests.</p></div><a class="button secondary" href="{{ url_for('admin_setup_wizard', key=admin_key) }}">Open</a></div><div class="action"><div><h3>Open Wiki</h3><p class="muted">Share docs with server owners and moderators.</p></div><a class="button secondary" href="{{ app_info.wiki_url }}">Open</a></div></div></section>
-    <section class="panel"><h2>Server Results</h2><table><thead><tr><th>Server</th><th>Score</th><th>Required</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.name }}</td><td>{{ row.health_score }}%</td><td>{{ row.complete_count }} / {{ row.total_count }}</td></tr>{% else %}<tr><td colspan="3" class="muted">No servers configured yet.</td></tr>{% endfor %}</tbody></table></section>
+    <section class="panel"><h2>Server Results</h2><table><thead><tr><th scope="col">Server</th><th scope="col">Score</th><th scope="col">Required</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.name }}</td><td>{{ row.health_score }}%</td><td>{{ row.complete_count }} / {{ row.total_count }}</td></tr>{% else %}<tr><td colspan="3" class="muted">No servers configured yet.</td></tr>{% endfor %}</tbody></table></section>
     """
     return admin_tool_shell("First Install Success", "A clean post-setup screen for server owners.", body, rows=rows, app_info=app_info)
 
@@ -14924,7 +14934,7 @@ def admin_self_tests():
     if login_response:
         return login_response
     body = """
-    <section class="panel"><h2>Self-Test Buttons</h2><table><thead><tr><th>Test</th><th>Status</th><th>Detail</th><th>Action</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.test }}</td><td class="{{ 'ok' if row.state in ['Ready','Fresh','Script bundled'] else ('warn' if row.state in ['Check'] else 'bad') }}">{{ row.state }}</td><td>{{ row.detail }}</td><td><a class="button secondary" href="{{ row.url }}">Open</a></td></tr>{% endfor %}</tbody></table></section>
+    <section class="panel"><h2>Self-Test Buttons</h2><table><thead><tr><th scope="col">Test</th><th scope="col">Status</th><th scope="col">Detail</th><th scope="col">Action</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.test }}</td><td class="{{ 'ok' if row.state in ['Ready','Fresh','Script bundled'] else ('warn' if row.state in ['Check'] else 'bad') }}">{{ row.state }}</td><td>{{ row.detail }}</td><td><a class="button secondary" href="{{ row.url }}">Open</a></td></tr>{% endfor %}</tbody></table></section>
     """
     return admin_tool_shell("Self Tests", "Manual self-test buttons for OAuth, heartbeat, upload, vote/review, invite, release, and mobile layout.", body, rows=self_test_rows())
 
@@ -14938,7 +14948,7 @@ def admin_activity_digest():
     rows, recent = admin_activity_digest_rows(days)
     body = """
     <section class="panel"><h2>Admin Activity Digest</h2><form method="get" class="toolbar"><input type="hidden" name="key" value="{{ admin_key }}"><input name="days" value="{{ days }}"><button type="submit">Refresh</button></form><div class="grid">{% for row in rows %}<div class="card"><strong>{{ row.value }}</strong><span>{{ row.area }}</span><p class="muted">{{ row.detail }}</p></div>{% endfor %}</div></section>
-    <section class="panel"><h2>Recent Audit</h2><table><thead><tr><th>When</th><th>Action</th><th>Actor</th><th>Details</th></tr></thead><tbody>{% for row in recent %}<tr><td>{{ row.created_at }}</td><td><code>{{ row.action }}</code></td><td>{{ row.actor_username }}</td><td>{{ row.details }}</td></tr>{% else %}<tr><td colspan="4" class="muted">No recent audit rows.</td></tr>{% endfor %}</tbody></table></section>
+    <section class="panel"><h2>Recent Audit</h2><table><thead><tr><th scope="col">When</th><th scope="col">Action</th><th scope="col">Actor</th><th scope="col">Details</th></tr></thead><tbody>{% for row in recent %}<tr><td>{{ row.created_at }}</td><td><code>{{ row.action }}</code></td><td>{{ row.actor_username }}</td><td>{{ row.details }}</td></tr>{% else %}<tr><td colspan="4" class="muted">No recent audit rows.</td></tr>{% endfor %}</tbody></table></section>
     """
     return admin_tool_shell("Admin Activity Digest", "Recent submissions, reports, moderation, config changes, and jobs.", body, days=days, rows=rows, recent=recent)
 
@@ -14990,7 +15000,7 @@ def admin_oauth_diagnostics():
     ]
     body = """
     <section class="panel"><h2>Discord OAuth Callback</h2><p>Discord must contain this exact redirect URL:</p><p><code>{{ callback_url or 'Set SANA_PUBLIC_URL first' }}</code></p><p class="muted">For Cloudflare quick tunnels this URL changes when the tunnel changes, so update Discord OAuth each time the launcher prints a new URL.</p></section>
-    <section class="panel"><h2>OAuth Readiness</h2><table><thead><tr><th>Area</th><th>Value</th><th>Status</th><th>Detail</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.area }}</td><td><code>{{ row.value }}</code></td><td class="{{ 'ok' if row.ok else 'warn' }}">{{ 'Ready' if row.ok else 'Needs attention' }}</td><td>{{ row.detail }}</td></tr>{% endfor %}</tbody></table></section>
+    <section class="panel"><h2>OAuth Readiness</h2><table><thead><tr><th scope="col">Area</th><th scope="col">Value</th><th scope="col">Status</th><th scope="col">Detail</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.area }}</td><td><code>{{ row.value }}</code></td><td class="{{ 'ok' if row.ok else 'warn' }}">{{ 'Ready' if row.ok else 'Needs attention' }}</td><td>{{ row.detail }}</td></tr>{% endfor %}</tbody></table></section>
     <section class="panel"><h2>Where To Check It</h2><ol><li>Open Discord Developer Portal.</li><li>Choose the Sana-Chan application.</li><li>Open OAuth2.</li><li>Under Redirects, add the callback URL shown above.</li><li>Save changes, restart the dashboard if you changed .env, then test Login with Discord.</li></ol></section>
     """
     return admin_tool_shell("OAuth Diagnostics", "Exact callback URL and login readiness for Discord OAuth.", body, callback_url=public_status["callback_url"], rows=rows)
@@ -15002,7 +15012,7 @@ def admin_app_store_readiness():
         return login_response
     rows = app_store_readiness_rows()
     body = """
-    <section class="panel"><h2>App Store Readiness</h2><table><thead><tr><th>Area</th><th>Value</th><th>Status</th><th>Detail</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.area }}</td><td><code>{{ row.value }}</code></td><td class="{{ 'ok' if row.ok else 'warn' }}">{{ 'Ready' if row.ok else 'Needs attention' }}</td><td>{{ row.detail }}</td></tr>{% endfor %}</tbody></table></section>
+    <section class="panel"><h2>App Store Readiness</h2><table><thead><tr><th scope="col">Area</th><th scope="col">Value</th><th scope="col">Status</th><th scope="col">Detail</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.area }}</td><td><code>{{ row.value }}</code></td><td class="{{ 'ok' if row.ok else 'warn' }}">{{ 'Ready' if row.ok else 'Needs attention' }}</td><td>{{ row.detail }}</td></tr>{% endfor %}</tbody></table></section>
     <section class="panel"><h2>Files To Upload</h2><p><code>dist/Sana-Chan-Android-Release.aab</code></p><p><code>dist/Sana-Chan-Android-Release.aab.sha256</code></p><p class="muted">Keep keystores and private signing files out of GitHub.</p></section>
     """
     return admin_tool_shell("App Store Readiness", "Google Play package, SDK, version, listing, and artifact checklist.", body, rows=rows)
@@ -15149,7 +15159,7 @@ def admin_setup_checklist():
     </form>
     <section class="panel">
         <table>
-            <thead><tr><th>Server</th><th>Score</th><th>Required</th><th>Next Steps</th></tr></thead>
+            <thead><tr><th scope="col">Server</th><th scope="col">Score</th><th scope="col">Required</th><th scope="col">Next Steps</th></tr></thead>
             <tbody>
                 {% for row in rows %}
                     <tr>
@@ -15256,7 +15266,7 @@ def admin_category_manager():
                 <button type="submit">Save Category</button>
             </form>
             <table>
-                <thead><tr><th>Category</th><th>Channel</th><th>Rename</th><th>Delete</th></tr></thead>
+                <thead><tr><th scope="col">Category</th><th scope="col">Channel</th><th scope="col">Rename</th><th scope="col">Delete</th></tr></thead>
                 <tbody>
                     {% for category, channel_id in server.categories %}
                         <tr>
@@ -15327,7 +15337,7 @@ def admin_permission_health():
     <section class="panel">
         <p class="muted">This page checks SDAC channel configuration. Live Discord permission checks still happen through the bot diagnostics.</p>
         <table>
-            <thead><tr><th>Server</th><th>Item</th><th>State</th><th>Channel</th><th>Why It Matters</th></tr></thead>
+            <thead><tr><th scope="col">Server</th><th scope="col">Item</th><th scope="col">State</th><th scope="col">Channel</th><th scope="col">Why It Matters</th></tr></thead>
             <tbody>
                 {% for row in rows %}
                     <tr>
@@ -15372,7 +15382,7 @@ def admin_global_control():
     </section>
     <section class="panel">
         <table>
-            <thead><tr><th>Server</th><th>Submissions</th><th>Pending</th><th>Reports</th><th>Issues</th><th>Actions</th></tr></thead>
+            <thead><tr><th scope="col">Server</th><th scope="col">Submissions</th><th scope="col">Pending</th><th scope="col">Reports</th><th scope="col">Issues</th><th scope="col">Actions</th></tr></thead>
             <tbody>
                 {% for row in rows %}
                     <tr>
@@ -15422,7 +15432,7 @@ def admin_config_history():
     </form>
     <section class="panel">
         <table>
-            <thead><tr><th>When</th><th>Server</th><th>Action</th><th>Actor</th><th>Details</th></tr></thead>
+            <thead><tr><th scope="col">When</th><th scope="col">Server</th><th scope="col">Action</th><th scope="col">Actor</th><th scope="col">Details</th></tr></thead>
             <tbody>
                 {% for row in rows %}
                     <tr>
@@ -15481,7 +15491,7 @@ def admin_maintenance_mode():
     body = """
     <section class="panel">
         <table>
-            <thead><tr><th>Server</th><th>Status</th><th>Reason</th><th>Action</th></tr></thead>
+            <thead><tr><th scope="col">Server</th><th scope="col">Status</th><th scope="col">Reason</th><th scope="col">Action</th></tr></thead>
             <tbody>
                 {% for guild in guilds %}
                     <tr>
@@ -16169,7 +16179,11 @@ def staff_home_context(mode_key, connection, config_data, selected_server_id, vi
             {"label": "Allowed Servers", "value": len(visible_guild_ids)},
             {"label": "Database", "value": summary["db_size"]},
             {"label": "Queued Jobs", "value": job_pending},
-            {"label": "Health Score", "value": str(production.get("score", 0))},
+            {
+                "label": "Health Score",
+                "value": f"{production.get('score', 0)} / {production.get('max_score', 0)}",
+                "url": admin_url("admin_production_health"),
+            },
         ]
         status_items = [
             {
@@ -18208,7 +18222,7 @@ def admin_ui_preview():
         option { background: var(--ui-raised, #071022); color: var(--ui-text, #f8fbff); }
         table { border-collapse: separate; border-spacing: 0 .35rem; display: block; max-width: 100%; overflow-x: auto; width: 100%; }
         th, td { background: var(--ui-raised, #050a17); padding: 10px; text-align: left; vertical-align: top; }
-        .badge, .pill, .status { background: var(--ui-raised, #071022); border: 1px solid rgba(24,217,255,.28); border-radius: 999px; display: inline-flex; gap: 6px; margin: 2px; padding: 5px 9px; }
+        .badge, .pill, .status { background: var(--ui-raised, #071022); border: 1px solid rgba(24,217,255,.28); border-radius: 999px; display: inline-flex; gap: 6px; margin: 2px; padding: 4px 8px; }
         .empty-state { border: 1px dashed rgba(24,217,255,.28); border-radius: 10px; color: var(--ui-muted, #a6b0ca); padding: 14px; text-align: center; }
         .submission-card { background: var(--ui-raised, #050a17); border: 1px solid rgba(126,151,255,.24); border-radius: 12px; overflow: hidden; }
         .submission-media { aspect-ratio: 16 / 9; background: linear-gradient(135deg, rgba(124,92,255,.25), rgba(24,217,255,.18)); display: grid; place-items: center; }
@@ -18253,7 +18267,7 @@ def admin_ui_preview():
     </section>
     <section class="panel">
         <h2>Tables And Empty States</h2>
-        <table><thead><tr><th>User</th><th>Role</th><th>Server Access</th><th>Action</th></tr></thead><tbody><tr><td>Default</td><td>Not Added</td><td>All Allowed Servers</td><td><button>Save</button></td></tr></tbody></table>
+        <table><thead><tr><th scope="col">User</th><th scope="col">Role</th><th scope="col">Server Access</th><th scope="col">Action</th></tr></thead><tbody><tr><td>Default</td><td>Not Added</td><td>All Allowed Servers</td><td><button>Save</button></td></tr></tbody></table>
         <p class="empty-state">No items match this view. Check the selected server and role scope.</p>
     </section>
 </main>
@@ -18355,7 +18369,7 @@ def admin_ui_health():
         .card { background: var(--ui-raised, #050a17); border: 1px solid rgba(126,151,255,.24); border-left: 4px solid #18d9ff; border-radius: 10px; padding: 14px; }
         .card.bad { border-left-color: #fb7185; }
         .card strong { display: block; font-size: 1.35rem; overflow-wrap: anywhere; }
-        .card span { color: var(--ui-muted, #a6b0ca); display: block; font-size: .78rem; font-weight: 800; margin-top: 4px; text-transform: uppercase; }
+        .card span { color: var(--ui-muted, #a6b0ca); display: block; font-size: .75rem; font-weight: 800; margin-top: 4px; text-transform: uppercase; }
         .muted, li { color: var(--ui-muted, #a6b0ca); }
         code, pre { background: rgba(2,6,23,.72); border: 1px solid rgba(126,151,255,.24); border-radius: 8px; color: #dbeafe; display: block; overflow-x: auto; padding: 10px; }
         .toolbar { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -18415,7 +18429,7 @@ SCHEDULED_GAMES_BODY = """
 <section class="panel">
     <h2>Scheduled Guessing Games</h2>
     <p class="muted">Shows upcoming and running scheduled games. Cancel from Discord with /sana -> Games -> Cancel Scheduled or /cancelscheduledgame if advanced commands are enabled.</p>
-    <table><thead><tr><th>ID</th><th>Server</th><th>Channel</th><th>Status</th><th>Starts</th><th>Item</th><th>Category</th><th>Hint Timing</th><th>Created By</th></tr></thead><tbody>
+    <table><thead><tr><th scope="col">ID</th><th scope="col">Server</th><th scope="col">Channel</th><th scope="col">Status</th><th scope="col">Starts</th><th scope="col">Item</th><th scope="col">Category</th><th scope="col">Hint Timing</th><th scope="col">Created By</th></tr></thead><tbody>
     {% for row in rows %}
         <tr><td>#{{ row.id }}</td><td>{{ row.guild_name }}</td><td>{{ row.channel_id }}</td><td>{{ row.status }}</td><td>{{ row.starts_at }}</td><td>{{ row.item }}</td><td>{{ row.category }}</td><td>{{ row.hints }}</td><td>{{ row.created_by }}</td></tr>
     {% else %}
@@ -19766,8 +19780,8 @@ def admin_live_status():
 OPERATIONS_DASHBOARD_BODY = """
 <section class="panel"><h2>Queue Health</h2><div class="grid">{% for item in queue_cards %}<article class="card"><h3>{{ item.label }}</h3><p class="metric">{{ item.count }}</p><p class="muted">Oldest: {{ item.oldest or 'None' }}</p></article>{% endfor %}</div></section>
 <section class="panel"><h2>Runtime</h2><table><tbody><tr><th>Open safety flags</th><td>{{ safety_count }}</td></tr><tr><th>Failed notifications</th><td>{{ failed_notifications }}</td></tr><tr><th>Failed webhooks</th><td>{{ failed_webhooks }}</td></tr><tr><th>Scheduler leases</th><td>{{ lease_count }}</td></tr><tr><th>Stored media</th><td>{{ media_size }}</td></tr><tr><th>Latest database backup</th><td>{{ latest_backup }}</td></tr></tbody></table></section>
-<section class="panel"><h2>Outbound Webhooks</h2><p class="muted">Approved community items generate signed, idempotent JSON POST requests through a durable retry queue. URLs must use public HTTPS.</p><form method="post" class="stack"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="create"><label>Server<select name="guild_id"><option value="">All servers</option>{% for guild in guild_options %}<option value="{{ guild.id }}">{{ guild.name }}</option>{% endfor %}</select></label><label>HTTPS URL<input name="event_url" type="url" required placeholder="https://example.com/sdac-webhook"></label><label>Secret<input name="secret" required minlength="16" autocomplete="new-password"></label><label>Events<input name="events" value="quote.approved,community.approved,webhook.test" placeholder="Comma-separated event names or *"></label><button type="submit">Add Webhook</button></form><table><thead><tr><th>ID</th><th>Destination</th><th>Health</th><th>Actions</th></tr></thead><tbody>{% for hook in webhooks %}<tr><td>#{{ hook.id }}</td><td>{{ hook.guild_id or 'All servers' }}<br>{{ hook.event_url }}<br><span class="muted">{{ hook.events_json }}</span></td><td>{{ 'Enabled' if hook.enabled else 'Disabled' }} · {{ hook.consecutive_failures }} failure(s)<br><span class="muted">{{ hook.disabled_reason or ('Last success: ' + hook.last_success_at if hook.last_success_at else 'No successful delivery yet') }}</span></td><td><form method="post" class="stack"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="webhook_id" value="{{ hook.id }}"><input name="secret" minlength="16" placeholder="New secret for rotation"><button name="action" value="test" type="submit">Send Test</button><button name="action" value="rotate" type="submit">Rotate Secret / Re-enable</button><button name="action" value="delete" type="submit" onclick="return confirm('Delete this webhook?')">Delete</button></form></td></tr>{% else %}<tr><td colspan="4" class="muted">No webhooks configured.</td></tr>{% endfor %}</tbody></table></section>
-<section class="panel"><h2>Webhook Outbox</h2><table><thead><tr><th>Event</th><th>Status</th><th>Attempts</th><th>Error</th><th></th></tr></thead><tbody>{% for item in outbox %}<tr><td>{{ item.event_key }}<br><code>{{ item.event_id }}</code></td><td>{{ item.status }}</td><td>{{ item.attempt_count }}</td><td>{{ item.last_error }}</td><td>{% if item.status in ['dead','retry'] %}<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="replay"><input type="hidden" name="outbox_id" value="{{ item.id }}"><button>Replay</button></form>{% endif %}</td></tr>{% else %}<tr><td colspan="5" class="muted">No webhook events yet.</td></tr>{% endfor %}</tbody></table></section>
+<section class="panel"><h2>Outbound Webhooks</h2><p class="muted">Approved community items generate signed, idempotent JSON POST requests through a durable retry queue. URLs must use public HTTPS.</p><form method="post" class="stack"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="create"><label>Server<select name="guild_id"><option value="">All servers</option>{% for guild in guild_options %}<option value="{{ guild.id }}">{{ guild.name }}</option>{% endfor %}</select></label><label>HTTPS URL<input name="event_url" type="url" required placeholder="https://example.com/sdac-webhook"></label><label>Secret<input name="secret" required minlength="16" autocomplete="new-password"></label><label>Events<input name="events" value="quote.approved,community.approved,webhook.test" placeholder="Comma-separated event names or *"></label><button type="submit">Add Webhook</button></form><table><thead><tr><th scope="col">ID</th><th scope="col">Destination</th><th scope="col">Health</th><th scope="col">Actions</th></tr></thead><tbody>{% for hook in webhooks %}<tr><td>#{{ hook.id }}</td><td>{{ hook.guild_id or 'All servers' }}<br>{{ hook.event_url }}<br><span class="muted">{{ hook.events_json }}</span></td><td>{{ 'Enabled' if hook.enabled else 'Disabled' }} · {{ hook.consecutive_failures }} failure(s)<br><span class="muted">{{ hook.disabled_reason or ('Last success: ' + hook.last_success_at if hook.last_success_at else 'No successful delivery yet') }}</span></td><td><form method="post" class="stack"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="webhook_id" value="{{ hook.id }}"><input name="secret" minlength="16" placeholder="New secret for rotation"><button name="action" value="test" type="submit">Send Test</button><button name="action" value="rotate" type="submit">Rotate Secret / Re-enable</button><button name="action" value="delete" type="submit" onclick="return confirm('Delete this webhook?')">Delete</button></form></td></tr>{% else %}<tr><td colspan="4" class="muted">No webhooks configured.</td></tr>{% endfor %}</tbody></table></section>
+<section class="panel"><h2>Webhook Outbox</h2><table><thead><tr><th scope="col">Event</th><th scope="col">Status</th><th scope="col">Attempts</th><th scope="col">Error</th><th scope="col"></th></tr></thead><tbody>{% for item in outbox %}<tr><td>{{ item.event_key }}<br><code>{{ item.event_id }}</code></td><td>{{ item.status }}</td><td>{{ item.attempt_count }}</td><td>{{ item.last_error }}</td><td>{% if item.status in ['dead','retry'] %}<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="replay"><input type="hidden" name="outbox_id" value="{{ item.id }}"><button>Replay</button></form>{% endif %}</td></tr>{% else %}<tr><td colspan="5" class="muted">No webhook events yet.</td></tr>{% endfor %}</tbody></table></section>
 """
 
 

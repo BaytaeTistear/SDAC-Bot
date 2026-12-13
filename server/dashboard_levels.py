@@ -99,19 +99,19 @@ SERVICE_SETTINGS_PAGES = {
 SERVICES_BODY = """
 <style>
     .svc-group { margin-bottom: 22px; }
-    .svc-group h2 { font-size: 1.1rem; margin: 0 0 8px; }
+    .svc-group h2 { font-size: 1.25rem; margin: 0 0 8px; }
     .svc-row { align-items: center; border: 1px solid var(--ui-border, #30333b); border-radius: 8px; display: grid; gap: 4px 16px; grid-template-columns: 1fr auto; margin: 8px 0; padding: 12px 14px; }
     .svc-row p { color: var(--ui-muted, #94a3b8); margin: 2px 0 0; }
-    .svc-row code { font-size: 12px; }
+    .svc-row code { font-size: .75rem; }
     .svc-actions { align-items: center; display: flex; gap: 12px; }
-    .svc-switch { cursor: pointer; display: inline-flex; position: relative; }
+    .svc-switch { align-items: center; cursor: pointer; display: inline-flex; min-height: 44px; position: relative; }
     .svc-switch input { height: 1px; opacity: 0; position: absolute; width: 1px; }
     .svc-switch span { background: var(--ui-border, #4b5563); border-radius: 999px; display: inline-block; height: 26px; position: relative; transition: background .15s; width: 48px; }
     .svc-switch span::after { background: #fff; border-radius: 50%; content: ""; height: 20px; left: 3px; position: absolute; top: 3px; transition: left .15s; width: 20px; }
     .svc-switch input:checked + span { background: var(--ui-success, #198754); }
     .svc-switch input:checked + span::after { left: 25px; }
     .svc-switch input:focus-visible + span { outline: 2px solid var(--ui-primary, #7c9cff); outline-offset: 2px; }
-    .svc-state { font-size: 13px; min-width: 2.2em; }
+    .svc-state { font-size: .875rem; min-width: 2.2em; }
     .svc-save { bottom: 12px; position: sticky; }
 </style>
 <section class="panel">
@@ -145,7 +145,7 @@ SERVICES_BODY = """
                         {% if service.commands %}<p>Commands: {% for command in service.commands %}<code>{{ command }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
                     </div>
                     <div class="svc-actions">
-                        {% if service.settings_url %}<a href="{{ service.settings_url }}">Settings</a>{% endif %}
+                        {% if service.settings_url %}<a class="button secondary svc-settings" href="{{ service.settings_url }}" aria-label="{{ service.label }} settings">Settings</a>{% endif %}
                         <label class="svc-switch" title="Turn {{ service.label }} on or off">
                             <input type="checkbox" name="service_{{ service.key }}" value="1" {% if service.enabled %}checked{% endif %}
                                    aria-label="{{ service.label }}" onchange="this.closest('.svc-actions').querySelector('.svc-state').textContent = this.checked ? 'On' : 'Off'">
@@ -170,48 +170,48 @@ LEVELS_BODY = """
     .lv-check { align-items: center; display: flex !important; gap: 8px; }
     .lv-check input { width: auto !important; }
     .lv-status { display: flex; flex-wrap: wrap; gap: 8px; }
-    .lv-pill { border: 1px solid var(--ui-border, #30333b); border-radius: 999px; font-size: 14px; padding: 4px 12px; }
+    .lv-pill { border: 1px solid var(--ui-border, #30333b); border-radius: 999px; font-size: .875rem; padding: 4px 12px; }
     .lv-pill.on { border-color: var(--ui-success, #198754); }
     .lv-table { border-collapse: collapse; width: 100%; }
     .lv-table th, .lv-table td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 6px 8px; text-align: left; }
     .lv-table input, .lv-table select { width: 100%; }
-    .lv-help { color: var(--ui-muted, #94a3b8); font-size: 14px; }
+    .lv-help { color: var(--ui-muted, #94a3b8); font-size: .875rem; }
     .lv-row-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
     .lv-danger { border-color: var(--ui-danger, #dc3545) !important; }
     .lv-step { border: 1px solid var(--ui-border, #30333b); border-radius: 10px; margin: 0 0 16px; padding: 14px 16px 16px; }
-    .lv-step legend { font-size: 1.05rem; font-weight: 700; padding: 0 6px; }
+    .lv-step legend { font-size: 1rem; font-weight: 700; padding: 0 6px; }
     .lv-step > .lv-help:first-of-type { margin-top: 0; }
     .lv-step label { display: block; margin-top: 10px; }
     .lv-step textarea, .lv-step select, .lv-step input[type=number], .lv-step input[type=search], .lv-step input:not([type]) { box-sizing: border-box; display: block; margin-top: 4px; width: 100%; }
     .lv-options { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
     .lv-option, .lv-switch-row { align-items: flex-start; border: 1px solid var(--ui-border, #30333b); border-radius: 8px; cursor: pointer; display: flex !important; gap: 10px; margin: 0 !important; padding: 10px 12px; }
     .lv-option:has(input:checked) { border-color: var(--ui-primary, #7c9cff); box-shadow: 0 0 0 1px var(--ui-primary, #7c9cff) inset; }
-    .lv-option input, .lv-switch-row input { margin-top: 3px; width: auto !important; }
+    .lv-option input, .lv-switch-row input { margin-top: 4px; width: auto !important; }
     .lv-option span, .lv-switch-row span { display: flex; flex-direction: column; gap: 2px; }
-    .lv-option small, .lv-switch-row small { color: var(--ui-muted, #94a3b8); font-size: 13px; }
+    .lv-option small, .lv-switch-row small { color: var(--ui-muted, #94a3b8); font-size: .875rem; }
     .lv-reveal { margin-top: 12px; }
     .lv-insert { align-items: center; display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 6px; }
-    .lv-insert button { font-size: 13px; margin: 0; padding: 4px 10px; width: auto !important; }
+    .lv-insert button { font-size: .875rem; margin: 0; padding: 4px 10px; width: auto !important; }
     .lv-preview { background: var(--ui-surface-2, rgba(255, 255, 255, .04)); border-radius: 8px; margin-top: 8px; padding: 8px 12px; }
     .lv-preview > div { margin-top: 2px; overflow-wrap: anywhere; }
-    .lv-mention { background: rgba(88, 101, 242, .3); border-radius: 4px; color: #c9cdfb; padding: 0 3px; }
+    .lv-mention { background: rgba(88, 101, 242, .3); border-radius: 4px; color: #c9cdfb; padding: 0 4px; }
     .lv-rate { align-items: center; display: flex; gap: 14px; margin-top: 8px; }
     .lv-rate input[type=range] { flex: 1; }
     .lv-rate-number { align-items: center; display: flex !important; gap: 6px; margin: 0 !important; white-space: nowrap; }
     .lv-rate-number input { width: 90px !important; }
-    .lv-rate-explain { font-size: 14px; margin: 6px 0 0; }
+    .lv-rate-explain { font-size: .875rem; margin: 6px 0 0; }
     .lv-two { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
     .lv-sub { display: block; margin: 10px 0 6px; }
     .lv-picker-head { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; margin-bottom: 6px; }
     .lv-picker-count { font-weight: 600; }
     .lv-picker-count.none { color: var(--ui-muted, #94a3b8); font-weight: 400; }
     .lv-picker-tools { display: flex; gap: 6px; }
-    .lv-picker .lv-picker-tools button { min-height: 0 !important; font-size: 13px; margin: 0; padding: 3px 10px; width: auto !important; }
+    .lv-picker .lv-picker-tools button { min-height: 0 !important; font-size: .875rem; margin: 0; padding: 4px 10px; width: auto !important; }
     .lv-picker .lv-picker-tools button[aria-pressed=true] { background: var(--ui-primary, #7c9cff) !important; border-color: var(--ui-primary, #7c9cff) !important; color: #fff !important; }
     .lv-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
     .lv-chips:empty { display: none; }
-    .lv-picker .lv-chip { min-height: 0 !important; align-items: center; background: rgba(220, 53, 69, .16) !important; border: 1px solid rgba(220, 53, 69, .6) !important; border-radius: 999px; color: inherit !important; cursor: pointer; display: inline-flex; font-size: 13px; gap: 6px; margin: 0; padding: 3px 6px 3px 10px; width: auto !important; }
-    .lv-picker .lv-chip b { background: rgba(255, 255, 255, .12); border-radius: 999px; font-size: 12px; line-height: 1; padding: 3px 6px; }
+    .lv-picker .lv-chip { min-height: 0 !important; align-items: center; background: rgba(220, 53, 69, .16) !important; border: 1px solid rgba(220, 53, 69, .6) !important; border-radius: 999px; color: inherit !important; cursor: pointer; display: inline-flex; font-size: .875rem; gap: 6px; margin: 0; padding: 4px 6px 4px 10px; width: auto !important; }
+    .lv-picker .lv-chip b { background: rgba(255, 255, 255, .12); border-radius: 999px; font-size: .75rem; line-height: 1; padding: 4px 6px; }
     .lv-picker .lv-chip:hover b, .lv-picker .lv-chip:focus-visible b { background: rgba(220, 53, 69, .8); color: #fff; }
     .lv-picker-list { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-top: 6px; max-height: 260px; overflow-y: auto; padding: 4px; }
     .lv-picker-item { align-items: center; border: 1px solid transparent; border-radius: 6px; cursor: pointer; display: flex !important; gap: 10px; margin: 0 0 2px !important; padding: 6px 8px; }
@@ -220,7 +220,7 @@ LEVELS_BODY = """
     .lv-picker-item input { accent-color: #dc3545; flex: none; height: 18px; margin: 0; width: 18px !important; }
     .lv-picker-item > span:not(.lv-state) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .lv-picker-item small { color: var(--ui-muted, #94a3b8); }
-    .lv-state { border-radius: 999px; flex: none; font-size: 12px; padding: 2px 8px; white-space: nowrap; }
+    .lv-state { border-radius: 999px; flex: none; font-size: .75rem; padding: 2px 8px; white-space: nowrap; }
     .lv-state::before { content: "XP counts"; }
     .lv-picker-item .lv-state { background: rgba(25, 135, 84, .14); color: #7ad3a5; }
     .lv-picker-item.is-on { background: rgba(220, 53, 69, .14); border-color: rgba(220, 53, 69, .55); font-weight: 600; }
@@ -624,7 +624,7 @@ LEVELS_BODY = """
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="action" value="save_rewards">
         <table class="lv-table">
-            <thead><tr><th style="width: 120px">Level</th><th>Role</th></tr></thead>
+            <thead><tr><th style="width: 120px">Level</th><th scope="col">Role</th></tr></thead>
             <tbody>
                 {% for reward in reward_rows %}
                     <tr>
@@ -658,7 +658,7 @@ LEVELS_BODY = """
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="action" value="save_multipliers">
         <table class="lv-table">
-            <thead><tr><th>Role</th><th style="width: 160px">XP bonus</th></tr></thead>
+            <thead><tr><th scope="col">Role</th><th style="width: 160px">XP bonus</th></tr></thead>
             <tbody>
                 {% for item in multiplier_rows %}
                     <tr>
@@ -698,7 +698,7 @@ LEVELS_BODY = """
         <h3>Recent XP changes</h3>
         <p class="lv-help">Undo takes back only what the change did, so XP the member earned since is kept.</p>
         <table class="lv-table">
-            <thead><tr><th>When (UTC)</th><th>Member</th><th>Change</th><th>XP</th><th>By</th><th></th></tr></thead>
+            <thead><tr><th scope="col">When (UTC)</th><th scope="col">Member</th><th scope="col">Change</th><th scope="col">XP</th><th scope="col">By</th><th scope="col"></th></tr></thead>
             <tbody>
                 {% for change in xp_changes %}
                     <tr>
@@ -784,7 +784,7 @@ LEVELS_BODY = """
     </form>
     {% if seasons %}
         <table class="lv-table" style="margin-top: 12px">
-            <thead><tr><th>Season</th><th>Ended</th><th>Members with XP</th><th>Winner</th><th></th></tr></thead>
+            <thead><tr><th scope="col">Season</th><th scope="col">Ended</th><th scope="col">Members with XP</th><th scope="col">Winner</th><th scope="col"></th></tr></thead>
             <tbody>
                 {% for season in seasons %}
                     <tr>
@@ -838,7 +838,7 @@ LEVELS_BODY = """
     </form>
     {% if motw_history %}
         <table class="lv-table" style="margin-top: 12px">
-            <thead><tr><th>Week posted</th><th>Member</th><th>XP gained</th><th>Days active</th></tr></thead>
+            <thead><tr><th scope="col">Week posted</th><th scope="col">Member</th><th scope="col">XP gained</th><th scope="col">Days active</th></tr></thead>
             <tbody>{% for row in motw_history %}<tr><td>{{ row.week_start }}</td><td>{{ row.username or row.user_id }}</td><td>{{ '{:,}'.format(row.xp) }}</td><td>{{ row.active_days }}</td></tr>{% endfor %}</tbody>
         </table>
     {% endif %}
@@ -870,7 +870,7 @@ LEVELS_BODY = """
         <p>Ready to import <strong>{{ '{:,}'.format(staged.players|length) }}</strong> members with <strong>{{ '{:,}'.format(staged.total_xp) }}</strong> XP in total
             (read {{ staged.created_at[:16].replace('T', ' ') }} UTC from {{ staged.source }}).</p>
         <table class="lv-table">
-            <thead><tr><th>#</th><th>Member</th><th>Level</th><th>XP</th><th>Messages</th></tr></thead>
+            <thead><tr><th scope="col">#</th><th scope="col">Member</th><th scope="col">Level</th><th scope="col">XP</th><th scope="col">Messages</th></tr></thead>
             <tbody>{% for player in staged.players[:10] %}<tr><td>{{ loop.index }}</td><td>{{ player.username or player.user_id }}</td><td>{{ player.level }}</td><td>{{ '{:,}'.format(player.xp) }}</td><td>{{ '{:,}'.format(player.message_count) }}</td></tr>{% endfor %}</tbody>
         </table>
         {% if staged.role_rewards %}
@@ -920,7 +920,7 @@ LEVELS_BODY = """
     <h2>Top 10</h2>
     {% if top %}
         <table class="lv-table">
-            <thead><tr><th>#</th><th>Member</th><th>Level</th><th>XP</th></tr></thead>
+            <thead><tr><th scope="col">#</th><th scope="col">Member</th><th scope="col">Level</th><th scope="col">XP</th></tr></thead>
             <tbody>{% for row in top %}<tr><td>{{ row.rank }}</td><td>{{ row.username or row.user_id }}</td><td>{{ row.level }}</td><td>{{ '{:,}'.format(row.xp) }}</td></tr>{% endfor %}</tbody>
         </table>
         <p class="lv-help">{{ '{:,}'.format(member_total) }} member(s) have XP. <a href="{{ public_url }}">Full leaderboard</a></p>
@@ -964,7 +964,7 @@ PUBLIC_LEVELS_HTML = """
         .bar span { background: var(--ui-primary, #7c9cff); display: block; height: 100%; }
         .muted, .empty { color: var(--ui-muted, #a8adb8); }
         .empty { text-align: center; }
-        .winner { font-size: 1.15rem; text-align: center; }
+        .winner { font-size: 1.25rem; text-align: center; }
         .pages { display: flex; gap: 18px; justify-content: center; margin-top: 12px; }
     </style>
 </head>
@@ -1008,21 +1008,21 @@ PUBLIC_LEVELS_HTML = """
             <p class="muted" style="text-align:center">{{ '{:,}'.format(season.member_count) }} members earned XP this season. <a href="{{ url_for('levels.public_board', guild_id=guild_id) }}">Back to the current season</a></p>
             {% if season_rows %}
                 <table>
-                    <thead><tr><th>#</th><th>Member</th><th>Level</th><th>XP</th><th>Messages</th>{% if show_voice %}<th>Voice</th>{% endif %}</tr></thead>
+                    <thead><tr><th scope="col">#</th><th scope="col">Member</th><th scope="col">Level</th><th scope="col">XP</th><th scope="col">Messages</th>{% if show_voice %}<th scope="col">Voice</th>{% endif %}</tr></thead>
                     <tbody>
                         {% for row in season_rows %}
                             <tr><td>{{ row.rank }}</td><td>{{ row.username or 'Member' }}</td><td>{{ row.level }}</td><td>{{ '{:,}'.format(row.xp) }}</td><td>{{ '{:,}'.format(row.message_count) }}</td>{% if show_voice %}<td>{{ row.voice_text }}</td>{% endif %}</tr>
                         {% endfor %}
                     </tbody>
                 </table>
-            {% else %}<p class="empty">Nobody earned XP this season.</p>{% endif %}
+            {% else %}<p class="empty"><strong>Nobody earned XP this season.</strong>XP shows up here as members chat.</p>{% endif %}
         </section>
     {% elif show_xp %}
         <section class="board">
             <h2>{{ 'Levels: current season' if seasons else 'Levels' }}</h2>
             {% if rows %}
                 <table>
-                    <thead><tr><th>#</th><th>Member</th><th>Level</th><th>XP</th><th>Messages</th></tr></thead>
+                    <thead><tr><th scope="col">#</th><th scope="col">Member</th><th scope="col">Level</th><th scope="col">XP</th><th scope="col">Messages</th></tr></thead>
                     <tbody>
                         {% for row in rows %}
                             <tr>
@@ -1040,7 +1040,7 @@ PUBLIC_LEVELS_HTML = """
                     <span class="muted">Page {{ page }} of {{ total_pages }}</span>
                     {% if page < total_pages %}<a href="{{ url_for('levels.public_board', guild_id=guild_id, page=page + 1) }}">Next</a>{% endif %}
                 </div>
-            {% else %}<p class="empty">Nobody has XP yet.</p>{% endif %}
+            {% else %}<p class="empty"><strong>Nobody has XP yet.</strong>Members earn XP by chatting; the first ones show up here.</p>{% endif %}
         </section>
     {% endif %}
     {% if show_xp and seasons %}
@@ -1076,7 +1076,7 @@ PUBLIC_INDEX_HTML = """
     {% if servers %}
         <ul>{% for option in servers %}<li><a href="{{ url_for('levels.public_board', guild_id=option.id) }}">{{ option.name }}</a></li>{% endfor %}</ul>
     {% else %}
-        <p class="empty">No server has a public leaderboard yet.</p>
+        <p class="empty"><strong>No server has a public leaderboard yet.</strong>One appears here once a server turns on levels in Levels &amp; Activity.</p>
     {% endif %}
     <p style="text-align:center"><a href="{{ url_for('index') }}">Back to submissions</a></p>
 </main>

@@ -45,12 +45,12 @@ EVENT_LOG_BODY = """
     .event-row.group-moderation { border-left-color: #e0564f; }
     .event-row.group-server { border-left-color: #e0a84f; }
     .event-head { align-items: baseline; display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: space-between; }
-    .event-head strong { font-size: 1.05rem; }
-    .event-meta { color: var(--ui-muted, #94a3b8); font-size: 14px; }
+    .event-head strong { font-size: 1rem; }
+    .event-meta { color: var(--ui-muted, #94a3b8); font-size: .875rem; }
     .diff { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; margin-top: 10px; }
     .diff.single { grid-template-columns: 1fr; }
     .diff div { background: var(--ui-raised, #111827); border: 1px solid var(--ui-border, #30333b); border-radius: 6px; padding: 8px 10px; }
-    .diff .label { color: var(--ui-muted, #94a3b8); display: block; font-size: 12px; letter-spacing: .04em; margin-bottom: 4px; text-transform: uppercase; }
+    .diff .label { color: var(--ui-muted, #94a3b8); display: block; font-size: .75rem; letter-spacing: .04em; margin-bottom: 4px; text-transform: uppercase; }
     .diff pre { font-family: inherit; margin: 0; white-space: pre-wrap; word-break: break-word; }
     .before { border-color: #7f1d1d !important; }
     .after { border-color: #14532d !important; }
@@ -58,8 +58,8 @@ EVENT_LOG_BODY = """
     .disabled { color: #64748b; }
     @media (max-width: 760px) { .diff { grid-template-columns: 1fr; } }
     .alerts summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
-    .alerts summary strong { font-size: 1.05rem; }
-    .alert-state { border-radius: 999px; font-size: 13px; padding: 2px 10px; border: 1px solid var(--ui-border, #30333b); }
+    .alerts summary strong { font-size: 1rem; }
+    .alert-state { border-radius: 999px; font-size: .875rem; padding: 2px 10px; border: 1px solid var(--ui-border, #30333b); }
     .alert-state.on { border-color: #4caf7a; color: #7fd4a2; }
     html.sdac-light .alert-state.on { color: #1f7a45; }
     .alert-groups { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin: 12px 0; }
@@ -67,7 +67,7 @@ EVENT_LOG_BODY = """
     .alert-groups fieldset.group-moderation { border-color: #e0564f; }
     .alert-groups legend { font-weight: 700; padding: 0 4px; }
     .alert-option { align-items: flex-start; display: flex; gap: 8px; margin: 6px 0; font-weight: normal; }
-    .alert-option input { margin-top: 3px; width: auto; }
+    .alert-option input { margin-top: 4px; width: auto; }
     .alert-option small { color: var(--ui-muted, #94a3b8); display: block; }
     .alert-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; }
     body.sdac-theme .alert-actions button.alert-quick { width: auto !important; }

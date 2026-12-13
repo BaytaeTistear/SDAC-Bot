@@ -1,3 +1,16 @@
+# Sana-Chan Version 4.8.5 Experimental
+
+Version 4.8.5 gives the website its own look and makes it easier to use on phones and with screen readers.
+
+- **Sana's own colour.** Buttons, links and the active menu item are now one rose colour instead of the default blue and purple. Server owners who picked their own colours on the Theme page keep them.
+- **Easier to read.** Grey text in the light theme is darker, so hints and labels are readable. Text uses six sizes and spacing follows a regular scale, so pages look calmer.
+- **"Edit This Page" no longer covers the light/dark switch**, and its text is now readable.
+- **Better on phones.** The server picker no longer makes iPhones zoom in, and buttons and fields are at least 44px tall on touch screens. The Settings links on the Services page are now proper buttons.
+- **Screen readers can name every field.** Settings fields, search boxes and the sign-in code box now have labels, and table headings are marked up properly.
+- **Clearer admin home.** "At a glance" and the release banner are a plain row of figures, and the health score says what it is out of ("7 / 16") and links to the health page.
+- **Empty pages say what to do next**, for example "No submissions here yet. Members can add the first one with /submit."
+- The design rules are written down in `DESIGN.md`.
+
 # Sana-Chan Version 4.8.4 Experimental
 
 Version 4.8.4 adds moderator alerts: moderators who opt in get a DM from Sana when something they choose happens in the server.

@@ -456,7 +456,7 @@ def admin_sidebar_html(
         switcher = (
             '<form class="sdac-server-switcher" method="get" action="' + html.escape(request.path or url_for("index"), quote=True) + '">'
             + ''.join(hidden_fields) +
-            '<label>Server</label><select name="guild_id" onchange="this.form.submit()">' + ''.join(options) + '</select>'
+            '<label for="sdac-server-switcher-select">Server</label><select id="sdac-server-switcher-select" name="guild_id" onchange="this.form.submit()">' + ''.join(options) + '</select>'
             '<button type="submit">Open</button></form>'
         )
     badge_html = ""
@@ -499,10 +499,10 @@ def admin_sidebar_html(
         </div>
     </div>
 <style>
-.sdac-sidebar-search-wrap {{ margin: 10px 8px 12px; }}
-.sdac-sidebar-search-wrap label {{ display: block; font-size: .75rem; font-weight: 700; margin-bottom: 5px; }}
-.sdac-sidebar-search-wrap input {{ box-sizing: border-box; width: 100%; min-height: 38px; border: 1px solid var(--sdac-border, #34415c); border-radius: 8px; padding: 8px 10px; background: var(--sdac-surface, #111827); color: var(--sdac-text, #f8fafc); }}
-.sdac-sidebar-search-status {{ display: block; font-size: .72rem; min-height: 1em; margin-top: 3px; color: var(--sdac-muted, #94a3b8); }}
+.sdac-sidebar-search-wrap {{ margin: 8px 8px 12px; }}
+.sdac-sidebar-search-wrap label {{ display: block; font-size: .75rem; font-weight: 600; margin-bottom: 4px; }}
+.sdac-sidebar-search-wrap input {{ box-sizing: border-box; width: 100%; min-height: 38px; border: 1px solid var(--sdac-border, #34415c); border-radius: 8px; padding: 8px 12px; font-size: 1rem; background: var(--sdac-surface, #111827); color: var(--sdac-text, #f8fafc); }}
+.sdac-sidebar-search-status {{ display: block; font-size: .75rem; min-height: 1em; margin-top: 4px; color: var(--sdac-muted, #94a3b8); }}
 </style>
 </aside><script>
 (function () {{

@@ -125,7 +125,7 @@ HTML = """
         .meta {
             color: var(--muted);
             flex: 1 1 320px;
-            font-size: 14px;
+            font-size: .875rem;
             min-width: min(100%, 260px);
         }
 
@@ -213,7 +213,7 @@ HTML = """
         .media-grid audio { width: 100%; }
         .media-caption {
             color: var(--muted);
-            font-size: 13px;
+            font-size: .875rem;
             line-height: 1.35;
             margin-top: 8px;
             word-break: break-word;
@@ -223,8 +223,8 @@ HTML = """
             border-radius: 999px;
             color: var(--ui-text, #cdd7ff);
             display: inline-block;
-            font-size: 12px;
-            margin: 3px 4px 0 0;
+            font-size: .75rem;
+            margin: 4px 4px 0 0;
             padding: 2px 7px;
         }
         .download { overflow-wrap: anywhere; }
@@ -242,14 +242,14 @@ HTML = """
 
         .remove-controls span {
             color: var(--muted);
-            font-size: 13px;
+            font-size: .875rem;
             font-weight: bold;
             white-space: nowrap;
         }
 
         .remove-controls select,
         .remove-controls input {
-            font-size: 14px;
+            font-size: .875rem;
             min-width: 0;
             padding: 8px 10px;
             width: 100%;
@@ -259,7 +259,7 @@ HTML = """
             background: var(--danger);
             border-color: var(--danger);
             color: white;
-            font-size: 13px;
+            font-size: .875rem;
             padding: 8px 10px;
         }
 
@@ -418,7 +418,7 @@ HTML = """
                     {% endfor %}
                 </select>
             {% endif %}
-            <input name="q" value="{{ search_query }}" placeholder="Search text, user, ID">
+            <input type="search" name="q" value="{{ search_query }}" placeholder="Search text, user, ID" aria-label="Search submissions">
             <button type="submit">Filter</button>
         </form>
     </details>
@@ -575,7 +575,15 @@ HTML = """
             </section>
         {% endfor %}
     {% else %}
-        <div class="empty">No matching Sana-Chan submissions.</div>
+        <div class="empty">
+            {% if search_query %}
+                <strong>Nothing matches “{{ search_query }}”.</strong>
+                Try fewer words, or <a href="{{ url_for('index', guild_id=request.args.get('guild_id')) }}">clear the filters</a>.
+            {% else %}
+                <strong>No submissions here yet.</strong>
+                Members can add the first one with <code>/submit</code> in Discord.
+            {% endif %}
+        </div>
     {% endif %}
 
     <nav class="pagination">
@@ -611,7 +619,7 @@ ACCOUNT_HOME_HTML = """
         a.button { background: var(--ui-primary, #7c9cff); border-radius: 7px; color: var(--ui-on-primary, #0b1020); display: inline-block; font-weight: bold; padding: 10px 12px; text-decoration: none; }
         table { border-collapse: collapse; width: 100%; }
         th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; }
-        input, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; font-size: 15px; padding: 9px 10px; }
+        input, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; font-size: 1rem; padding: 8px 10px; }
         button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; }
         code { color: var(--ui-text, #cdd7ff); }
         pre { background: var(--ui-surface, #111318); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; max-height: 360px; overflow: auto; padding: 12px; white-space: pre-wrap; }
@@ -629,7 +637,7 @@ ACCOUNT_HOME_HTML = """
     <section class="panel">
         <h2>Self-Service Requests</h2>
         <p class="muted">Verify the requester, then use the server-scoped export/delete controls below. Two-admin approval remains enforced when configured.</p>
-        <table><thead><tr><th>User</th><th>Request</th><th>Status</th></tr></thead><tbody>
+        <table><thead><tr><th scope="col">User</th><th scope="col">Request</th><th scope="col">Status</th></tr></thead><tbody>
         {% for item in privacy_requests %}<tr><td>{{ item.user_id }}</td><td>{{ item.request_type }}<br>{{ item.created_at }}</td><td>{{ item.status }}</td></tr>{% else %}<tr><td colspan="3" class="muted">No privacy requests.</td></tr>{% endfor %}
         </tbody></table>
     </section>
@@ -711,7 +719,8 @@ ACCOUNT_HOME_HTML = """
         <h2>Authenticate With Code</h2>
         <form method="post" action="{{ url_for('account_auth_code') }}" class="stack">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <input name="auth_code" autocomplete="one-time-code" placeholder="Authentication code" required>
+            <label for="account-auth-code">Authentication code</label>
+            <input id="account-auth-code" name="auth_code" autocomplete="one-time-code" placeholder="Code from a server admin" required>
             <button type="submit">Authenticate Server Access</button>
         </form>
     </section>
@@ -856,7 +865,7 @@ USER_PROFILE_HTML = """
     <section class="panel">
         <h2>Recent Submissions</h2>
         <table>
-            <thead><tr><th>ID</th><th>Server</th><th>Category</th><th>Votes</th><th>Created</th></tr></thead>
+            <thead><tr><th scope="col">ID</th><th scope="col">Server</th><th scope="col">Category</th><th scope="col">Votes</th><th scope="col">Created</th></tr></thead>
             <tbody>
                 {% for post in posts %}
                     <tr>
@@ -875,7 +884,7 @@ USER_PROFILE_HTML = """
     <section class="panel">
         <h2>Guessing Points By Month</h2>
         <table>
-            <thead><tr><th>Month</th><th>Points</th></tr></thead>
+            <thead><tr><th scope="col">Month</th><th scope="col">Points</th></tr></thead>
             <tbody>
                 {% for row in monthly_points %}
                     <tr><td>{{ row.month }}</td><td>{{ row.points }}</td></tr>
@@ -948,7 +957,7 @@ MY_SUBMISSIONS_HTML = """
     <section class="panel">
         <h2>Media, Quotes, Events, And Meetups</h2>
         <div style="overflow-x:auto"><table>
-            <thead><tr><th>Type</th><th>Submission</th><th>Server</th><th>Status</th><th>Review Notes</th><th>Created</th><th>Actions</th></tr></thead>
+            <thead><tr><th scope="col">Type</th><th scope="col">Submission</th><th scope="col">Server</th><th scope="col">Status</th><th scope="col">Review Notes</th><th scope="col">Created</th><th scope="col">Actions</th></tr></thead>
             <tbody>
                 {% for row in rows %}
                     <tr>
@@ -1011,7 +1020,7 @@ AUDIT_HTML = """
             margin: 12px 0;
             padding: 14px;
         }
-        .meta { color: var(--ui-muted, #a8adb8); font-size: 14px; }
+        .meta { color: var(--ui-muted, #a8adb8); font-size: .875rem; }
         .pagination {
             display: flex;
             gap: 18px;
@@ -1041,8 +1050,8 @@ AUDIT_HTML = """
         input, select, button, textarea {
             border: 1px solid var(--ui-border, #30333b);
             border-radius: 7px;
-            font-size: 15px;
-            padding: 9px 10px;
+            font-size: 1rem;
+            padding: 8px 10px;
         }
         textarea { box-sizing: border-box; min-height: 120px; width: 100%; }
         button {
@@ -1078,10 +1087,10 @@ AUDIT_HTML = """
                     <option value="{{ action }}" {% if action_filter == action %}selected{% endif %}>{{ action }}</option>
                 {% endfor %}
             </select>
-            <input name="q" value="{{ search_query }}" placeholder="Search audit text">
-            <input name="actor" value="{{ actor_filter }}" placeholder="Actor user/name">
-            <input type="date" name="date_from" value="{{ date_from }}">
-            <input type="date" name="date_to" value="{{ date_to }}">
+            <input type="search" name="q" value="{{ search_query }}" placeholder="Search audit text" aria-label="Search audit text">
+            <input name="actor" value="{{ actor_filter }}" placeholder="Actor user/name" aria-label="Actor user or name">
+            <input type="date" name="date_from" value="{{ date_from }}" aria-label="From date">
+            <input type="date" name="date_to" value="{{ date_to }}" aria-label="To date">
             <button type="submit">Filter</button>
         </form>
     </section>
@@ -1227,7 +1236,7 @@ GUESSING_HTML = """
         <button type="submit">Filter</button>
     </form>
     </details>
-    <p class="empty">Viewing: {{ selected_guild_name }}</p>
+    <p class="muted">Viewing: {{ selected_guild_name }}</p>
 
     <h2>Cross-Server Ranking - {{ month }}</h2>
     {% if cross_server_scores %}
@@ -1235,10 +1244,10 @@ GUESSING_HTML = """
             <table>
                 <thead>
                     <tr>
-                        <th>Rank</th>
-                        <th>User</th>
-                        <th>Total Points</th>
-                        <th>Servers</th>
+                        <th scope="col">Rank</th>
+                        <th scope="col">User</th>
+                        <th scope="col">Total Points</th>
+                        <th scope="col">Servers</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -1254,7 +1263,7 @@ GUESSING_HTML = """
             </table>
         </section>
     {% else %}
-        <p class="empty">No cross-server points for this month yet.</p>
+        <p class="empty"><strong>No cross-server points this month yet.</strong>Points appear here once members play Sana's games.</p>
     {% endif %}
     <nav>
         {% if page > 1 %}
@@ -1274,9 +1283,9 @@ GUESSING_HTML = """
                 <table>
                     <thead>
                         <tr>
-                            <th>Rank</th>
-                            <th>User</th>
-                            <th>Points</th>
+                            <th scope="col">Rank</th>
+                            <th scope="col">User</th>
+                            <th scope="col">Points</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -1292,7 +1301,7 @@ GUESSING_HTML = """
             </section>
         {% endfor %}
     {% else %}
-        <p class="empty">No guessing points for this month yet.</p>
+        <p class="empty"><strong>No guessing points this month yet.</strong>Points appear here after the first guessing round.</p>
     {% endif %}
 </main>
 </body>
@@ -1540,7 +1549,7 @@ ACHIEVEMENTS_HTML = """
     <section class="panel">
         <h2>Achievement Totals</h2>
         <table>
-            <thead><tr><th>Achievement</th><th>Awards</th></tr></thead>
+            <thead><tr><th scope="col">Achievement</th><th scope="col">Awards</th></tr></thead>
             <tbody>
                 {% for row in achievement_totals %}
                     <tr><td>{{ row.label }}</td><td>{{ row.award_count }}</td></tr>
@@ -1553,7 +1562,7 @@ ACHIEVEMENTS_HTML = """
     <section class="panel">
         <h2>Recent Achievement Awards</h2>
         <table>
-            <thead><tr><th>User</th><th>Achievement</th><th>Details</th><th>Awarded</th></tr></thead>
+            <thead><tr><th scope="col">User</th><th scope="col">Achievement</th><th scope="col">Details</th><th scope="col">Awarded</th></tr></thead>
             <tbody>
                 {% for row in achievement_rows %}
                     <tr>
@@ -1619,8 +1628,8 @@ GAME_LIBRARY_HTML = """
         input, select, textarea, button {
             border: 1px solid var(--ui-border, #30333b);
             border-radius: 7px;
-            font-size: 15px;
-            padding: 9px 10px;
+            font-size: 1rem;
+            padding: 8px 10px;
         }
         input, select, textarea { width: 100%; }
         input[type="checkbox"] { width: auto; }
@@ -1653,7 +1662,7 @@ GAME_LIBRARY_HTML = """
             display: inline-block;
             margin: 0 6px 6px 0;
         }
-        .actions button { padding: 7px 9px; }
+        .actions button { padding: 7px 8px; }
                 .queued { color: #ffd75e; }
         .running { color: var(--ui-link, #7c9cff); }
         .complete { color: var(--ui-success-text, #63c174); }
@@ -1799,13 +1808,13 @@ GAME_LIBRARY_HTML = """
         <table>
             <thead>
                 <tr>
-                    <th>Job</th>
-                    <th>Files Accepted</th>
-                    <th>Status</th>
-                    <th>Extraction</th>
-                    <th>Imported</th>
-                    <th>When</th>
-                    <th>Actions</th>
+                    <th scope="col">Job</th>
+                    <th scope="col">Files Accepted</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Extraction</th>
+                    <th scope="col">Imported</th>
+                    <th scope="col">When</th>
+                    <th scope="col">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -1908,14 +1917,14 @@ GAME_LIBRARY_HTML = """
         <table>
             <thead>
                 <tr>
-                    <th><input type="checkbox" aria-label="Select all saved items" onclick="toggleLibraryItems(this)"></th>
-                    <th>ID</th>
-                    <th>Server</th>
-                    <th>Title / Answer</th>
-                    <th>Media</th>
-                    <th>Status</th>
-                    <th>Used</th>
-                    <th>Actions</th>
+                    <th scope="col"><input type="checkbox" aria-label="Select all saved items" onclick="toggleLibraryItems(this)"></th>
+                    <th scope="col">ID</th>
+                    <th scope="col">Server</th>
+                    <th scope="col">Title / Answer</th>
+                    <th scope="col">Media</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Used</th>
+                    <th scope="col">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -2156,7 +2165,7 @@ USERS_HTML = """
         .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
         th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
-        input, select, button, textarea { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 15px; padding: 8px 10px; }
+        input, select, button, textarea { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 1rem; padding: 8px 10px; }
         textarea { min-height: 70px; width: min(100%, 520px); }
         button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; }
         button.secondary { background: transparent; color: var(--ui-text, #f4f5f7); }
@@ -2168,7 +2177,7 @@ USERS_HTML = """
         .stack { display: grid; gap: 8px; }
         .row { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
         .server-role { align-items: center; display: grid; gap: 6px; grid-template-columns: minmax(8rem, 1fr) auto auto; margin: 0 0 6px; }
-        .badge { border: 1px solid var(--ui-border, #30333b); border-radius: 999px; display: inline-block; font-size: 12px; margin-top: 4px; padding: 2px 8px; }
+        .badge { border: 1px solid var(--ui-border, #30333b); border-radius: 999px; display: inline-block; font-size: .75rem; margin-top: 4px; padding: 2px 8px; }
         .badge.strong { border-color: var(--ui-primary, #7c9cff); color: var(--ui-primary, #7c9cff); }
         details summary { cursor: pointer; color: var(--ui-link, #7c9cff); margin-top: 6px; }
         .copy-field { min-width: 16rem; width: 100%; }
@@ -2200,7 +2209,7 @@ USERS_HTML = """
         <h2>Accounts</h2>
         <p class="muted">{{ accounts|length }} of {{ account_total }} account{{ '' if account_total == 1 else 's' }} shown.</p>
         <table>
-            <thead><tr><th>Account</th><th>Server roles</th><th>Full Site Access</th><th>Sign-in</th></tr></thead>
+            <thead><tr><th scope="col">Account</th><th scope="col">Server roles</th><th scope="col">Full Site Access</th><th scope="col">Sign-in</th></tr></thead>
             <tbody>
             {% for account in accounts %}
                 <tr>
@@ -2331,7 +2340,7 @@ USERS_HTML = """
             <button type="submit">Create invite link</button>
         </form>
         <table>
-            <thead><tr><th>Link</th><th>Server</th><th>Role</th><th>Used</th><th>Expires</th><th></th></tr></thead>
+            <thead><tr><th scope="col">Link</th><th scope="col">Server</th><th scope="col">Role</th><th scope="col">Used</th><th scope="col">Expires</th><th scope="col"></th></tr></thead>
             <tbody>
             {% for invite in invites %}
                 <tr>
@@ -2421,7 +2430,7 @@ USERS_HTML = """
             <button type="submit">Save Lockout</button>
         </form>
         <table>
-            <thead><tr><th>User</th><th>Server</th><th>Lockout</th><th>Reason</th><th>Updated</th><th>Action</th></tr></thead>
+            <thead><tr><th scope="col">User</th><th scope="col">Server</th><th scope="col">Lockout</th><th scope="col">Reason</th><th scope="col">Updated</th><th scope="col">Action</th></tr></thead>
             <tbody>
                 {% for row in restrictions %}
                     <tr>
@@ -2449,7 +2458,7 @@ USERS_HTML = """
     <section class="panel">
         <h2>Recent Discord Users</h2>
         <table>
-            <thead><tr><th>User</th><th>Submissions</th><th>Guess Points</th><th>Last Seen</th></tr></thead>
+            <thead><tr><th scope="col">User</th><th scope="col">Submissions</th><th scope="col">Guess Points</th><th scope="col">Last Seen</th></tr></thead>
             <tbody>
                 {% for row in known_users %}
                     <tr><td>{{ row.username or row.user_id }}<br><code>{{ row.user_id }}</code></td><td>{{ row.submissions or 0 }}</td><td>{{ row.guess_points or 0 }}</td><td>{{ row.last_seen_at or '' }}</td></tr>
@@ -2566,8 +2575,8 @@ SETTINGS_HTML = """
         input, select, button {
             border: 1px solid var(--ui-border, #30333b);
             border-radius: 7px;
-            font-size: 15px;
-            padding: 9px 10px;
+            font-size: 1rem;
+            padding: 8px 10px;
         }
         button {
             background: var(--ui-primary, #7c9cff);
@@ -2639,14 +2648,14 @@ SETTINGS_HTML = """
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <table>
                     <tbody>
-                        <tr><th>Server</th><td>
-                            <select name="guild_id">
+                        <tr><th scope="row">Server</th><td>
+                            <select aria-label="Server" name="guild_id">
                                 {% for guild in guilds %}
                                     <option value="{{ guild.id }}" data-nickname="{{ guild.bot_nickname }}" {% if selected_settings_guild_id == guild.id %}selected{% endif %}>{{ guild.name }} ({{ guild.id }})</option>
                                 {% endfor %}
                             </select>
                         </td></tr>
-                        <tr><th>Bot nickname</th><td><input id="bot-nickname-input" name="bot_nickname" maxlength="32" value="{{ selected_bot_nickname }}" placeholder="Blank resets to the bot's global username"></td></tr>
+                        <tr><th scope="row">Bot nickname</th><td><input aria-label="Bot nickname" id="bot-nickname-input" name="bot_nickname" maxlength="32" value="{{ selected_bot_nickname }}" placeholder="Blank resets to the bot's global username"></td></tr>
                     </tbody>
                 </table>
                 <button type="submit">Save Server Nickname</button>
@@ -2663,7 +2672,7 @@ SETTINGS_HTML = """
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <table>
                     <tbody>
-                        <tr><th>Global bot username</th><td><input name="bot_username" maxlength="32" value="{{ global_bot_username }}" placeholder="Sana-Chan Bot"></td></tr>
+                        <tr><th scope="row">Global bot username</th><td><input aria-label="Global bot username" name="bot_username" maxlength="32" value="{{ global_bot_username }}" placeholder="Sana-Chan Bot"></td></tr>
                     </tbody>
                 </table>
                 <button type="submit">Save Global Username</button>
@@ -2674,8 +2683,8 @@ SETTINGS_HTML = """
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <table>
                     <tbody>
-                        <tr><th>Global bot image</th><td><input name="bot_avatar_file" type="file" accept="image/png,image/jpeg,image/gif,image/webp"></td></tr>
-                        <tr><th>Or image URL</th><td><input name="bot_avatar_url" maxlength="500" placeholder="https://example.com/bot-avatar.png"></td></tr>
+                        <tr><th scope="row">Global bot image</th><td><input aria-label="Global bot image" name="bot_avatar_file" type="file" accept="image/png,image/jpeg,image/gif,image/webp"></td></tr>
+                        <tr><th scope="row">Or image URL</th><td><input aria-label="Or image URL" name="bot_avatar_url" maxlength="500" placeholder="https://example.com/bot-avatar.png"></td></tr>
                         <tr><th>Last updated</th><td>{{ bot_avatar_updated_at or "Not tracked yet" }}</td></tr>
                     </tbody>
                 </table>
@@ -2716,23 +2725,23 @@ SETTINGS_HTML = """
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <table>
                 <tbody>
-                    <tr><th>Server</th><td>
-                        <select name="guild_id">
+                    <tr><th scope="row">Server</th><td>
+                        <select aria-label="Server" name="guild_id">
                             {% for guild in guilds %}
                                 <option value="{{ guild.id }}">{{ guild.name }} ({{ guild.id }})</option>
                             {% endfor %}
                         </select>
                     </td></tr>
-                    <tr><th>Event</th><td>
-                        <select name="event_key">
+                    <tr><th scope="row">Event</th><td>
+                        <select aria-label="Event" name="event_key">
                             {% for event_key, event_label in notification_event_labels.items() %}
                                 <option value="{{ event_key }}">{{ event_label }}</option>
                             {% endfor %}
                         </select>
                     </td></tr>
-                    <tr><th>Channel ID</th><td><input name="channel_id" placeholder="Discord channel ID"></td></tr>
-                    <tr><th>Status</th><td>
-                        <select name="enabled">
+                    <tr><th scope="row">Channel ID</th><td><input aria-label="Channel ID" name="channel_id" placeholder="Discord channel ID"></td></tr>
+                    <tr><th scope="row">Status</th><td>
+                        <select aria-label="Status" name="enabled">
                             <option value="1" selected>Enabled</option>
                             <option value="0">Disabled</option>
                         </select>
@@ -2742,7 +2751,7 @@ SETTINGS_HTML = """
             <button type="submit">Save Notification Route</button>
         </form>
         <table>
-            <thead><tr><th>Server</th><th>Event</th><th>Channel</th><th>Status</th><th>Updated</th></tr></thead>
+            <thead><tr><th scope="col">Server</th><th scope="col">Event</th><th scope="col">Channel</th><th scope="col">Status</th><th scope="col">Updated</th></tr></thead>
             <tbody>
                 {% for route in notification_routes %}
                     <tr>
@@ -2771,7 +2780,7 @@ SETTINGS_HTML = """
             <input type="hidden" name="key" value="{{ admin_key }}">
             <input type="hidden" name="action" value="send_test_email">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <input name="recipient" type="email" placeholder="recipient@example.com" required>
+            <input name="recipient" type="email" placeholder="recipient@example.com" aria-label="Test email recipient" required>
             <button type="submit">Send Test Email</button>
         </form>
     </section>
@@ -2813,79 +2822,79 @@ SETTINGS_HTML = """
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <table>
                 <tbody>
-                    <tr><th>Wrong guess timeout seconds</th><td><input name="wrong_guess_timeout_seconds" value="{{ limits.get('wrong_guess_timeout_seconds', 600) }}"></td></tr>
-                    <tr><th>Submit user cooldown seconds</th><td><input name="submission_user_cooldown_seconds" value="{{ limits.get('submission_user_cooldown_seconds', 30) }}"></td></tr>
-                    <tr><th>Submit category cooldown seconds</th><td><input name="submission_category_cooldown_seconds" value="{{ limits.get('submission_category_cooldown_seconds', 5) }}"></td></tr>
-                    <tr><th>Guess command cooldown seconds</th><td><input name="guess_command_cooldown_seconds" value="{{ limits.get('guess_command_cooldown_seconds', 2) }}"></td></tr>
-                    <tr><th>Admin action cooldown seconds</th><td><input name="admin_action_cooldown_seconds" value="{{ limits.get('admin_action_cooldown_seconds', 1) }}"></td></tr>
-                    <tr><th>Rate-limit retention days</th><td><input name="rate_limit_retention_days" value="{{ limits.get('rate_limit_retention_days', 30) }}"></td></tr>
-                    <tr><th>Audit retention days</th><td><input name="audit_retention_days" value="{{ limits.get('audit_retention_days', 365) }}"></td></tr>
-                    <tr><th>Pending submission retention hours</th><td><input name="pending_submission_retention_hours" value="{{ limits.get('pending_submission_retention_hours', 48) }}"></td></tr>
-                    <tr><th>Media warning bytes</th><td><input name="media_warning_bytes" value="{{ limits.get('media_warning_bytes', 5368709120) }}"></td></tr>
-                    <tr><th>Database warning bytes</th><td><input name="database_warning_bytes" value="{{ limits.get('database_warning_bytes', 536870912) }}"></td></tr>
-                    <tr><th>Monthly submissions per guild</th><td><input name="monthly_submission_limit_per_guild" value="{{ limits.get('monthly_submission_limit_per_guild', 0) }}"></td></tr>
-                    <tr><th>Active games per guild</th><td><input name="active_game_limit_per_guild" value="{{ limits.get('active_game_limit_per_guild', 0) }}"></td></tr>
-                    <tr><th>Guild storage limit bytes</th><td><input name="guild_storage_limit_bytes" value="{{ limits.get('guild_storage_limit_bytes', 0) }}"></td></tr>
-                    <tr><th>Offsite backup warning hours</th><td><input name="offsite_backup_warning_hours" value="{{ limits.get('offsite_backup_warning_hours', 72) }}"></td></tr>
-                    <tr><th>Local original retention days</th><td><input name="local_original_retention_days" value="{{ limits.get('local_original_retention_days', 30) }}"></td></tr>
-                    <tr><th>Thumbnail max dimension</th><td><input name="thumbnail_max_dimension" value="{{ limits.get('thumbnail_max_dimension', 640) }}"></td></tr>
-                    <tr><th>Image compression quality</th><td><input name="image_compression_quality" value="{{ limits.get('image_compression_quality', 85) }}"></td></tr>
-                    <tr><th>Archive full history after months</th><td><input name="archive_full_history_after_months" value="{{ limits.get('archive_full_history_after_months', 18) }}"></td></tr>
-                    <tr><th>Spam review score threshold</th><td><input name="spam_review_threshold" value="{{ limits.get('spam_review_threshold', 40) }}"></td></tr>
-                    <tr><th>Spam burst count</th><td><input name="spam_burst_count" value="{{ limits.get('spam_burst_count', 5) }}"></td></tr>
-                    <tr><th>Spam burst window minutes</th><td><input name="spam_burst_window_minutes" value="{{ limits.get('spam_burst_window_minutes', 10) }}"></td></tr>
-                    <tr><th>Restore test weekday</th><td>
-                        <select name="restore_test_weekday">
+                    <tr><th scope="row">Wrong guess timeout seconds</th><td><input aria-label="Wrong guess timeout seconds" name="wrong_guess_timeout_seconds" value="{{ limits.get('wrong_guess_timeout_seconds', 600) }}"></td></tr>
+                    <tr><th scope="row">Submit user cooldown seconds</th><td><input aria-label="Submit user cooldown seconds" name="submission_user_cooldown_seconds" value="{{ limits.get('submission_user_cooldown_seconds', 30) }}"></td></tr>
+                    <tr><th scope="row">Submit category cooldown seconds</th><td><input aria-label="Submit category cooldown seconds" name="submission_category_cooldown_seconds" value="{{ limits.get('submission_category_cooldown_seconds', 5) }}"></td></tr>
+                    <tr><th scope="row">Guess command cooldown seconds</th><td><input aria-label="Guess command cooldown seconds" name="guess_command_cooldown_seconds" value="{{ limits.get('guess_command_cooldown_seconds', 2) }}"></td></tr>
+                    <tr><th scope="row">Admin action cooldown seconds</th><td><input aria-label="Admin action cooldown seconds" name="admin_action_cooldown_seconds" value="{{ limits.get('admin_action_cooldown_seconds', 1) }}"></td></tr>
+                    <tr><th scope="row">Rate-limit retention days</th><td><input aria-label="Rate-limit retention days" name="rate_limit_retention_days" value="{{ limits.get('rate_limit_retention_days', 30) }}"></td></tr>
+                    <tr><th scope="row">Audit retention days</th><td><input aria-label="Audit retention days" name="audit_retention_days" value="{{ limits.get('audit_retention_days', 365) }}"></td></tr>
+                    <tr><th scope="row">Pending submission retention hours</th><td><input aria-label="Pending submission retention hours" name="pending_submission_retention_hours" value="{{ limits.get('pending_submission_retention_hours', 48) }}"></td></tr>
+                    <tr><th scope="row">Media warning bytes</th><td><input aria-label="Media warning bytes" name="media_warning_bytes" value="{{ limits.get('media_warning_bytes', 5368709120) }}"></td></tr>
+                    <tr><th scope="row">Database warning bytes</th><td><input aria-label="Database warning bytes" name="database_warning_bytes" value="{{ limits.get('database_warning_bytes', 536870912) }}"></td></tr>
+                    <tr><th scope="row">Monthly submissions per guild</th><td><input aria-label="Monthly submissions per guild" name="monthly_submission_limit_per_guild" value="{{ limits.get('monthly_submission_limit_per_guild', 0) }}"></td></tr>
+                    <tr><th scope="row">Active games per guild</th><td><input aria-label="Active games per guild" name="active_game_limit_per_guild" value="{{ limits.get('active_game_limit_per_guild', 0) }}"></td></tr>
+                    <tr><th scope="row">Guild storage limit bytes</th><td><input aria-label="Guild storage limit bytes" name="guild_storage_limit_bytes" value="{{ limits.get('guild_storage_limit_bytes', 0) }}"></td></tr>
+                    <tr><th scope="row">Offsite backup warning hours</th><td><input aria-label="Offsite backup warning hours" name="offsite_backup_warning_hours" value="{{ limits.get('offsite_backup_warning_hours', 72) }}"></td></tr>
+                    <tr><th scope="row">Local original retention days</th><td><input aria-label="Local original retention days" name="local_original_retention_days" value="{{ limits.get('local_original_retention_days', 30) }}"></td></tr>
+                    <tr><th scope="row">Thumbnail max dimension</th><td><input aria-label="Thumbnail max dimension" name="thumbnail_max_dimension" value="{{ limits.get('thumbnail_max_dimension', 640) }}"></td></tr>
+                    <tr><th scope="row">Image compression quality</th><td><input aria-label="Image compression quality" name="image_compression_quality" value="{{ limits.get('image_compression_quality', 85) }}"></td></tr>
+                    <tr><th scope="row">Archive full history after months</th><td><input aria-label="Archive full history after months" name="archive_full_history_after_months" value="{{ limits.get('archive_full_history_after_months', 18) }}"></td></tr>
+                    <tr><th scope="row">Spam review score threshold</th><td><input aria-label="Spam review score threshold" name="spam_review_threshold" value="{{ limits.get('spam_review_threshold', 40) }}"></td></tr>
+                    <tr><th scope="row">Spam burst count</th><td><input aria-label="Spam burst count" name="spam_burst_count" value="{{ limits.get('spam_burst_count', 5) }}"></td></tr>
+                    <tr><th scope="row">Spam burst window minutes</th><td><input aria-label="Spam burst window minutes" name="spam_burst_window_minutes" value="{{ limits.get('spam_burst_window_minutes', 10) }}"></td></tr>
+                    <tr><th scope="row">Restore test weekday</th><td>
+                        <select aria-label="Restore test weekday" name="restore_test_weekday">
                             {% for day in weekdays %}
                                 <option value="{{ day }}" {% if limits.get('restore_test_weekday', 'sunday') == day %}selected{% endif %}>{{ day.title() }}</option>
                             {% endfor %}
                         </select>
                     </td></tr>
-                    <tr><th>Restore test time UTC</th><td><input name="restore_test_time_utc" value="{{ limits.get('restore_test_time_utc', '03:30') }}" placeholder="HH:MM"></td></tr>
-                    <tr><th>Restore test</th><td>
-                        <select name="restore_test_enabled">
+                    <tr><th scope="row">Restore test time UTC</th><td><input aria-label="Restore test time UTC" name="restore_test_time_utc" value="{{ limits.get('restore_test_time_utc', '03:30') }}" placeholder="HH:MM"></td></tr>
+                    <tr><th scope="row">Restore test</th><td>
+                        <select aria-label="Restore test" name="restore_test_enabled">
                             <option value="1" {% if limits.get('restore_test_enabled', True) %}selected{% endif %}>Enabled</option>
                             <option value="0" {% if not limits.get('restore_test_enabled', True) %}selected{% endif %}>Disabled</option>
                         </select>
                     </td></tr>
-                    <tr><th>Monthly restore drill</th><td>
-                        <select name="restore_drill_enabled">
+                    <tr><th scope="row">Monthly restore drill</th><td>
+                        <select aria-label="Monthly restore drill" name="restore_drill_enabled">
                             <option value="1" {% if limits.get('restore_drill_enabled', True) %}selected{% endif %}>Enabled</option>
                             <option value="0" {% if not limits.get('restore_drill_enabled', True) %}selected{% endif %}>Disabled</option>
                         </select>
                     </td></tr>
-                    <tr><th>Monthly digest posts</th><td>
-                        <select name="monthly_digest_enabled">
+                    <tr><th scope="row">Monthly digest posts</th><td>
+                        <select aria-label="Monthly digest posts" name="monthly_digest_enabled">
                             <option value="1" {% if limits.get('monthly_digest_enabled', True) %}selected{% endif %}>Enabled</option>
                             <option value="0" {% if not limits.get('monthly_digest_enabled', True) %}selected{% endif %}>Disabled</option>
                         </select>
                     </td></tr>
-                    <tr><th>Two-admin approval for dangerous actions</th><td>
-                        <select name="two_admin_approval_enabled">
+                    <tr><th scope="row">Two-admin approval for dangerous actions</th><td>
+                        <select aria-label="Two-admin approval for dangerous actions" name="two_admin_approval_enabled">
                             <option value="0" {% if not limits.get('two_admin_approval_enabled', False) %}selected{% endif %}>Disabled</option>
                             <option value="1" {% if limits.get('two_admin_approval_enabled', False) %}selected{% endif %}>Enabled</option>
                         </select>
                     </td></tr>
-                    <tr><th>Orphan media cleanup</th><td>
-                        <select name="orphan_media_cleanup_enabled">
+                    <tr><th scope="row">Orphan media cleanup</th><td>
+                        <select aria-label="Orphan media cleanup" name="orphan_media_cleanup_enabled">
                             <option value="1" {% if limits.get('orphan_media_cleanup_enabled', True) %}selected{% endif %}>Enabled</option>
                             <option value="0" {% if not limits.get('orphan_media_cleanup_enabled', True) %}selected{% endif %}>Disabled</option>
                         </select>
                     </td></tr>
-                    <tr><th>Image compression</th><td>
-                        <select name="image_compression_enabled">
+                    <tr><th scope="row">Image compression</th><td>
+                        <select aria-label="Image compression" name="image_compression_enabled">
                             <option value="0" {% if not limits.get('image_compression_enabled', False) %}selected{% endif %}>Disabled</option>
                             <option value="1" {% if limits.get('image_compression_enabled', False) %}selected{% endif %}>Enabled</option>
                         </select>
                     </td></tr>
-                    <tr><th>Scheduled thumbnail pre-generation</th><td>
-                        <select name="thumbnail_pregeneration_enabled">
+                    <tr><th scope="row">Scheduled thumbnail pre-generation</th><td>
+                        <select aria-label="Scheduled thumbnail pre-generation" name="thumbnail_pregeneration_enabled">
                             <option value="1" {% if limits.get('thumbnail_pregeneration_enabled', True) %}selected{% endif %}>Enabled</option>
                             <option value="0" {% if not limits.get('thumbnail_pregeneration_enabled', True) %}selected{% endif %}>Disabled</option>
                         </select>
                     </td></tr>
-                    <tr><th>Scheduled database maintenance</th><td>
-                        <select name="database_maintenance_enabled">
+                    <tr><th scope="row">Scheduled database maintenance</th><td>
+                        <select aria-label="Scheduled database maintenance" name="database_maintenance_enabled">
                             <option value="1" {% if limits.get('database_maintenance_enabled', True) %}selected{% endif %}>Enabled</option>
                             <option value="0" {% if not limits.get('database_maintenance_enabled', True) %}selected{% endif %}>Disabled</option>
                         </select>
@@ -2928,107 +2937,107 @@ SETTINGS_HTML = """
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <table>
                     <tbody>
-                        <tr><th>Brand display name</th><td><input name="brand_name" value="{{ guild.brand_name }}"></td></tr>
-                        <tr><th>Brand accent</th><td><input name="brand_accent" value="{{ guild.brand_accent }}" placeholder="#7c9cff"></td></tr>
-                        <tr><th>Brand logo URL</th><td><input name="brand_logo_url" value="{{ guild.brand_logo_url }}"></td></tr>
-                        <tr><th>Timezone</th><td><input name="timezone" value="{{ guild.timezone }}"></td></tr>
-                        <tr><th>Submit channel ID</th><td><input name="submit_channel" value="{{ guild.submit_channel or '' }}"></td></tr>
-                        <tr><th>Weekly channel ID</th><td><input name="weekly_channel" value="{{ guild.daily_top_channel or '' }}"></td></tr>
-                        <tr><th>Weekly day</th><td>
-                            <select name="weekly_top_day">
+                        <tr><th scope="row">Brand display name</th><td><input aria-label="Brand display name" name="brand_name" value="{{ guild.brand_name }}"></td></tr>
+                        <tr><th scope="row">Brand accent</th><td><input aria-label="Brand accent" name="brand_accent" value="{{ guild.brand_accent }}" placeholder="#7c9cff"></td></tr>
+                        <tr><th scope="row">Brand logo URL</th><td><input aria-label="Brand logo URL" name="brand_logo_url" value="{{ guild.brand_logo_url }}"></td></tr>
+                        <tr><th scope="row">Timezone</th><td><input aria-label="Timezone" name="timezone" value="{{ guild.timezone }}"></td></tr>
+                        <tr><th scope="row">Submit channel ID</th><td><input aria-label="Submit channel ID" name="submit_channel" value="{{ guild.submit_channel or '' }}"></td></tr>
+                        <tr><th scope="row">Weekly channel ID</th><td><input aria-label="Weekly channel ID" name="weekly_channel" value="{{ guild.daily_top_channel or '' }}"></td></tr>
+                        <tr><th scope="row">Weekly day</th><td>
+                            <select aria-label="Weekly day" name="weekly_top_day">
                                 {% for day in weekdays %}
                                     <option value="{{ day }}" {% if guild.weekly_top_day_lower == day %}selected{% endif %}>{{ day.title() }}</option>
                                 {% endfor %}
                             </select>
                         </td></tr>
-                        <tr><th>Weekly time</th><td><input name="weekly_time" value="{{ guild.daily_top_time_utc }}" placeholder="HH:MM"></td></tr>
-                        <tr><th>Approval</th><td>
-                            <select name="approval_enabled">
+                        <tr><th scope="row">Weekly time</th><td><input aria-label="Weekly time" name="weekly_time" value="{{ guild.daily_top_time_utc }}" placeholder="HH:MM"></td></tr>
+                        <tr><th scope="row">Approval</th><td>
+                            <select aria-label="Approval" name="approval_enabled">
                                 <option value="0" {% if not guild.approval_enabled %}selected{% endif %}>Disabled</option>
                                 <option value="1" {% if guild.approval_enabled %}selected{% endif %}>Enabled</option>
                             </select>
                         </td></tr>
-                        <tr><th>Approval channel ID</th><td><input name="approval_channel" value="{{ guild.approval_channel or '' }}"></td></tr>
-                        <tr><th>Emergency pause</th><td>
-                            <select name="emergency_paused">
+                        <tr><th scope="row">Approval channel ID</th><td><input aria-label="Approval channel ID" name="approval_channel" value="{{ guild.approval_channel or '' }}"></td></tr>
+                        <tr><th scope="row">Emergency pause</th><td>
+                            <select aria-label="Emergency pause" name="emergency_paused">
                                 <option value="0" {% if not guild.emergency_paused %}selected{% endif %}>Disabled</option>
                                 <option value="1" {% if guild.emergency_paused %}selected{% endif %}>Enabled</option>
                             </select>
                         </td></tr>
-                        <tr><th>Emergency reason</th><td><input name="emergency_reason" value="{{ guild.emergency_reason }}" placeholder="Shown to users while paused"></td></tr>
-                        <tr><th>Game summary channel ID</th><td><input name="game_summary_channel" value="{{ guild.game_summary_channel or '' }}"></td></tr>
-                        <tr><th>Error channel ID</th><td><input name="error_channel" value="{{ guild.error_channel or '' }}"></td></tr>
-                        <tr><th>Admin role IDs</th><td><input name="admin_role_ids" value="{{ guild.admin_role_ids }}"></td></tr>
-                        <tr><th>Public stats</th><td>
-                            <select name="public_stats_enabled">
+                        <tr><th scope="row">Emergency reason</th><td><input aria-label="Emergency reason" name="emergency_reason" value="{{ guild.emergency_reason }}" placeholder="Shown to users while paused"></td></tr>
+                        <tr><th scope="row">Game summary channel ID</th><td><input aria-label="Game summary channel ID" name="game_summary_channel" value="{{ guild.game_summary_channel or '' }}"></td></tr>
+                        <tr><th scope="row">Error channel ID</th><td><input aria-label="Error channel ID" name="error_channel" value="{{ guild.error_channel or '' }}"></td></tr>
+                        <tr><th scope="row">Admin role IDs</th><td><input aria-label="Admin role IDs" name="admin_role_ids" value="{{ guild.admin_role_ids }}"></td></tr>
+                        <tr><th scope="row">Public stats</th><td>
+                            <select aria-label="Public stats" name="public_stats_enabled">
                                 <option value="1" {% if guild.public_stats_enabled %}selected{% endif %}>Enabled</option>
                                 <option value="0" {% if not guild.public_stats_enabled %}selected{% endif %}>Disabled</option>
                             </select>
                         </td></tr>
-                        <tr><th>External backup</th><td>
-                            <select name="external_backup_enabled">
+                        <tr><th scope="row">External backup</th><td>
+                            <select aria-label="External backup" name="external_backup_enabled">
                                 <option value="1" {% if guild.external_backup.enabled %}selected{% endif %}>Enabled</option>
                                 <option value="0" {% if not guild.external_backup.enabled %}selected{% endif %}>Disabled</option>
                             </select>
                         </td></tr>
-                        <tr><th>Backup remote</th><td><input name="external_backup_remote" value="{{ guild.external_backup.remote }}" placeholder="drive:sdac/{{ guild.id }}"></td></tr>
-                        <tr><th>Public media base URL</th><td><input name="external_backup_public_base_url" value="{{ guild.external_backup.public_base_url }}" placeholder="https://cdn.example.com/sana/{{ guild.id }}"></td></tr>
-                        <tr><th>Backup includes media</th><td>
-                            <select name="external_backup_include_media">
+                        <tr><th scope="row">Backup remote</th><td><input aria-label="Backup remote" name="external_backup_remote" value="{{ guild.external_backup.remote }}" placeholder="drive:sdac/{{ guild.id }}"></td></tr>
+                        <tr><th scope="row">Public media base URL</th><td><input aria-label="Public media base URL" name="external_backup_public_base_url" value="{{ guild.external_backup.public_base_url }}" placeholder="https://cdn.example.com/sana/{{ guild.id }}"></td></tr>
+                        <tr><th scope="row">Backup includes media</th><td>
+                            <select aria-label="Backup includes media" name="external_backup_include_media">
                                 <option value="1" {% if guild.external_backup.include_media %}selected{% endif %}>Enabled</option>
                                 <option value="0" {% if not guild.external_backup.include_media %}selected{% endif %}>Disabled</option>
                             </select>
                         </td></tr>
-                        <tr><th>Backup includes DB export</th><td>
-                            <select name="external_backup_include_database_export">
+                        <tr><th scope="row">Backup includes DB export</th><td>
+                            <select aria-label="Backup includes DB export" name="external_backup_include_database_export">
                                 <option value="1" {% if guild.external_backup.include_database_export %}selected{% endif %}>Enabled</option>
                                 <option value="0" {% if not guild.external_backup.include_database_export %}selected{% endif %}>Disabled</option>
                             </select>
                         </td></tr>
-                        <tr><th>Backup zip archives</th><td>
-                            <select name="external_backup_zip_backups">
+                        <tr><th scope="row">Backup zip archives</th><td>
+                            <select aria-label="Backup zip archives" name="external_backup_zip_backups">
                                 <option value="1" {% if guild.external_backup.zip_backups %}selected{% endif %}>Enabled</option>
                                 <option value="0" {% if not guild.external_backup.zip_backups %}selected{% endif %}>Disabled</option>
                             </select>
                         </td></tr>
-                        <tr><th>Delete local media after backup</th><td>
-                            <select name="external_backup_delete_local_media_after_success">
+                        <tr><th scope="row">Delete local media after backup</th><td>
+                            <select aria-label="Delete local media after backup" name="external_backup_delete_local_media_after_success">
                                 <option value="0" {% if not guild.external_backup.delete_local_media_after_success %}selected{% endif %}>Disabled</option>
                                 <option value="1" {% if guild.external_backup.delete_local_media_after_success %}selected{% endif %}>Enabled after successful rclone copy</option>
                             </select>
                         </td></tr>
-                        <tr><th>Max file bytes override</th><td><input name="guild_max_file_bytes" value="{{ guild.limits.max_file_bytes }}"></td></tr>
-                        <tr><th>Max total bytes override</th><td><input name="guild_max_total_bytes" value="{{ guild.limits.max_total_bytes }}"></td></tr>
-                        <tr><th>Monthly submission limit</th><td><input name="guild_monthly_submission_limit" value="{{ guild.limits.monthly_submission_limit }}"></td></tr>
-                        <tr><th>Active game limit</th><td><input name="guild_active_game_limit" value="{{ guild.limits.active_game_limit }}"></td></tr>
-                        <tr><th>Storage limit bytes</th><td><input name="guild_storage_limit_bytes" value="{{ guild.limits.storage_limit_bytes }}"></td></tr>
-                        <tr><th>Blocked words</th><td><input name="blocked_words" value="{{ guild.moderation.blocked_words|join(', ') }}" placeholder="comma separated"></td></tr>
-                        <tr><th>Allowed media types</th><td><input name="allowed_media_types" value="{{ guild.moderation.allowed_media_types|join(',') }}" placeholder="image,video,audio"></td></tr>
-                        <tr><th>New-user approval</th><td>
-                            <select name="require_approval_for_new_users">
+                        <tr><th scope="row">Max file bytes override</th><td><input aria-label="Max file bytes override" name="guild_max_file_bytes" value="{{ guild.limits.max_file_bytes }}"></td></tr>
+                        <tr><th scope="row">Max total bytes override</th><td><input aria-label="Max total bytes override" name="guild_max_total_bytes" value="{{ guild.limits.max_total_bytes }}"></td></tr>
+                        <tr><th scope="row">Monthly submission limit</th><td><input aria-label="Monthly submission limit" name="guild_monthly_submission_limit" value="{{ guild.limits.monthly_submission_limit }}"></td></tr>
+                        <tr><th scope="row">Active game limit</th><td><input aria-label="Active game limit" name="guild_active_game_limit" value="{{ guild.limits.active_game_limit }}"></td></tr>
+                        <tr><th scope="row">Storage limit bytes</th><td><input aria-label="Storage limit bytes" name="guild_storage_limit_bytes" value="{{ guild.limits.storage_limit_bytes }}"></td></tr>
+                        <tr><th scope="row">Blocked words</th><td><input aria-label="Blocked words" name="blocked_words" value="{{ guild.moderation.blocked_words|join(', ') }}" placeholder="comma separated"></td></tr>
+                        <tr><th scope="row">Allowed media types</th><td><input aria-label="Allowed media types" name="allowed_media_types" value="{{ guild.moderation.allowed_media_types|join(',') }}" placeholder="image,video,audio"></td></tr>
+                        <tr><th scope="row">New-user approval</th><td>
+                            <select aria-label="New-user approval" name="require_approval_for_new_users">
                                 <option value="0" {% if not guild.moderation.require_approval_for_new_users %}selected{% endif %}>Disabled</option>
                                 <option value="1" {% if guild.moderation.require_approval_for_new_users %}selected{% endif %}>Enabled</option>
                             </select>
                         </td></tr>
-                        <tr><th>New-user days</th><td><input name="new_user_days" value="{{ guild.moderation.new_user_days }}"></td></tr>
-                        <tr><th>Spoiler approval</th><td>
-                            <select name="spoiler_requires_approval">
+                        <tr><th scope="row">New-user days</th><td><input aria-label="New-user days" name="new_user_days" value="{{ guild.moderation.new_user_days }}"></td></tr>
+                        <tr><th scope="row">Spoiler approval</th><td>
+                            <select aria-label="Spoiler approval" name="spoiler_requires_approval">
                                 <option value="0" {% if not guild.moderation.spoiler_requires_approval %}selected{% endif %}>Disabled</option>
                                 <option value="1" {% if guild.moderation.spoiler_requires_approval %}selected{% endif %}>Enabled</option>
                             </select>
                         </td></tr>
-                        <tr><th>Duplicate media review</th><td>
-                            <select name="duplicate_requires_approval">
+                        <tr><th scope="row">Duplicate media review</th><td>
+                            <select aria-label="Duplicate media review" name="duplicate_requires_approval">
                                 <option value="1" {% if guild.moderation.duplicate_requires_approval %}selected{% endif %}>Enabled</option>
                                 <option value="0" {% if not guild.moderation.duplicate_requires_approval %}selected{% endif %}>Disabled</option>
                             </select>
                         </td></tr>
-                        <tr><th>Spam burst count</th><td><input name="spam_burst_count" value="{{ guild.moderation.spam_burst_count }}"></td></tr>
-                        <tr><th>Spam burst window minutes</th><td><input name="spam_burst_window_minutes" value="{{ guild.moderation.spam_burst_window_minutes }}"></td></tr>
-                        <tr><th>Spam review score threshold</th><td><input name="spam_review_threshold" value="{{ guild.moderation.spam_review_threshold }}"></td></tr>
-                        <tr><th>Answer reuse cooldown days</th><td><input name="reuse_cooldown_days" value="{{ guild.game_settings.reuse_cooldown_days }}"></td></tr>
-                        <tr><th>Default auto-hint minutes</th><td><input name="default_auto_hint_minutes" value="{{ guild.game_settings.default_auto_hint_minutes }}"></td></tr>
-                        <tr><th>Default difficulty</th><td><input name="default_difficulty" value="{{ guild.game_settings.default_difficulty }}"></td></tr>
+                        <tr><th scope="row">Spam burst count</th><td><input aria-label="Spam burst count" name="spam_burst_count" value="{{ guild.moderation.spam_burst_count }}"></td></tr>
+                        <tr><th scope="row">Spam burst window minutes</th><td><input aria-label="Spam burst window minutes" name="spam_burst_window_minutes" value="{{ guild.moderation.spam_burst_window_minutes }}"></td></tr>
+                        <tr><th scope="row">Spam review score threshold</th><td><input aria-label="Spam review score threshold" name="spam_review_threshold" value="{{ guild.moderation.spam_review_threshold }}"></td></tr>
+                        <tr><th scope="row">Answer reuse cooldown days</th><td><input aria-label="Answer reuse cooldown days" name="reuse_cooldown_days" value="{{ guild.game_settings.reuse_cooldown_days }}"></td></tr>
+                        <tr><th scope="row">Default auto-hint minutes</th><td><input aria-label="Default auto-hint minutes" name="default_auto_hint_minutes" value="{{ guild.game_settings.default_auto_hint_minutes }}"></td></tr>
+                        <tr><th scope="row">Default difficulty</th><td><input aria-label="Default difficulty" name="default_difficulty" value="{{ guild.game_settings.default_difficulty }}"></td></tr>
                         <tr><th>Services</th><td>
                             <a href="{{ url_for('levels.services', key=admin_key, guild_id=guild.id) }}">Turn services on or off on the Services page</a>
                         </td></tr>
@@ -3041,8 +3050,8 @@ SETTINGS_HTML = """
                 <input type="hidden" name="action" value="save_category">
                 <input type="hidden" name="guild_id" value="{{ guild.id }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <input name="category" placeholder="category">
-                <input name="channel_id" placeholder="channel ID">
+                <input name="category" placeholder="category" aria-label="Category name">
+                <input name="channel_id" placeholder="channel ID" aria-label="Category channel ID">
                 <button type="submit">Add / Update Category</button>
             </form>
             <table>
@@ -3098,12 +3107,12 @@ SETTINGS_HTML = """
         <table>
             <thead>
                 <tr>
-                    <th>ID</th>
-                    <th>Guild</th>
-                    <th>Channel</th>
-                    <th>Started By</th>
-                    <th>Media</th>
-                    <th>Started</th>
+                    <th scope="col">ID</th>
+                    <th scope="col">Guild</th>
+                    <th scope="col">Channel</th>
+                    <th scope="col">Started By</th>
+                    <th scope="col">Media</th>
+                    <th scope="col">Started</th>
                 </tr>
             </thead>
             <tbody>
@@ -3127,7 +3136,7 @@ SETTINGS_HTML = """
         <h2>Recent Backups</h2>
         <table>
             <thead>
-                <tr><th>File</th><th>Size</th><th>Modified</th><th>Checksum</th><th>Restore</th><th>Download</th></tr>
+                <tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">Modified</th><th scope="col">Checksum</th><th scope="col">Restore</th><th scope="col">Download</th></tr>
             </thead>
             <tbody>
                 {% for backup in backups %}
@@ -3167,7 +3176,7 @@ MAINTENANCE_HTML = """
         .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
         th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
-        button { background: var(--ui-primary, #7c9cff); border: 0; border-radius: 7px; color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; padding: 9px 10px; }
+        button { background: var(--ui-primary, #7c9cff); border: 0; border-radius: 7px; color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; padding: 8px 10px; }
         .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 0 auto 20px; padding: 12px; text-align: center; }
         .notice.error { border-color: #e45d68; }
         .ok { color: var(--ui-success-text, #63c174); font-weight: bold; }
@@ -3277,7 +3286,7 @@ MAINTENANCE_HTML = """
     <section class="panel">
         <h2>Storage Forecast</h2>
         <table>
-            <thead><tr><th>Server</th><th>Current</th><th>Limit</th><th>Recent Growth</th><th>Forecast</th></tr></thead>
+            <thead><tr><th scope="col">Server</th><th scope="col">Current</th><th scope="col">Limit</th><th scope="col">Recent Growth</th><th scope="col">Forecast</th></tr></thead>
             <tbody>
                 {% for row in storage_forecasts %}
                     <tr>
@@ -3314,7 +3323,7 @@ MAINTENANCE_HTML = """
         <p><code>bash scripts/sync_media_rclone.sh remote:sdac-media</code></p>
         <h3>Per-Server Backup Targets</h3>
         <table>
-            <thead><tr><th>Server</th><th>Remote</th><th>Media URL</th><th>Last status</th><th>Last success</th></tr></thead>
+            <thead><tr><th scope="col">Server</th><th scope="col">Remote</th><th scope="col">Media URL</th><th scope="col">Last status</th><th scope="col">Last success</th></tr></thead>
             <tbody>
                 {% for row in guild_backup_rows %}
                     <tr>
@@ -3335,7 +3344,7 @@ MAINTENANCE_HTML = """
     <section class="panel">
         <h2>Recent Restore Tests</h2>
         <table>
-            <thead><tr><th>Run</th><th>Backup</th><th>Status</th><th>Details</th><th>Created</th></tr></thead>
+            <thead><tr><th scope="col">Run</th><th scope="col">Backup</th><th scope="col">Status</th><th scope="col">Details</th><th scope="col">Created</th></tr></thead>
             <tbody>
                 {% for row in restore_runs %}
                     <tr>
@@ -3355,7 +3364,7 @@ MAINTENANCE_HTML = """
     <section class="panel">
         <h2>Recent Backups</h2>
         <table>
-            <thead><tr><th>File</th><th>Size</th><th>Modified</th><th>Checksum</th><th>Restore</th><th>Download</th></tr></thead>
+            <thead><tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">Modified</th><th scope="col">Checksum</th><th scope="col">Restore</th><th scope="col">Download</th></tr></thead>
             <tbody>
                 {% for backup in backups %}
                     <tr>
@@ -3376,7 +3385,7 @@ MAINTENANCE_HTML = """
     <section class="panel">
         <h2>Recent Config Backups</h2>
         <table>
-            <thead><tr><th>File</th><th>Size</th><th>Modified</th></tr></thead>
+            <thead><tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">Modified</th></tr></thead>
             <tbody>
                 {% for backup in config_backups %}
                     <tr>
@@ -3415,7 +3424,7 @@ OPTIMIZATION_HTML = """
         .metric strong { display: block; font-size: 1.7rem; }
         table { border-collapse: collapse; width: 100%; }
         th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
-        button, select, input { border-radius: 7px; padding: 9px 10px; }
+        button, select, input { border-radius: 7px; padding: 8px 10px; }
         button { background: var(--ui-primary, #7c9cff); border: 0; color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; }
         input, select { background: #12151c; border: 1px solid var(--ui-border, #30333b); color: var(--ui-text, #f4f5f7); }
         .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 0 auto 20px; padding: 12px; text-align: center; }
@@ -3483,7 +3492,7 @@ OPTIMIZATION_HTML = """
     <section class="panel">
         <h2>Performance Presets</h2>
         <table>
-            <thead><tr><th>Preset</th><th>Purpose</th><th>Apply</th></tr></thead>
+            <thead><tr><th scope="col">Preset</th><th scope="col">Purpose</th><th scope="col">Apply</th></tr></thead>
             <tbody>
                 {% for key, preset in performance_presets.items() %}
                     <tr>
@@ -3510,21 +3519,21 @@ OPTIMIZATION_HTML = """
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <table>
                 <tbody>
-                    <tr><th>Server</th><td>
-                        <select name="guild_id">
+                    <tr><th scope="row">Server</th><td>
+                        <select aria-label="Server" name="guild_id">
                             {% for guild in guilds %}
                                 <option value="{{ guild.id }}">{{ guild.name }} ({{ guild.id }})</option>
                             {% endfor %}
                         </select>
                     </td></tr>
-                    <tr><th>Preset</th><td>
-                        <select name="preset">
+                    <tr><th scope="row">Preset</th><td>
+                        <select aria-label="Preset" name="preset">
                             {% for key, preset in notification_presets.items() %}
                                 <option value="{{ key }}">{{ preset.label }}</option>
                             {% endfor %}
                         </select>
                     </td></tr>
-                    <tr><th>Channel ID</th><td><input name="channel_id" placeholder="Optional, reused when routes already have channels"></td></tr>
+                    <tr><th scope="row">Channel ID</th><td><input aria-label="Channel ID" name="channel_id" placeholder="Optional, reused when routes already have channels"></td></tr>
                 </tbody>
             </table>
             <button name="action" value="apply_notification_preset" type="submit">Apply Notification Preset</button>
@@ -3545,7 +3554,7 @@ OPTIMIZATION_HTML = """
     <section class="panel">
         <h2>Storage Forecast</h2>
         <table>
-            <thead><tr><th>Server</th><th>Current</th><th>Limit</th><th>Growth</th><th>Forecast</th></tr></thead>
+            <thead><tr><th scope="col">Server</th><th scope="col">Current</th><th scope="col">Limit</th><th scope="col">Growth</th><th scope="col">Forecast</th></tr></thead>
             <tbody>
                 {% for row in metrics.storage %}
                     <tr>
@@ -3581,7 +3590,7 @@ OPTIMIZATION_HTML = """
     <section class="panel">
         <h2>Largest Tables</h2>
         <table>
-            <thead><tr><th>Table</th><th>Rows</th></tr></thead>
+            <thead><tr><th scope="col">Table</th><th scope="col">Rows</th></tr></thead>
             <tbody>
                 {% for row in metrics.tables|sort(attribute='rows', reverse=True) %}
                     <tr><td><code>{{ row.table }}</code></td><td>{{ row.rows }}</td></tr>
@@ -3593,7 +3602,7 @@ OPTIMIZATION_HTML = """
     <section class="panel">
         <h2>Recent Jobs</h2>
         <table>
-            <thead><tr><th>ID</th><th>Job</th><th>Status</th><th>Requested</th><th>Result/Error</th></tr></thead>
+            <thead><tr><th scope="col">ID</th><th scope="col">Job</th><th scope="col">Status</th><th scope="col">Requested</th><th scope="col">Result/Error</th></tr></thead>
             <tbody>
                 {% for job in metrics.recent_jobs %}
                     <tr>
@@ -3631,7 +3640,7 @@ MEDIA_CLEANUP_HTML = """
         .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
         th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; word-break: break-word; }
-        button { background: #e45d68; border: 0; border-radius: 7px; color: white; cursor: pointer; font-weight: bold; padding: 9px 10px; }
+        button { background: #e45d68; border: 0; border-radius: 7px; color: white; cursor: pointer; font-weight: bold; padding: 8px 10px; }
         .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-bottom: 16px; padding: 12px; text-align: center; }
         .muted { color: var(--ui-muted, #a8adb8); }
         code { color: var(--ui-text, #cdd7ff); }
@@ -3679,7 +3688,7 @@ MEDIA_CLEANUP_HTML = """
     <section class="panel">
         <h2>Media Quarantine</h2>
         <table>
-            <thead><tr><th>ID</th><th>Submission</th><th>File</th><th>Reason</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
+            <thead><tr><th scope="col">ID</th><th scope="col">Submission</th><th scope="col">File</th><th scope="col">Reason</th><th scope="col">Status</th><th scope="col">Created</th><th scope="col">Actions</th></tr></thead>
             <tbody>
                 {% for item in quarantine_items %}
                     <tr>
@@ -3715,13 +3724,13 @@ MEDIA_CLEANUP_HTML = """
         <table>
             <thead>
                 <tr>
-                    <th>Server</th>
-                    <th>Originals</th>
-                    <th>Thumbnails</th>
-                    <th>Limit</th>
-                    <th>Oldest</th>
-                    <th>Backup</th>
-                    <th>Actions</th>
+                    <th scope="col">Server</th>
+                    <th scope="col">Originals</th>
+                    <th scope="col">Thumbnails</th>
+                    <th scope="col">Limit</th>
+                    <th scope="col">Oldest</th>
+                    <th scope="col">Backup</th>
+                    <th scope="col">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -3770,7 +3779,7 @@ MEDIA_CLEANUP_HTML = """
             <h2>{{ title }}</h2>
             <p class="muted">Showing up to {{ rows|length }} of {{ total }}.</p>
             <table>
-                <thead><tr><th>Path</th><th>Size</th></tr></thead>
+                <thead><tr><th scope="col">Path</th><th scope="col">Size</th></tr></thead>
                 <tbody>
                     {% for row in rows %}
                         <tr><td><code>{{ row.relative }}</code></td><td>{{ row.size_label }}</td></tr>
@@ -3835,14 +3844,14 @@ JOBS_HTML = """
         <table>
             <thead>
                 <tr>
-                    <th>ID</th>
-                    <th>Job</th>
-                    <th>Server</th>
-                    <th>Status</th>
-                    <th>Requested By</th>
-                    <th>Created</th>
-                    <th>Finished</th>
-                    <th>Result / Error</th>
+                    <th scope="col">ID</th>
+                    <th scope="col">Job</th>
+                    <th scope="col">Server</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Requested By</th>
+                    <th scope="col">Created</th>
+                    <th scope="col">Finished</th>
+                    <th scope="col">Result / Error</th>
                 </tr>
             </thead>
             <tbody>
@@ -3893,7 +3902,7 @@ PRIVACY_HTML = """
         .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
         th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
-        input, select, button, textarea { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 15px; padding: 9px 10px; }
+        input, select, button, textarea { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 1rem; padding: 8px 10px; }
         button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; }
         .danger { background: #e45d68; color: white; }
         .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-bottom: 16px; padding: 12px; text-align: center; }
@@ -3931,15 +3940,15 @@ PRIVACY_HTML = """
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <table>
                 <tbody>
-                    <tr><th>Server</th><td>
-                        <select name="guild_id">
+                    <tr><th scope="row">Server</th><td>
+                        <select aria-label="Server" name="guild_id">
                             {% for guild in guild_options %}
                                 <option value="{{ guild.id }}">{{ guild.name }} ({{ guild.id }})</option>
                             {% endfor %}
                         </select>
                     </td></tr>
-                    <tr><th>User ID</th><td><input name="user_id" placeholder="Discord user ID" required></td></tr>
-                    <tr><th>Delete confirmation</th><td><input name="confirm_delete" placeholder="Type DELETE before deleting"></td></tr>
+                    <tr><th scope="row">User ID</th><td><input aria-label="User ID" name="user_id" placeholder="Discord user ID" required></td></tr>
+                    <tr><th scope="row">Delete confirmation</th><td><input aria-label="Delete confirmation" name="confirm_delete" placeholder="Type DELETE before deleting"></td></tr>
                 </tbody>
             </table>
             <button type="submit" name="action" value="export">Export User Data</button>
@@ -3957,12 +3966,12 @@ PRIVACY_HTML = """
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="action" value="purge_server">
             <table><tbody>
-                <tr><th>Server</th><td><select name="guild_id">
+                <tr><th scope="row">Server</th><td><select aria-label="Server" name="guild_id">
                     {% for guild in guild_options %}
                         <option value="{{ guild.id }}">{{ guild.name }} ({{ guild.id }})</option>
                     {% endfor %}
                 </select></td></tr>
-                <tr><th>Confirmation</th><td><input name="confirm_purge" placeholder="Type PURGE SERVER"></td></tr>
+                <tr><th scope="row">Confirmation</th><td><input aria-label="Confirmation" name="confirm_purge" placeholder="Type PURGE SERVER"></td></tr>
             </tbody></table>
             <button class="danger" type="submit" onclick="return confirm('Permanently purge this server section?');">Purge Server Section</button>
         </form>
@@ -3972,7 +3981,7 @@ PRIVACY_HTML = """
     <section class="panel">
         <h2>Recent Privacy Actions</h2>
         <table>
-            <thead><tr><th>Server</th><th>User</th><th>Action</th><th>Actor</th><th>Details</th><th>Created</th></tr></thead>
+            <thead><tr><th scope="col">Server</th><th scope="col">User</th><th scope="col">Action</th><th scope="col">Actor</th><th scope="col">Details</th><th scope="col">Created</th></tr></thead>
             <tbody>
                 {% for action in actions %}
                     <tr>
@@ -4012,7 +4021,7 @@ ANALYTICS_HTML = """
         .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
         table { border-collapse: collapse; width: 100%; }
         th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; }
-        select, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 15px; padding: 9px 10px; }
+        select, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 1rem; padding: 8px 10px; }
         button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; }
         .muted { color: var(--ui-muted, #a8adb8); }
         code { color: var(--ui-text, #cdd7ff); }
@@ -4076,7 +4085,7 @@ ANALYTICS_HTML = """
         <div class="panel">
             <h2>Recent Game Answers</h2>
             <table>
-                <thead><tr><th>Answer</th><th>Category</th><th>Source</th><th>Used</th></tr></thead>
+                <thead><tr><th scope="col">Answer</th><th scope="col">Category</th><th scope="col">Source</th><th scope="col">Used</th></tr></thead>
                 <tbody>
                     {% for row in answer_history %}
                         <tr><td>{{ row.answer_display }}</td><td>{{ row.category or "-" }}</td><td>{{ row.source }}</td><td>{{ row.created_at }}</td></tr>
@@ -4108,7 +4117,7 @@ MONTHLY_REPORT_HTML = """
         .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
         table { border-collapse: collapse; width: 100%; }
         th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
-        select, input, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 15px; padding: 9px 10px; }
+        select, input, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 1rem; padding: 8px 10px; }
         button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; }
         .muted { color: var(--ui-muted, #a8adb8); }
         code { color: var(--ui-text, #cdd7ff); }
@@ -4147,7 +4156,7 @@ MONTHLY_REPORT_HTML = """
         <div class="panel">
             <h2>Top Submissions</h2>
             <table>
-                <thead><tr><th>Rank</th><th>User</th><th>Category</th><th>Votes</th><th>Submission</th></tr></thead>
+                <thead><tr><th scope="col">Rank</th><th scope="col">User</th><th scope="col">Category</th><th scope="col">Votes</th><th scope="col">Submission</th></tr></thead>
                 <tbody>
                     {% for row in top_submissions %}
                         <tr><td>{{ loop.index }}</td><td>{{ row.username }}</td><td>{{ row.category or "Uncategorized" }}</td><td>{{ row.stars }}</td><td><a href="{{ url_for('index', key=admin_key, q=row.id, guild_id=row.guild_id or 'all') }}">#{{ row.id }}</a></td></tr>
@@ -4158,7 +4167,7 @@ MONTHLY_REPORT_HTML = """
         <div class="panel">
             <h2>Top Guessers</h2>
             <table>
-                <thead><tr><th>Rank</th><th>User</th><th>Points</th><th>Server</th></tr></thead>
+                <thead><tr><th scope="col">Rank</th><th scope="col">User</th><th scope="col">Points</th><th scope="col">Server</th></tr></thead>
                 <tbody>
                     {% for row in top_guessers %}
                         <tr><td>{{ loop.index }}</td><td>{{ row.username }}</td><td>{{ row.points }}</td><td>{{ guild_names.get(row.guild_id, row.guild_id) }}</td></tr>
@@ -4170,7 +4179,7 @@ MONTHLY_REPORT_HTML = """
     <section class="panel">
         <h2>Activity</h2>
         <table>
-            <thead><tr><th>Metric</th><th>Value</th></tr></thead>
+            <thead><tr><th scope="col">Metric</th><th scope="col">Value</th></tr></thead>
             <tbody>
                 {% for row in activity %}
                     <tr><td>{{ row.label }}</td><td>{{ row.value }}</td></tr>
@@ -4197,7 +4206,7 @@ POLLS_HTML = """
         .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 16px 0; padding: 16px; }
         table { border-collapse: collapse; width: 100%; }
         th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
-        input, textarea, select, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; font-size: 15px; padding: 9px 10px; width: 100%; }
+        input, textarea, select, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; font-size: 1rem; padding: 8px 10px; width: 100%; }
         button { background: #4f46e5; color: white; cursor: pointer; font-weight: bold; margin-top: 8px; }
         .inline { display: inline; }
         .inline button { width: auto; }
@@ -4251,7 +4260,7 @@ POLLS_HTML = """
     <section class="panel">
         <h2>Manage Polls</h2>
         <table>
-            <thead><tr><th>ID</th><th>Server</th><th>Question</th><th>Status</th><th>Results</th><th>Actions</th></tr></thead>
+            <thead><tr><th scope="col">ID</th><th scope="col">Server</th><th scope="col">Question</th><th scope="col">Status</th><th scope="col">Results</th><th scope="col">Actions</th></tr></thead>
             <tbody>
                 {% for poll in polls %}
                     <tr>
@@ -4380,7 +4389,7 @@ RELEASES_HTML = """
     <section class="panel">
         <h2>Recent Experimental Versions</h2>
         <table>
-            <thead><tr><th>Version</th><th>Published</th><th>Type</th></tr></thead>
+            <thead><tr><th scope="col">Version</th><th scope="col">Published</th><th scope="col">Type</th></tr></thead>
             <tbody>
                 {% for release in recent_releases %}
                     <tr>
@@ -4419,7 +4428,7 @@ RELEASES_HTML = """
             user must have permission to restart the SDAC systemd services.
         </p>
         <table>
-            <thead><tr><th>Snapshot</th><th>Modified</th></tr></thead>
+            <thead><tr><th scope="col">Snapshot</th><th scope="col">Modified</th></tr></thead>
             <tbody>
                 {% for snapshot in snapshots %}
                     <tr><td><code>{{ snapshot.name }}</code></td><td>{{ snapshot.modified }}</td></tr>
@@ -4452,7 +4461,7 @@ GO_LIVE_CHECKLIST_HTML = """
         .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
         .metric { background: var(--ui-surface, #111318); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; padding: 14px; }
         .metric strong { display: block; font-size: 1.7rem; }
-        .metric span { color: var(--ui-muted, #a8adb8); display: block; font-size: .78rem; font-weight: 800; text-transform: uppercase; }
+        .metric span { color: var(--ui-muted, #a8adb8); display: block; font-size: .75rem; font-weight: 800; text-transform: uppercase; }
         table { border-collapse: collapse; width: 100%; }
         th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
         .ok { color: var(--ui-success-text, #63c174); font-weight: bold; }
@@ -4488,7 +4497,7 @@ GO_LIVE_CHECKLIST_HTML = """
     <section class="panel">
         <h2>Checklist</h2>
         <table>
-            <thead><tr><th>Area</th><th>Status</th><th>Details</th><th>Next Step</th></tr></thead>
+            <thead><tr><th scope="col">Area</th><th scope="col">Status</th><th scope="col">Details</th><th scope="col">Next Step</th></tr></thead>
             <tbody>
                 {% for item in checklist %}
                     <tr>
@@ -4560,7 +4569,7 @@ RELEASE_CHECKLIST_HTML = """
         <h2>Ready Score: {{ score }} / {{ max_score }}</h2>
         <p class="muted">Use this before promoting an experimental build to an official or full release.</p>
         <table>
-            <thead><tr><th>Area</th><th>Status</th><th>What To Check</th></tr></thead>
+            <thead><tr><th scope="col">Area</th><th scope="col">Status</th><th scope="col">What To Check</th></tr></thead>
             <tbody>
                 {% for item in checklist %}
                     <tr>
@@ -4638,7 +4647,7 @@ CONFIG_DIFF_HTML = """
     <section class="panel">
         <h2>Changes</h2>
         <table>
-            <thead><tr><th>Field</th><th>Current</th><th>Imported</th></tr></thead>
+            <thead><tr><th scope="col">Field</th><th scope="col">Current</th><th scope="col">Imported</th></tr></thead>
             <tbody>
                 {% for row in diff_rows %}
                     <tr>
@@ -4693,7 +4702,7 @@ INSTALL_DOCTOR_HTML = """
     <section class="panel">
         <h2>Score: {{ report.score }} / {{ report.max_score }}</h2>
         <table>
-            <thead><tr><th>Check</th><th>Status</th><th>Details</th></tr></thead>
+            <thead><tr><th scope="col">Check</th><th scope="col">Status</th><th scope="col">Details</th></tr></thead>
             <tbody>
                 {% for check in report.checks %}
                     <tr>
@@ -4782,7 +4791,7 @@ APPROVALS_HTML = """
             are queued here and must be approved by a different dashboard admin.
         </p>
         <table>
-            <thead><tr><th>ID</th><th>Action</th><th>Target</th><th>Requested By</th><th>Status</th><th>Payload</th><th>Result</th><th>Actions</th></tr></thead>
+            <thead><tr><th scope="col">ID</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Requested By</th><th scope="col">Status</th><th scope="col">Payload</th><th scope="col">Result</th><th scope="col">Actions</th></tr></thead>
             <tbody>
                 {% for item in actions %}
                     <tr>
@@ -4830,7 +4839,7 @@ ADMIN_OVERVIEW_HTML = """
         body { background: var(--ui-raised, #0f172a); color: var(--ui-text, #f8fafc); font-family: Arial, sans-serif; margin: 0; padding: 24px; }
         main { margin: 0 auto; width: min(100%, 1180px); }
         .toolbar { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
-        select, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 15px; padding: 9px 10px; }
+        select, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 1rem; padding: 8px 10px; }
         button { background: #4f46e5; color: white; cursor: pointer; font-weight: bold; }
         .muted { color: var(--ui-muted, #94a3b8); }
     </style>
@@ -4900,7 +4909,7 @@ STAFF_HOME_HTML = """
         h2 { margin: 0 0 12px; }
         .muted { color: var(--ui-muted, #94a3b8); }
         .toolbar { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-        select, button, .button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; font-size: 15px; padding: 9px 10px; }
+        select, button, .button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; font-size: 1rem; padding: 8px 10px; }
         select { background: var(--ui-raised, #111827); color: var(--ui-text, #f8fafc); min-width: 240px; }
         button, .button { background: #4f46e5; color: #fff; cursor: pointer; display: inline-block; font-weight: 800; text-decoration: none; }
         .button.secondary { background: var(--ui-raised, #1f2937); }
@@ -4909,7 +4918,7 @@ STAFF_HOME_HTML = """
         .panel { background: var(--ui-raised, #111827); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 16px 0; padding: 16px; }
         .card { background: var(--ui-raised, #0b1220); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; min-height: 92px; padding: 14px; }
         .card strong { display: block; font-size: 1.65rem; line-height: 1.1; }
-        .card span { color: var(--ui-muted, #94a3b8); display: block; font-size: .78rem; font-weight: 800; margin-top: 6px; text-transform: uppercase; }
+        .card span { color: var(--ui-muted, #94a3b8); display: block; font-size: .75rem; font-weight: 800; margin-top: 6px; text-transform: uppercase; }
         .status { border-left: 4px solid #38bdf8; }
         .status.warn { border-left-color: #f59e0b; }
         .status.danger { border-left-color: #fb7185; }
@@ -4947,22 +4956,22 @@ STAFF_HOME_HTML = """
     {% if release_banner %}
     <section class="panel">
         <h2>Release Banner</h2>
-        <div class="grid">
-            <div class="card"><strong>{{ release_banner.installed }}</strong><span>Running Version</span></div>
-            <div class="card"><strong>{{ release_banner.experimental }}</strong><span>Latest Experimental</span></div>
-            <div class="card"><strong>{{ release_banner.official }}</strong><span>Latest Official</span></div>
-        </div>
+        <dl class="sdac-stats">
+            <div><dt>Running version</dt><dd>{{ release_banner.installed }}</dd></div>
+            <div><dt>Latest experimental</dt><dd>{{ release_banner.experimental }}</dd></div>
+            <div><dt>Latest official</dt><dd>{{ release_banner.official }}</dd></div>
+        </dl>
         <p class="muted">{{ release_banner.detail }}</p>
     </section>
     {% endif %}
 
     <section class="panel">
         <h2>At A Glance</h2>
-        <div class="grid">
+        <dl class="sdac-stats">
             {% for card in cards %}
-                <div class="card"><strong>{{ card.value }}</strong><span>{{ card.label }}</span></div>
+                <div><dt>{{ card.label }}</dt><dd>{% if card.url %}<a href="{{ card.url }}">{{ card.value }}</a>{% else %}{{ card.value }}{% endif %}{% if card.note %} <small>{{ card.note }}</small>{% endif %}</dd></div>
             {% endfor %}
-        </div>
+        </dl>
     </section>
 
     <section class="panel">
@@ -5032,7 +5041,7 @@ RELEASE_CENTER_BODY = """
 <section class="panel">
     <h2>Launch Checks</h2>
     <table>
-        <thead><tr><th>Area</th><th>Status</th><th>Detail</th></tr></thead>
+        <thead><tr><th scope="col">Area</th><th scope="col">Status</th><th scope="col">Detail</th></tr></thead>
         <tbody>
             {% for item in checklist %}
                 <tr><td>{{ item.label }}</td><td class="{{ 'ok' if item.ok else ('warn' if item.severity == 'warning' else 'bad') }}">{{ item.state }}</td><td>{{ item.detail }}</td></tr>
@@ -5153,7 +5162,7 @@ ADMIN_SIMPLE_TOOLS_HTML = """
         .bad { color: #fb7185; font-weight: bold; }
         table { border-collapse: collapse; width: 100%; }
         th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
-        input, select, textarea, button { background: var(--ui-raised, #1f2937); border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; color: var(--ui-text, #f8fafc); font-size: 15px; padding: 9px 10px; }
+        input, select, textarea, button { background: var(--ui-raised, #1f2937); border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; color: var(--ui-text, #f8fafc); font-size: 1rem; padding: 8px 10px; }
         textarea { min-height: 76px; width: 100%; }
         button, .button { background: #4f46e5; color: white; cursor: pointer; display: inline-block; font-weight: bold; text-decoration: none; }
         .button.secondary, button.secondary { background: var(--ui-raised, #1f2937); }
@@ -5198,13 +5207,13 @@ THEME_HTML = """
         .panel { background: var(--ui-raised, #111827); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 16px 0; padding: 16px; }
         .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
         label { display: block; font-weight: bold; margin: 10px 0 6px; }
-        input, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; font-size: 15px; padding: 10px; width: 100%; }
-        input[type="color"] { appearance: auto; background: transparent; height: 46px; padding: 3px; }
+        input, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; font-size: 1rem; padding: 10px; width: 100%; }
+        input[type="color"] { appearance: auto; background: transparent; height: 46px; padding: 4px; }
         input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
         input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 5px; }
         .color-field { background: var(--ui-raised, #0b1220); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; padding: 12px; }
         .color-field label { align-items: center; display: flex; justify-content: space-between; margin-top: 0; }
-        .color-field code { color: var(--ui-muted, #cbd5e1); font-size: 12px; font-weight: 700; }
+        .color-field code { color: var(--ui-muted, #cbd5e1); font-size: .75rem; font-weight: 700; }
         .color-field .use-color { font-weight: normal; justify-content: flex-start; gap: 8px; margin: 8px 0 0; }
         .color-field .use-color input { width: auto; }
         input[type="file"] { background: var(--ui-input-bg, #2b3038); color: var(--ui-text, #e5e7eb); }
@@ -5284,7 +5293,7 @@ LAYOUT_HTML = """
         .panel { background: var(--ui-raised, #111827); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 16px 0; padding: 16px; }
         .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
         label { display: block; font-weight: bold; margin: 10px 0 6px; }
-        input, select, button { background: var(--ui-raised, #1f2937); border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; color: var(--ui-text, #f8fafc); font-size: 15px; padding: 10px; width: 100%; }
+        input, select, button { background: var(--ui-raised, #1f2937); border: 1px solid var(--ui-border, #30333b); border-radius: 7px; box-sizing: border-box; color: var(--ui-text, #f8fafc); font-size: 1rem; padding: 10px; width: 100%; }
         button { background: #4f46e5; color: white; cursor: pointer; font-weight: bold; margin-top: 16px; }
         .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin-bottom: 14px; padding: 12px; }
         .editor-shell { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) minmax(320px, 360px); }
@@ -5310,8 +5319,8 @@ LAYOUT_HTML = """
             padding: calc(var(--sdac-panel-padding) * .78);
             transition: flex-basis .18s ease, padding .18s ease;
         }
-        .preview-sidebar strong { display: block; font-size: .95rem; margin-bottom: 8px; }
-        .preview-sidebar span { color: var(--sdac-muted); display: block; font-size: .72rem; margin-bottom: var(--sdac-layout-gap); }
+        .preview-sidebar strong { display: block; font-size: 1rem; margin-bottom: 8px; }
+        .preview-sidebar span { color: var(--sdac-muted); display: block; font-size: .75rem; margin-bottom: var(--sdac-layout-gap); }
         .preview-nav-line { background: color-mix(in srgb, var(--sdac-text) 14%, transparent); border-radius: var(--sdac-card-radius); height: 18px; margin: 8px 0; }
         .preview-nav-line.active { background: linear-gradient(90deg, var(--sdac-primary), var(--sdac-secondary)); }
         .preview-menu-actions { display: flex; gap: 8px; left: min(calc(var(--preview-sidebar-width) + 12px), calc(100% - 160px)); position: absolute; top: 12px; transition: left .18s ease; z-index: 2; }
@@ -5321,10 +5330,10 @@ LAYOUT_HTML = """
             border-radius: var(--sdac-card-radius);
             box-shadow: 0 10px 26px rgba(2, 6, 23, .26);
             color: #fff;
-            font-size: .78rem;
+            font-size: .75rem;
             font-weight: 850;
             left: auto;
-            padding: 8px 11px;
+            padding: 8px 12px;
             position: relative;
             top: auto;
             transition: left .18s ease, border-radius .18s ease;
@@ -5340,7 +5349,7 @@ LAYOUT_HTML = """
             transition: max-width .18s ease, padding .18s ease;
             width: 100%;
         }
-        .preview-heading { font-size: 1.15rem; font-weight: 850; margin-bottom: var(--sdac-layout-gap); }
+        .preview-heading { font-size: 1.25rem; font-weight: 850; margin-bottom: var(--sdac-layout-gap); }
         .preview-filter { border: 1px solid var(--sdac-border); border-radius: var(--sdac-card-radius); margin-bottom: var(--sdac-layout-gap); padding: calc(var(--sdac-panel-padding) * .55); text-align: center; }
         .preview-inner { align-items: stretch; display: grid; gap: var(--sdac-layout-gap); grid-template-columns: repeat(12, minmax(0, 1fr)); position: relative; }
         .preview-card { background: var(--sdac-surface); border: 1px solid var(--sdac-border); border-radius: var(--sdac-card-radius); cursor: grab; min-height: 104px; padding: var(--sdac-panel-padding); user-select: none; }
@@ -5348,7 +5357,7 @@ LAYOUT_HTML = """
         .preview-card.is-selected { outline: 2px solid var(--sdac-accent); outline-offset: 2px; }
         .preview-card.is-dragging { opacity: .42; }
         .preview-card strong { display: block; font-size: var(--item-font-size, 1.6rem); line-height: 1.1; }
-        .preview-card span { color: var(--sdac-muted); display: block; font-size: .8rem; font-weight: 750; margin-top: 6px; text-transform: uppercase; }
+        .preview-card span { color: var(--sdac-muted); display: block; font-size: .75rem; font-weight: 750; margin-top: 6px; text-transform: uppercase; }
         .preview-card[data-width="small"] { grid-column: span 3; }
         .preview-card[data-width="medium"] { grid-column: span 4; }
         .preview-card[data-width="wide"] { grid-column: span 6; }
@@ -5361,7 +5370,7 @@ LAYOUT_HTML = """
         .preview-card.is-selected { outline: 2px solid var(--sdac-accent); outline-offset: 2px; }
         .preview-card[data-locked="true"],
         .preview-editable-control[data-locked="true"] { cursor: not-allowed; }
-        .preview-card[data-locked="true"]::after { content: "Locked"; color: var(--sdac-muted); display: block; font-size: .72rem; font-weight: 800; margin-top: 10px; }
+        .preview-card[data-locked="true"]::after { content: "Locked"; color: var(--sdac-muted); display: block; font-size: .75rem; font-weight: 800; margin-top: 10px; }
         .item-list { display: grid; gap: 8px; margin: 10px 0 14px; }
         .item-list button { align-items: center; background: var(--ui-raised, #111827); border: 1px solid var(--ui-border, #30333b); display: flex; justify-content: space-between; margin: 0; text-align: left; }
         .item-list button.is-selected { background: linear-gradient(90deg, var(--sdac-primary), var(--sdac-secondary)); }
@@ -5802,7 +5811,7 @@ OWNER_PORTAL_HTML = """
         .server { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 12px; margin: 16px 0; padding: 16px; }
         table { border-collapse: collapse; width: 100%; }
         th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
-        input, button, textarea { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 15px; margin: 4px 0; padding: 9px 10px; width: min(100%, 560px); }
+        input, button, textarea { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 1rem; margin: 4px 0; padding: 8px 10px; width: min(100%, 560px); }
         textarea { min-height: 76px; }
         button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; width: auto; }
         .danger { background: #e45d68; color: #19080b; }
@@ -5899,7 +5908,7 @@ SERVER_HEALTH_CARDS_HTML = """
         .health-metric { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); }
         .health-pill { background: var(--ui-surface, #111318); border: 1px solid var(--ui-border, #30333b); border-radius: 10px; display: grid; gap: 4px; grid-template-columns: minmax(0, 1fr); min-height: 0; padding: 10px; }
         .health-pill strong, .health-pill span { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
-        .health-pill .health-value { font-size: 1.1rem; font-weight: 850; line-height: 1.1; }
+        .health-pill .health-value { font-size: 1.25rem; font-weight: 850; line-height: 1.1; }
         .health-pill .muted { line-height: 1.2; }
         .ok { color: var(--ui-success-text, #63c174); font-weight: bold; }
         .bad { color: #e45d68; font-weight: bold; }
@@ -6029,7 +6038,7 @@ PUBLIC_STATS_HTML = """
     <section class="panel">
         <h2>Top Servers</h2>
         <table>
-            <thead><tr><th>Server</th><th>Submissions</th><th>Guess Points</th></tr></thead>
+            <thead><tr><th scope="col">Server</th><th scope="col">Submissions</th><th scope="col">Guess Points</th></tr></thead>
             <tbody>
                 {% for row in servers %}
                     <tr>
@@ -6046,7 +6055,7 @@ PUBLIC_STATS_HTML = """
     <section class="panel">
         <h2>Monthly Winners</h2>
         <table>
-            <thead><tr><th>Month</th><th>User</th><th>Points</th></tr></thead>
+            <thead><tr><th scope="col">Month</th><th scope="col">User</th><th scope="col">Points</th></tr></thead>
             <tbody>
                 {% for row in winners %}
                     <tr><td>{{ row.month }}</td><td>{{ row.username }}</td><td>{{ row.points }}</td></tr>
@@ -6096,7 +6105,7 @@ PRODUCTION_HEALTH_HTML = """
     <section class="panel">
         <h2>Score: {{ score }} / {{ max_score }}</h2>
         <table>
-            <thead><tr><th>Check</th><th>Status</th><th>Details</th></tr></thead>
+            <thead><tr><th scope="col">Check</th><th scope="col">Status</th><th scope="col">Details</th></tr></thead>
             <tbody>
                 {% for check in checks %}
                     <tr>
@@ -6173,7 +6182,7 @@ MODERATION_HTML = """
             <button type="submit">Mark Selected Reviewed</button>
         </form>
         <table>
-            <thead><tr><th>Select</th><th>Report</th><th>Submission</th><th>Server</th><th>Reporter</th><th>Reason</th><th>Created</th><th>Action</th></tr></thead>
+            <thead><tr><th scope="col">Select</th><th scope="col">Report</th><th scope="col">Submission</th><th scope="col">Server</th><th scope="col">Reporter</th><th scope="col">Reason</th><th scope="col">Created</th><th scope="col">Action</th></tr></thead>
             <tbody>
                 {% for report in reports %}
                     <tr>
@@ -6205,7 +6214,7 @@ MODERATION_HTML = """
     <section class="panel">
         <h2>Review Queue</h2>
         <table>
-            <thead><tr><th>ID</th><th>Server</th><th>Status</th><th>User</th><th>Category</th><th>Media</th><th>Text</th><th>Created</th><th>Actions</th></tr></thead>
+            <thead><tr><th scope="col">ID</th><th scope="col">Server</th><th scope="col">Status</th><th scope="col">User</th><th scope="col">Category</th><th scope="col">Media</th><th scope="col">Text</th><th scope="col">Created</th><th scope="col">Actions</th></tr></thead>
             <tbody>
                 {% for post in pending_posts %}
                     <tr>
@@ -6261,7 +6270,7 @@ MODERATION_HTML = """
     <section class="panel">
         <h2>Recent Moderation History</h2>
         <table>
-            <thead><tr><th>Submission</th><th>Server</th><th>Action</th><th>Actor</th><th>Details</th><th>Created</th></tr></thead>
+            <thead><tr><th scope="col">Submission</th><th scope="col">Server</th><th scope="col">Action</th><th scope="col">Actor</th><th scope="col">Details</th><th scope="col">Created</th></tr></thead>
             <tbody>
                 {% for row in history %}
                     <tr>
@@ -6420,7 +6429,7 @@ ONBOARDING_HTML = """
     <section class="server">
         <h2>Setup Templates</h2>
         <table>
-            <thead><tr><th>Template</th><th>Best For</th><th>How To Apply</th></tr></thead>
+            <thead><tr><th scope="col">Template</th><th scope="col">Best For</th><th scope="col">How To Apply</th></tr></thead>
             <tbody>
                 {% for template in setup_templates %}
                     <tr>
@@ -6462,9 +6471,9 @@ ONBOARDING_HTML = """
             <table>
                 <thead>
                     <tr>
-                        <th>Status</th>
-                        <th>Item</th>
-                        <th>How to fix</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Item</th>
+                        <th scope="col">How to fix</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -6801,7 +6810,7 @@ SEASONS_HTML = """
         .panel { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 0.75rem; margin: clamp(0.75rem, 2vw, 1rem) 0; padding: clamp(0.85rem, 2vw, 1rem); }
         table { border-collapse: collapse; width: 100%; }
         th, td { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px; text-align: left; vertical-align: top; }
-        input, select, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 15px; padding: 9px 10px; }
+        input, select, button { border: 1px solid var(--ui-border, #30333b); border-radius: 7px; font-size: 1rem; padding: 8px 10px; }
         button { background: var(--ui-primary, #7c9cff); color: var(--ui-on-primary, #0b1020); cursor: pointer; font-weight: bold; }
         .notice { border: 1px solid var(--ui-border, #30333b); border-radius: 8px; margin: 0 auto 20px; padding: 12px; text-align: center; }
         .muted { color: var(--ui-muted, #a8adb8); }
@@ -6857,7 +6866,7 @@ SEASONS_HTML = """
                 <button type="submit">Close And Archive Winner</button>
             </form>
             <table>
-                <thead><tr><th>Rank</th><th>User</th><th>Correct Guesses</th></tr></thead>
+                <thead><tr><th scope="col">Rank</th><th scope="col">User</th><th scope="col">Correct Guesses</th></tr></thead>
                 <tbody>
                     {% for row in season.leaderboard %}
                         <tr><td>{{ loop.index }}</td><td>{{ row.username }}</td><td>{{ row.points }}</td></tr>
@@ -6897,7 +6906,7 @@ LIVE_STATUS_BODY = """
 </section>
 <section class="panel">
     <h2>Next Scheduled Games</h2>
-    <table><thead><tr><th>ID</th><th>Server</th><th>Channel</th><th>Status</th><th>Starts</th><th>Details</th></tr></thead><tbody>
+    <table><thead><tr><th scope="col">ID</th><th scope="col">Server</th><th scope="col">Channel</th><th scope="col">Status</th><th scope="col">Starts</th><th scope="col">Details</th></tr></thead><tbody>
         {% for row in scheduled_rows %}
             <tr><td>#{{ row.id }}</td><td>{{ row.guild_name }}</td><td>{{ row.channel_id }}</td><td>{{ row.status }}</td><td>{{ row.starts_at }}</td><td>{{ row.detail }}</td></tr>
         {% else %}
@@ -6919,7 +6928,7 @@ BACKUP_EXPORTS_BODY = """
 </section>
 <section class="panel">
     <h2>Database Backups</h2>
-    <table><thead><tr><th>Name</th><th>Size</th><th>Modified</th><th>Download</th></tr></thead><tbody>
+    <table><thead><tr><th scope="col">Name</th><th scope="col">Size</th><th scope="col">Modified</th><th scope="col">Download</th></tr></thead><tbody>
     {% for backup in backups %}
         <tr><td><code>{{ backup.name }}</code></td><td>{{ backup.size }}</td><td>{{ backup.modified }}</td><td><a href="{{ url_for('download_backup', name=backup.name, key=admin_key) }}">Download</a></td></tr>
     {% else %}
@@ -6940,7 +6949,7 @@ COMMUNITY_LISTING_HTML = """
     <style>
         :root { --bg: #071324; --panel: rgba(13, 25, 45, 0.92); --border: #24436f; --text: #f4f7ff; --muted: #aebbd1; --accent: #18d5ff; --accent2: #8b5cff; --danger: #ff5c7a; }
         * { box-sizing: border-box; }
-        body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 80% 0%, rgba(139, 92, 255, 0.18), transparent 34rem), var(--ui-bg, #071324); color: var(--text); font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+        body { margin: 0; min-height: 100vh; min-height: 100dvh; background: radial-gradient(circle at 80% 0%, rgba(139, 92, 255, 0.18), transparent 34rem), var(--ui-bg, #071324); color: var(--text); font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
         main { width: min(92vw, 76rem); margin: 0 auto; padding: clamp(0.85rem, 2.5vw, 2rem); }
         h1 { margin: 0 0 0.45rem; font-size: clamp(2rem, 5vw, 4rem); }
         h2 { margin: 0 0 1rem; }
@@ -7186,7 +7195,7 @@ COMMUNITY_APPROVAL_BODY = """
 <section class="panel">
     <h2>Submitted Events And Meetups</h2>
     <table>
-        <thead><tr><th>ID</th><th>Category</th><th>Details</th><th>Submitter</th><th>Status</th><th>Actions</th></tr></thead>
+        <thead><tr><th scope="col">ID</th><th scope="col">Category</th><th scope="col">Details</th><th scope="col">Submitter</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
         <tbody>
             {% for post in posts %}
                 <tr>
@@ -7252,7 +7261,7 @@ COMMUNITY_QUOTES_HTML = """
     <style>
         :root { --bg: #071324; --panel: rgba(13, 25, 45, 0.92); --border: #24436f; --text: #f4f7ff; --muted: #aebbd1; --accent: #18d5ff; --accent2: #8b5cff; --danger: #ff5c7a; }
         * { box-sizing: border-box; }
-        body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 80% 0%, rgba(139, 92, 255, 0.18), transparent 34rem), var(--bg); color: var(--text); font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+        body { margin: 0; min-height: 100vh; min-height: 100dvh; background: radial-gradient(circle at 80% 0%, rgba(139, 92, 255, 0.18), transparent 34rem), var(--bg); color: var(--text); font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
         main { width: min(92vw, 76rem); margin: 0 auto; padding: clamp(0.85rem, 2.5vw, 2rem); }
         h1 { margin: 0 0 0.45rem; font-size: clamp(2rem, 5vw, 4rem); }
         h2 { margin: 0 0 1rem; }
@@ -7404,7 +7413,7 @@ QUOTE_APPROVAL_BODY = """
     <h2>Community Quote Review</h2>
     <div style="overflow-x:auto">
     <table>
-        <thead><tr><th>ID</th><th>Quote</th><th>Submitter</th><th>Status</th><th>Review</th></tr></thead>
+        <thead><tr><th scope="col">ID</th><th scope="col">Quote</th><th scope="col">Submitter</th><th scope="col">Status</th><th scope="col">Review</th></tr></thead>
         <tbody>
         {% for quote in quotes %}
             <tr>
@@ -7447,7 +7456,7 @@ APP_LOGIN_COMPLETE_HTML = """
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Return to Sana-Chan</title>
   <style>
-    body { background: var(--ui-raised, #0f172a); color: var(--ui-text, #f8fafc); font-family: Arial, sans-serif; margin: 0; min-height: 100vh; display: grid; place-items: center; }
+    body { background: var(--ui-raised, #0f172a); color: var(--ui-text, #f8fafc); font-family: Arial, sans-serif; margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; }
     main { max-width: 480px; padding: 24px; text-align: center; }
     a { background: #2563eb; border-radius: 8px; color: #fff; display: inline-block; font-weight: 700; margin-top: 16px; padding: 12px 16px; text-decoration: none; }
     p { color: #cbd5e1; line-height: 1.5; }
