@@ -62,6 +62,7 @@ ADMIN_SECTIONS = [
             ("Categories", "admin_category_manager", {}),
             ("Permissions", "admin_permission_health", {}),
             ("Bot Health", "admin_bot_health", {}),
+            ("Bot Access", "admin_bot_access", {}),
             ("Discord Panels", "admin_discord_panels", {}),
             ("Theme", "admin_theme", {}),
             ("Setup Checklist", "admin_setup_checklist", {}),

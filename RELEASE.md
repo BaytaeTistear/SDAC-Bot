@@ -1,3 +1,14 @@
+# Sana-Chan Version 4.8.13 Experimental
+
+Version 4.8.13 adds a page that checks what Sana-Chan can actually do in a server.
+
+- **New Bot Access page** (Server Owner → More → **Bot Access**). It reads Sana's roles and permissions live from Discord and shows:
+  - **Her roles**, and which is her highest. She can only hand out roles below it.
+  - **Server-wide permissions** she needs (View Audit Log, Manage Roles, Manage Messages, Change Nickname, Use External Emojis) and what each one is for.
+  - **Every channel set up for her** (submit, error, categories, event log, level announcements and more), with any missing permission in that channel, including ones blocked by channel overrides. Deleted channels are flagged.
+  - **Every role she hands out** (level rewards, reaction roles, Member of the Week), and whether she can actually give it. A role above her own, one Discord manages, or one that was deleted is flagged with how to fix it.
+- The Bot Health page links to it when a permission is missing.
+
 # Sana-Chan Version 4.8.12 Experimental
 
 Version 4.8.12 lets you search the event log by role.

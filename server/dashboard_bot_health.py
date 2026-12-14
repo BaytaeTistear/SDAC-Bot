@@ -99,7 +99,7 @@ PAGE_TEMPLATE = """
   {% else %}
   <p>No problems recorded{% if not include_resolved %} that still need fixing{% endif %}. Missing permissions, failed reposts and Discord rate limits show here as they happen.</p>
   {% endif %}
-  <p><small>Missing a permission? <a href="{{ url_for('admin_permission_health') }}">Check the bot's permissions</a> for each channel.</small></p>
+  <p><small>Missing a permission? <a href="{{ url_for('admin_bot_access', guild_id=selected if selected != 'all' else None) }}">Check what Sana can do</a>, read live from Discord.</small></p>
 </section>
 
 <section aria-labelledby="bh-cooldowns">

@@ -693,6 +693,7 @@ ADMIN_ENDPOINT_GUILD_ROLE_REQUIREMENTS = {
     "admin_permission_health": "owner",
     "admin_bot_health": "owner",
     "admin_bot_health_resolve": "owner",
+    "admin_bot_access": "owner",
     "admin_config_history": "owner",
     "admin_theme": "owner",
     "admin_layout": "owner",
@@ -20393,6 +20394,7 @@ from dashboard_site_editor import create_site_editor_blueprint, get_published_pa
 from dashboard_custom_pages import create_custom_pages_blueprint, menu_links as custom_page_menu_links
 from dashboard_public_api import register_public_api
 from dashboard_bot_health import register_bot_health
+from dashboard_bot_access import register_bot_access
 from dashboard_exports import register_exports
 from dashboard_install_assets import register_install_assets
 from dashboard_levels import create_levels_blueprint, default_fetch_mee6
@@ -20571,6 +20573,15 @@ register_bot_health(app, {
     "read_bot_status": read_bot_status,
     "admin_tool_shell": admin_tool_shell,
     "web_actor": web_actor,
+})
+
+register_bot_access(app, {
+    "require_admin_login": require_admin_login,
+    "load_config": late("load_config"),
+    "guild_options": late("guild_options"),
+    "connect_db": connect_db,
+    "admin_tool_shell": admin_tool_shell,
+    "discord_get": lambda path: late("community_discord_api")("GET", path),
 })
 
 register_public_api(app, {
