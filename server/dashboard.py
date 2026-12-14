@@ -20390,6 +20390,7 @@ def delete_submission(submission_id):
 
 from dashboard_reaction_roles import create_reaction_roles_blueprint
 from dashboard_event_log import create_event_log_blueprint
+from dashboard_mod_actions import create_mod_actions_blueprint
 from dashboard_site_editor import create_site_editor_blueprint, get_published_page_copy
 from dashboard_custom_pages import create_custom_pages_blueprint, menu_links as custom_page_menu_links
 from dashboard_public_api import register_public_api
@@ -20477,6 +20478,20 @@ app.register_blueprint(create_event_log_blueprint({
     "require_csrf_token": lambda: require_csrf_token(),
     "current_discord_user_id": lambda: current_account_discord_user_id(),
     "fetch_audit_page": lambda guild_id, action_type, before=None: event_log_audit_page(guild_id, action_type, before),
+}))
+
+
+app.register_blueprint(create_mod_actions_blueprint({
+    "ADMIN_KEY": ADMIN_KEY,
+    "require_admin_login": lambda role="moderator": require_admin_login(role),
+    "load_config": lambda: load_config(),
+    "guild_options": lambda *args, **kwargs: guild_options(*args, **kwargs),
+    "database": lambda: database(),
+    "admin_tool_shell": lambda *args, **kwargs: admin_tool_shell(*args, **kwargs),
+    "require_csrf_token": lambda: require_csrf_token(),
+    "current_discord_user_id": lambda: current_account_discord_user_id(),
+    "current_username": lambda: current_account_username(),
+    "add_admin_audit_log": lambda *args, **kwargs: add_admin_audit_log(*args, **kwargs),
 }))
 
 

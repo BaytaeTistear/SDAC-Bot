@@ -170,6 +170,139 @@ async def modalerts(interaction):
     )
 
 
+def save_mod_action(guild_id, target, action_type, reason, length_text, moderator, confirmed_repeat=False):
+    with database() as connection:
+        return record_mod_action(
+            connection, guild_id, target.id, action_type,
+            target_name=str(getattr(target, "display_name", "") or target),
+            reason=reason, length_text=length_text,
+            moderator_id=moderator.id,
+            moderator_name=str(getattr(moderator, "display_name", "") or moderator),
+            source="discord", confirmed_repeat=confirmed_repeat,
+        )
+
+
+def mod_action_saved_embed(row, target):
+    embed = discord.Embed(
+        title=f"{mod_action_label(row['action_type'])} logged",
+        description=f"For {target.mention}" + (f" · {row['length_text']}" if row["length_text"] else ""),
+        color=discord.Color.green(),
+    )
+    if row["reason"]:
+        embed.add_field(name="Reason", value=row["reason"][:1024], inline=False)
+    embed.set_footer(text="See every logged action on the website's Mod Actions page")
+    return embed
+
+
+class ConfirmRepeatActionView(discord.ui.View):
+    """Shown when the member already has this kind of action logged: the
+    moderator saves it anyway or cancels."""
+
+    def __init__(self, moderator_id, target, action_type, reason, length_text):
+        super().__init__(timeout=300)
+        self.moderator_id = moderator_id
+        self.target = target
+        self.action_type = action_type
+        self.reason = reason
+        self.length_text = length_text
+
+    async def interaction_check(self, interaction):
+        return interaction.user.id == self.moderator_id
+
+    @discord.ui.button(label="Yes, log it anyway", style=discord.ButtonStyle.danger)
+    async def confirm(self, interaction, button):
+        row = save_mod_action(
+            interaction.guild_id, self.target, self.action_type, self.reason,
+            self.length_text, interaction.user, confirmed_repeat=True,
+        )
+        audit_interaction(
+            interaction, "log_mod_action", "member", self.target.id,
+            f"Logged a repeat {self.action_type} after the warning.",
+        )
+        self.stop()
+        await interaction.response.edit_message(embed=mod_action_saved_embed(row, self.target), view=None)
+
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
+    async def cancel(self, interaction, button):
+        self.stop()
+        await interaction.response.edit_message(
+            embed=discord.Embed(description="Cancelled. Nothing was logged.", color=discord.Color.light_grey()),
+            view=None,
+        )
+
+
+class ModActionModal(discord.ui.Modal):
+    """The /modlog form: reason, and a length for timeouts and bans."""
+
+    def __init__(self, target, action_type):
+        super().__init__(title=f"Log a {mod_action_label(action_type).lower()}"[:45])
+        self.target = target
+        self.action_type = action_type
+        self.reason = discord.ui.TextInput(
+            label="Reason",
+            style=discord.TextStyle.paragraph,
+            placeholder="What happened, and why you took this action",
+            max_length=MOD_ACTION_MAX_REASON,
+        )
+        self.add_item(self.reason)
+        self.length = None
+        if action_type in MOD_ACTIONS_WITH_LENGTH:
+            self.length = discord.ui.TextInput(
+                label="Length",
+                placeholder="For example: 1 hour, 7 days, permanent",
+                required=False,
+                max_length=MOD_ACTION_MAX_LENGTH_TEXT,
+            )
+            self.add_item(self.length)
+
+    async def on_submit(self, interaction):
+        reason = str(self.reason.value or "")
+        length_text = str(self.length.value or "") if self.length else ""
+        with database() as connection:
+            earlier = earlier_mod_actions(connection, interaction.guild_id, self.target.id, self.action_type)
+        if earlier:
+            heading, lines = mod_action_repeat_warning(
+                self.action_type, getattr(self.target, "display_name", "") or str(self.target), earlier,
+            )
+            embed = discord.Embed(
+                title="Already done before",
+                description=f"**{heading}**\n" + "\n".join(f"• {line}" for line in lines)
+                + "\n\nAre you sure you want to log another one?",
+                color=discord.Color.orange(),
+            )
+            await interaction.response.send_message(
+                embed=embed,
+                view=ConfirmRepeatActionView(interaction.user.id, self.target, self.action_type, reason, length_text),
+                ephemeral=True,
+            )
+            return
+        row = save_mod_action(interaction.guild_id, self.target, self.action_type, reason, length_text, interaction.user)
+        audit_interaction(interaction, "log_mod_action", "member", self.target.id, f"Logged a {self.action_type}.")
+        await interaction.response.send_message(embed=mod_action_saved_embed(row, self.target), ephemeral=True)
+
+
+@tree.command(name="modlog", description="Log a moderation action you took (warns you if it was already done)")
+@app_commands.guild_only()
+@app_commands.default_permissions(moderate_members=True)
+@app_commands.describe(member="Who the action was taken on", action="What you did")
+@app_commands.choices(action=[
+    app_commands.Choice(name=label, value=key) for key, label, _verb in MOD_ACTION_TYPES
+])
+async def modlog(interaction, member: discord.User, action: app_commands.Choice[str]):
+    if not feature_enabled(get_guild_config(interaction.guild_id), "mod_actions"):
+        await interaction.response.send_message(service_off_message("mod_actions"), ephemeral=True)
+        return
+    with database() as connection:
+        site_moderators = site_moderator_ids(connection, interaction.guild_id)
+    if not can_get_alerts(interaction.user, site_moderators):
+        await interaction.response.send_message("The mod action log is for this server's moderators.", ephemeral=True)
+        return
+    if member.bot:
+        await interaction.response.send_message("Pick a person, not a bot.", ephemeral=True)
+        return
+    await interaction.response.send_modal(ModActionModal(member, action.value))
+
+
 @tree.command(name="setapproval", description="Configure approval-before-repost")
 @app_commands.guild_only()
 @app_commands.describe(

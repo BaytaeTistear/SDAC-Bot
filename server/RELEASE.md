@@ -1,3 +1,12 @@
+# Sana-Chan Version 4.8.15 Experimental
+
+Version 4.8.15 adds a mod action log that warns before the same action is logged twice.
+
+- **Log an action from Discord with `/modlog`.** Pick the member and the action (warning, timeout, kick, ban, unban, timeout removed or note), and a form asks for the reason, plus a length for timeouts and bans.
+- **Or from the website's new Mod Actions page** (Moderator section). It has the same form and a list of every logged action, which you can filter by member or action.
+- **Already done before? You're asked first.** If the member already has the same kind of action logged in that server, Sana shows the earlier ones (who, when and why) and asks if you're sure, with **Yes, log it anyway** or **Cancel**. Nothing is saved until you say yes, and repeats are tagged on the website. Notes never trigger the warning.
+- It's a new **Mod action log** service on the Services page, on by default. Only the server's moderators can use it.
+
 # Sana-Chan Version 4.8.14 Experimental
 
 Version 4.8.14 makes the Bot Access page tell you exactly what's wrong with a channel it can't find.

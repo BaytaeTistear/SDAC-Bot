@@ -38,6 +38,7 @@ ADMIN_SECTIONS = [
             ("Events / Meetups", "admin_community_submissions", {}),
             ("Quote Moderation", "admin_quote_submissions", {}),
             ("Event Log", "event_log.manage", {}),
+            ("Mod Actions", "mod_actions.manage", {}),
             ("Moderator Workspace", "admin_moderator_workspace", {}),
             ("Command Center", "admin_command_center", {}),
             ("Notifications", "admin_notification_center", {}),

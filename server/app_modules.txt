@@ -29,6 +29,7 @@ dashboard_event_log.py
 dashboard_exports.py
 dashboard_install_assets.py
 dashboard_levels.py
+dashboard_mod_actions.py
 dashboard_password_reset.py
 dashboard_public_api.py
 dashboard_reaction_roles.py
@@ -42,6 +43,7 @@ database_schema.py
 event_log.py
 levels.py
 mal_integration.py
+mod_actions.py
 mod_alerts.py
 observability.py
 professional_services.py

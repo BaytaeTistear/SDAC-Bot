@@ -123,6 +123,16 @@ from mod_alerts import (
     set_alert_choices,
     site_moderator_ids,
 )
+from mod_actions import (
+    ACTION_TYPES as MOD_ACTION_TYPES,
+    ACTIONS_WITH_LENGTH as MOD_ACTIONS_WITH_LENGTH,
+    MAX_LENGTH_TEXT as MOD_ACTION_MAX_LENGTH_TEXT,
+    MAX_REASON as MOD_ACTION_MAX_REASON,
+    action_label as mod_action_label,
+    earlier_actions as earlier_mod_actions,
+    record_action as record_mod_action,
+    repeat_warning as mod_action_repeat_warning,
+)
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -151,7 +161,7 @@ BACKUP_KEEP_COUNT = 30
 SCHEMA_VERSION = DATABASE_SCHEMA_VERSION
 ENABLE_ANIME_COMMANDS = os.getenv("SANA_ENABLE_ANIME_COMMANDS", os.getenv("SDAC_ENABLE_ANIME_COMMANDS", "1")).strip().casefold() not in {"0", "false", "no", "off"}
 SIMPLIFIED_SLASH_COMMANDS = os.getenv("SANA_SIMPLIFIED_COMMANDS", os.getenv("SDAC_SIMPLIFIED_COMMANDS", "1")).strip().casefold() not in {"0", "false", "no", "off"}
-CORE_SLASH_COMMANDS = {"sana", "submit", "mysubmissions", "guess", "hint", "createevent", "createmeetup", "eventlog", "modalerts", "rank", "leaderboard", "xp", "rankcolor"}
+CORE_SLASH_COMMANDS = {"sana", "submit", "mysubmissions", "guess", "hint", "createevent", "createmeetup", "eventlog", "modalerts", "modlog", "rank", "leaderboard", "xp", "rankcolor"}
 GUILD_FAST_SLASH_COMMANDS = ("createevent", "createmeetup")
 GUILD_FAST_COMMAND_OBJECTS = {}
 PROJECT_GITHUB_URL = f"https://github.com/{ORIGINAL_REPO}"
