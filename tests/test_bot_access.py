@@ -18,7 +18,8 @@ def perms(*names):
 
 
 BASIC = ("view_channel", "send_messages", "embed_links", "attach_files", "read_message_history",
-         "add_reactions", "manage_messages", "manage_roles", "change_nickname", "external_emojis")
+         "add_reactions", "manage_messages", "manage_roles", "change_nickname", "external_emojis",
+         "send_messages_in_threads")
 
 
 def guild(bot_role_perms=BASIC):
@@ -89,7 +90,7 @@ class PermissionMathTests(unittest.TestCase):
 class ReportTests(unittest.TestCase):
     def test_report_lists_every_problem(self):
         report = access.build_report(GUILD, guild(), {"roles": ["202"]}, BOT, CHANNELS, CONFIG,
-                                     [("204", "Boosters"), ("201", "Levels")])
+                                     [("204", "Boosters"), ("201", "Levels")], {"399": {"state": "gone"}})
         server = {item["name"]: item["ok"] for item in report["server"]}
         self.assertFalse(server["View Audit Log"])
         self.assertTrue(server["Manage Roles"])
@@ -109,6 +110,54 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(report["top_name"], "Sana-Chan")
         # audit log + gone channel + errors channel + pets channel + VIP + booster
         self.assertEqual(report["problems"], 6)
+
+    def test_threads_are_checked_through_their_parent_channel(self):
+        config = {"submit_channel": "501", "error_channel": "502", "categories": {"pets": "503", "old": "504"},
+                  "event_log_channel": "505"}
+        channels = [
+            {"id": "600", "name": "forum", "type": 15, "permission_overwrites": []},
+            {"id": "601", "name": "locked-down", "type": 0, "permission_overwrites": [
+                {"id": "202", "type": 0, "allow": "0", "deny": perms("send_messages")},
+            ]},
+        ]
+        found = {
+            "/users/@me": ({"id": BOT, "username": "sana"}, ""),
+            f"/guilds/{GUILD}": (guild(), ""),
+            f"/guilds/{GUILD}/members/{BOT}": ({"roles": ["202"]}, ""),
+            f"/guilds/{GUILD}/channels": (channels, ""),
+            "/channels/501": ({"id": "501", "name": "submit-here", "type": 11, "guild_id": GUILD, "parent_id": "600",
+                               "thread_metadata": {"archived": True}}, ""),
+            "/channels/502": ({"id": "502", "name": "errors", "type": 11, "guild_id": GUILD, "parent_id": "601"}, ""),
+            "/channels/503": (None, "Discord returned HTTP 404. {\"message\": \"Unknown Channel\"}"),
+            "/channels/504": (None, "Discord returned HTTP 403. {\"message\": \"Missing Access\"}"),
+            "/channels/505": ({"id": "505", "name": "elsewhere", "type": 0, "guild_id": "777"}, ""),
+        }
+        asked = []
+
+        def discord_get(path):
+            asked.append(path)
+            return found[path]
+
+        report, error = access.fetch_report(discord_get, GUILD, config, [])
+        self.assertEqual(error, "")
+        rows = {row["id"]: row for row in report["channels"]}
+        self.assertEqual(rows["501"]["state"], "ok")
+        self.assertIn("A forum post in #forum", " ".join(rows["501"]["notes"]))
+        self.assertIn("archived", " ".join(rows["501"]["notes"]))
+        # a thread only needs Send Messages in Threads, which the role still has
+        self.assertEqual(rows["502"]["state"], "ok")
+        self.assertEqual(rows["503"]["state"], "gone")
+        self.assertEqual(rows["504"]["state"], "hidden")
+        self.assertEqual(rows["505"]["state"], "elsewhere")
+        self.assertNotIn("/channels/600", asked)
+
+    def test_thread_without_threads_permission_is_flagged(self):
+        roles = guild(bot_role_perms=tuple(name for name in BASIC if name != "send_messages_in_threads"))["roles"]
+        base = access.base_permissions(GUILD, "1", roles, BOT, ["202"])
+        thread = {"id": "1", "type": 11}
+        missing, _, _ = access.check_channel(base, thread, {"id": "2", "type": 0, "permission_overwrites": []},
+                                             GUILD, BOT, ["202"])
+        self.assertEqual(missing, ["Send Messages in Threads"])
 
     def test_fetch_report_passes_discord_errors_on(self):
         def discord_get(path):
@@ -144,6 +193,7 @@ class PageTests(unittest.TestCase):
             f"/guilds/{GUILD}/members/{BOT}": {"roles": ["202"]},
             f"/guilds/{GUILD}/channels": CHANNELS,
         }
+        missing_channel = (None, "Discord returned HTTP 404.")
         config = {"guilds": {GUILD: {"guild_name": "Club", **CONFIG}}}
         ensure_site_owner(self.dashboard)
         with self.dashboard.app.test_client() as client:
@@ -154,14 +204,14 @@ class PageTests(unittest.TestCase):
                 session["sdac_admin_role"] = "bot_owner"
             with mock.patch.object(self.dashboard, "load_config", return_value=config), \
                     mock.patch.object(self.dashboard, "community_discord_api",
-                                      side_effect=lambda method, path: (responses.get(path), "")):
+                                      side_effect=lambda method, path: (responses[path], "") if path in responses else missing_channel):
                 page = client.get(f"/admin/bot-access?guild_id={GUILD}").get_data(as_text=True)
         self.assertIn("5 things to fix", page)
         self.assertIn("View Audit Log", page)
         self.assertIn("Rewarded VIP", page)
         self.assertIn("Drag Sana&#39;s role above it", page)
         self.assertIn("#pets", page)
-        self.assertIn("Channel not found", page)
+        self.assertIn("Channel deleted", page)
 
 
 if __name__ == "__main__":

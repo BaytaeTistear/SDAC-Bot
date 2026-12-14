@@ -13,6 +13,7 @@ and the member), so the page needs nothing from the running bot.
 The route keeps the endpoint name admin_bot_access.
 """
 
+import re
 from contextlib import closing
 
 from flask import request
@@ -45,8 +46,20 @@ SERVER_PERMISSIONS = (
 CHANNEL_REQUIRED = ("view_channel", "send_messages", "embed_links", "attach_files", "read_message_history")
 CHANNEL_RECOMMENDED = ("add_reactions", "manage_messages")
 
+# In a thread, Send Messages in Threads takes the place of Send Messages.
+THREAD_REQUIRED = ("view_channel", "send_messages_in_threads", "embed_links", "attach_files", "read_message_history")
+
 ALL_PERMISSIONS = (1 << 53) - 1
-TEXT_CHANNEL_TYPES = {0, 5, 15}  # text, announcement, forum
+THREAD_TYPES = {10, 11, 12}  # announcement thread, public thread, private thread (forum posts are public threads)
+
+# Why a channel set up for Sana isn't in the server's channel list, as found by
+# asking Discord about it directly: state -> note.
+LOOKUP_NOTES = {
+    "gone": "Discord says this channel no longer exists. Pick a new one in the settings.",
+    "hidden": "Sana can't see this channel at all: it's private and none of her roles are let in. Give her View Channel there.",
+    "elsewhere": "This channel belongs to a different server. Pick one from this server in the settings.",
+    "unknown": "Discord wouldn't say what happened to this channel.",
+}
 
 
 def bit(name):
@@ -164,7 +177,35 @@ def given_roles(guild_config, reaction_roles):
     return roles
 
 
-def build_report(guild_id, guild, bot_member, bot_id, channels, guild_config, reaction_roles):
+def check_channel(base, channel, parent, guild_id, bot_id, member_role_ids):
+    """(missing, recommended, notes) for one channel, or for a thread by way of
+    the channel it lives in."""
+    notes = []
+    if int(channel.get("type", 0)) in THREAD_TYPES:
+        if parent is None:
+            return [], [], ["Its parent channel couldn't be found."]
+        permissions = channel_permissions(base, parent, guild_id, bot_id, member_role_ids)
+        required = THREAD_REQUIRED
+        kind = "forum post" if int(parent.get("type", 0)) == 15 else "thread"
+        notes.append(f"A {kind} in #{parent.get('name', '')}; checked with that channel's permissions.")
+        metadata = channel.get("thread_metadata") or {}
+        if metadata.get("locked"):
+            notes.append("It is locked, so only people with Manage Threads can post in it.")
+        elif metadata.get("archived"):
+            notes.append("It is archived; it reopens when someone posts in it.")
+    else:
+        permissions = channel_permissions(base, channel, guild_id, bot_id, member_role_ids)
+        required = CHANNEL_REQUIRED
+    missing = [label(name) for name in required if not has(permissions, name)]
+    recommended = [label(name) for name in CHANNEL_RECOMMENDED if not has(permissions, name)]
+    return missing, recommended, notes
+
+
+def build_report(guild_id, guild, bot_member, bot_id, channels, guild_config, reaction_roles, lookups=None):
+    """lookups: {channel_id: {"channel": data} or {"state": key of LOOKUP_NOTES}}
+    for configured channels missing from the server's channel list (threads
+    and forum posts never are in it)."""
+    lookups = lookups or {}
     roles = guild.get("roles") or []
     by_id = {str(role["id"]): role for role in roles}
     member_role_ids = [str(value) for value in bot_member.get("roles") or []]
@@ -186,20 +227,25 @@ def build_report(guild_id, guild, bot_member, bot_id, channels, guild_config, re
     for channel_id, purposes in configured_channels(guild_config).items():
         channel = channel_map.get(channel_id)
         if channel is None:
-            channel_rows.append({
-                "id": channel_id, "name": "", "purposes": purposes, "state": "gone",
-                "missing": [], "recommended": [],
-            })
-            continue
-        permissions = channel_permissions(base, channel, guild_id, bot_id, member_role_ids)
-        missing = [label(name) for name in CHANNEL_REQUIRED if not has(permissions, name)]
-        recommended = [label(name) for name in CHANNEL_RECOMMENDED if not has(permissions, name)]
+            found = lookups.get(channel_id) or {"state": "unknown"}
+            channel = found.get("channel")
+            if channel is None:
+                state = found.get("state") if found.get("state") in LOOKUP_NOTES else "unknown"
+                channel_rows.append({
+                    "id": channel_id, "name": "", "purposes": purposes, "state": state,
+                    "missing": [], "recommended": [], "notes": [LOOKUP_NOTES[state]],
+                })
+                continue
+        parent = channel_map.get(str(channel.get("parent_id") or ""))
+        missing, recommended, notes = check_channel(base, channel, parent, guild_id, bot_id, member_role_ids)
         state = "missing" if missing else ("recommended" if recommended else "ok")
+        if parent is None and int(channel.get("type", 0)) in THREAD_TYPES:
+            state = "unknown"
         channel_rows.append({
             "id": channel_id, "name": channel.get("name", ""), "purposes": purposes, "state": state,
-            "missing": missing, "recommended": recommended,
+            "missing": missing, "recommended": recommended, "notes": notes,
         })
-    order = {"gone": 0, "missing": 1, "recommended": 2, "ok": 3}
+    order = {"gone": 0, "hidden": 0, "elsewhere": 0, "unknown": 1, "missing": 1, "recommended": 2, "ok": 3}
     channel_rows.sort(key=lambda row: (order[row["state"]], row["name"].lower()))
 
     role_rows = []
@@ -224,7 +270,7 @@ def build_report(guild_id, guild, bot_member, bot_id, channels, guild_config, re
 
     problems = (
         sum(1 for item in server if not item["ok"])
-        + sum(1 for row in channel_rows if row["state"] in {"gone", "missing"})
+        + sum(1 for row in channel_rows if row["state"] not in {"ok", "recommended"})
         + sum(1 for row in role_rows if row["state"] != "ok")
     )
     return {
@@ -252,9 +298,33 @@ def fetch_report(discord_get, guild_id, guild_config, reaction_roles):
     channels, error = discord_get(f"/guilds/{guild_id}/channels")
     if error or not isinstance(channels, list):
         return None, error or "Discord did not return the channels."
-    report = build_report(str(guild_id), guild, member, str(me["id"]), channels, guild_config, reaction_roles)
+    listed = {str(channel.get("id")) for channel in channels}
+    lookups = {}
+    for channel_id in configured_channels(guild_config):
+        if channel_id not in listed:
+            lookups[channel_id] = look_up_channel(discord_get, channel_id, str(guild_id))
+    report = build_report(str(guild_id), guild, member, str(me["id"]), channels, guild_config,
+                          reaction_roles, lookups)
     report["bot_name"] = member.get("nick") or me.get("global_name") or me.get("username") or "Sana-Chan"
     return report, ""
+
+
+def look_up_channel(discord_get, channel_id, guild_id):
+    """Ask Discord about one channel that isn't in the server's channel list."""
+    data, error = discord_get(f"/channels/{channel_id}")
+    if error:
+        code = re.search(r"HTTP (\d{3})", str(error))
+        status = code.group(1) if code else ""
+        if status == "404":
+            return {"state": "gone"}
+        if status == "403":
+            return {"state": "hidden"}
+        return {"state": "unknown"}
+    if not isinstance(data, dict):
+        return {"state": "unknown"}
+    if str(data.get("guild_id") or "") != guild_id:
+        return {"state": "elsewhere"}
+    return {"channel": data}
 
 
 def reaction_role_rows(connection, guild_id):
@@ -332,10 +402,11 @@ html.sdac-dark .ba-warn { color: #ffda6a; }
         <td>{% if row.name %}#{{ row.name }}{% else %}<code>{{ row.id }}</code>{% endif %}</td>
         <td>{{ row.purposes|join(', ') }}</td>
         <td>
-          {% if row.state == 'gone' %}<span class="ba-bad">Channel not found</span><br><small>It was deleted, or Sana can't see it at all. Pick a new one in the settings.</small>
+          {% if row.state in ['gone', 'hidden', 'elsewhere', 'unknown'] and not row.missing %}<span class="ba-bad">{{ {'gone': 'Channel deleted', 'hidden': "Sana can't see it", 'elsewhere': 'In another server', 'unknown': "Couldn't check"}[row.state] }}</span>
           {% elif row.state == 'missing' %}<span class="ba-bad">Missing: {{ row.missing|join(', ') }}</span>{% if row.recommended %}<br><small>Also recommended: {{ row.recommended|join(', ') }}</small>{% endif %}
           {% elif row.state == 'recommended' %}<span class="ba-warn">Works</span><br><small>Recommended: {{ row.recommended|join(', ') }}</small>
           {% else %}<span class="ba-ok">OK</span>{% endif %}
+          {% for note in row.notes %}<br><small>{{ note }}</small>{% endfor %}
         </td>
       </tr>{% endfor %}</tbody>
     </table></div>

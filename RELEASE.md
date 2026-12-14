@@ -1,3 +1,10 @@
+# Sana-Chan Version 4.8.14 Experimental
+
+Version 4.8.14 makes the Bot Access page tell you exactly what's wrong with a channel it can't find.
+
+- **Threads and forum posts are checked properly.** Discord leaves them out of a server's channel list, so they used to show as "Channel not found". The page now asks Discord about each one and checks Sana's permissions through the channel it lives in (needing Send Messages in Threads rather than Send Messages). It also says when a thread is archived or locked.
+- **A channel that really can't be used now says why:** it was deleted, Sana can't see it at all (private, and none of her roles are let in), or it belongs to a different server.
+
 # Sana-Chan Version 4.8.13 Experimental
 
 Version 4.8.13 adds a page that checks what Sana-Chan can actually do in a server.
