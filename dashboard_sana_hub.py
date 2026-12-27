@@ -3,7 +3,8 @@
 Pages: Dashboard, Bot Maker, Leaderboard, Bot Personalizer, Settings, Premium
 and Emojis. Server admins can open all of them. Settings and the Personalizer
 can only be changed by a Server Owner, and Premium and Sana's status (shared
-by every server) only with Full Site Access.
+by every server) only with Full Site Access. The Essentials pages, such as
+Welcome and Moderator, are in dashboard_sana_essentials.py.
 """
 
 import base64
@@ -16,6 +17,7 @@ from PIL import Image
 
 from dashboard_levels import SERVICE_SETTINGS_PAGES
 from dashboard_reaction_roles import role_problem
+from dashboard_sana_essentials import ESSENTIALS_TABS, add_essentials_pages
 from levels import ensure_levels_schema, features_of, xp_leaderboard, xp_member_count
 from sana_hub import (
     ACTIONS,
@@ -121,7 +123,7 @@ HUB_HEAD = """
     .hub-form label.check, .hub-check { align-items: center; display: flex; gap: 8px; font-weight: 400; }
     label.check input, .hub-check input { flex: none; margin: 0; width: auto !important; }
     body.sdac-theme fieldset.hub-plain { background: none !important; border: 0 !important; margin: 0; min-width: 0; padding: 0 !important; }
-    body.sdac-theme .hub-step input[type=color] { display: block; height: 38px !important; margin-top: 4px; padding: 4px !important; width: 72px !important; }
+    body.sdac-theme .hub-step input[type=color], body.sdac-theme .hub-form input[type=color] { display: block; height: 38px !important; margin-top: 4px; padding: 4px !important; width: 72px !important; }
     .hub-step input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
     .hub-step input[type=color]::-webkit-color-swatch { border: 0; border-radius: 4px; }
     .hub-row { align-items: center; border-top: 1px solid var(--ui-border); display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; padding: 12px 0; }
@@ -140,9 +142,9 @@ HUB_HEAD = """
     .hub-banner { border-radius: 8px; display: block; margin-bottom: 12px; max-height: 160px; max-width: 100%; }
     .hub-emoji { height: 40px; object-fit: contain; width: 40px; }
 </style>
-<div class="hub-tabs" role="navigation" aria-label="Sana-Chan pages">
-    {% for endpoint, label in hub_tabs %}<a href="{{ url_for(endpoint, guild_id=guild_id) }}" {% if request.endpoint == endpoint %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
-</div>
+{% for group, tabs in hub_tabs %}{% if tabs|map(attribute=0)|select('equalto', request.endpoint)|list %}<div class="hub-tabs" role="navigation" aria-label="{{ group }} pages">
+    {% for endpoint, label in tabs %}<a href="{{ url_for(endpoint, guild_id=guild_id) }}" {% if request.endpoint == endpoint %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</div>{% endif %}{% endfor %}
 {% if guild_options|length > 1 %}
 <form method="get" class="hub-server">
     <label>Server <select name="guild_id" onchange="this.form.submit()">
@@ -514,7 +516,7 @@ def create_sana_hub_blueprint(deps):
         def show(self, title, subtitle, body, **context):
             return deps["admin_tool_shell"](
                 title, subtitle, HUB_HEAD + body,
-                hub_tabs=TABS, guild_id=self.guild_id, guild_name=self.name, guild_options=self.options,
+                hub_tabs=(("Sana-Chan", TABS), ("Essentials", ESSENTIALS_TABS)), guild_id=self.guild_id, guild_name=self.name, guild_options=self.options,
                 guild_config=self.guild, discord_error="; ".join(dict.fromkeys(self.errors)), **context,
             )
 
@@ -841,4 +843,5 @@ def create_sana_hub_blueprint(deps):
             used={"animated": animated, "still": len(rows) - animated},
         )
 
+    add_essentials_pages(bp, hub_page, deps)
     return bp

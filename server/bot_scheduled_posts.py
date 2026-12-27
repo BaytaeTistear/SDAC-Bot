@@ -687,6 +687,21 @@ async def automations_scheduler():
         await report_background_error("automations_scheduler", error)
 
 
+@tasks.loop(seconds=15)
+async def essentials_scheduler():
+    """Welcome channel messages asked for on the website, temporary bans that
+    are over, and achievement progress. One failing doesn't stop the others."""
+    for name, job in (
+        ("welcome channel", bot.welcomer.publish_waiting),
+        ("temporary bans", bot.moderator.end_tempbans),
+        ("achievements", bot.achievements.flush),
+    ):
+        try:
+            await job()
+        except Exception as error:
+            await report_background_error(name, error)
+
+
 @tasks.loop(minutes=1)
 async def daily_quote_scheduler():
     for guild_id, guild_config in config.get("guilds", {}).items():

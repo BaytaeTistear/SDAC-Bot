@@ -29,6 +29,9 @@ PERMISSIONS = {
     "read_message_history": (16, "Read Message History"),
     "external_emojis": (18, "Use External Emojis"),
     "add_reactions": (6, "Add Reactions"),
+    "kick_members": (1, "Kick Members"),
+    "ban_members": (2, "Ban Members"),
+    "moderate_members": (40, "Time Out Members"),
     "change_nickname": (26, "Change Nickname"),
     "manage_roles": (28, "Manage Roles"),
     "manage_expressions": (30, "Manage Expressions"),
@@ -46,6 +49,13 @@ SERVER_PERMISSIONS = (
     ("manage_expressions", "Renaming and deleting emoji from the Emojis page"),
     ("external_emojis", "Emoji from other servers in her messages"),
 )
+# Only checked on servers that use them, so nobody gives Sana more than she needs.
+FEATURE_PERMISSIONS = {
+    "moderator": (
+        ("moderate_members", "Moderator: time outs"), ("kick_members", "Moderator: kicks"), ("ban_members", "Moderator: bans"),
+    ),
+    "honeypot": (("ban_members", "Honeypot: removing spam bots"),),
+}
 # In each channel set up for Sana: required, then recommended.
 CHANNEL_REQUIRED = ("view_channel", "send_messages", "embed_links", "attach_files", "read_message_history")
 CHANNEL_RECOMMENDED = ("add_reactions", "manage_messages")
@@ -176,6 +186,8 @@ def given_roles(guild_config, reaction_roles):
         if isinstance(reward, dict):
             add(reward.get("role_id"), f"Level {reward.get('level')} reward")
     add(levels.get("motw_role"), "Member of the Week")
+    for role_id in ((guild_config or {}).get("welcome") or {}).get("role_ids") or []:
+        add(role_id, "New members")
     for role_id, panel in reaction_roles:
         add(role_id, f"Reaction role: {panel}" if panel else "Reaction role")
     return roles
@@ -221,10 +233,13 @@ def build_report(guild_id, guild, bot_member, bot_id, channels, guild_config, re
     top = max((int(role.get("position", 0)) for role in my_roles), default=0)
     top_name = my_roles[0]["name"] if my_roles else "@everyone"
 
-    server = [
-        {"name": label(name), "ok": has(base, name), "why": why}
-        for name, why in SERVER_PERMISSIONS
-    ]
+    features = (guild_config or {}).get("features") or {}
+    wanted = dict(SERVER_PERMISSIONS)
+    for feature, permissions in FEATURE_PERMISSIONS.items():
+        if features.get(feature):
+            for name, why in permissions:
+                wanted.setdefault(name, why)
+    server = [{"name": label(name), "ok": has(base, name), "why": why} for name, why in wanted.items()]
 
     channel_map = {str(channel["id"]): channel for channel in channels}
     channel_rows = []

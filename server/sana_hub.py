@@ -145,7 +145,7 @@ MAX_COOLDOWN = 86400
 RESERVED_COMMANDS = frozenset({
     "sana", "sanachan", "sdac", "submit", "mysubmissions", "guess", "hint", "createevent",
     "createmeetup", "eventlog", "modalerts", "modlog", "rank", "leaderboard", "xp", "rankcolor",
-    "commands", "admincommands", "setup",
+    "mod", "achievements", "commands", "admincommands", "setup",
 })
 ROLE_ACTIONS = ("add_role", "remove_role")
 # Administrator, Kick, Ban, Manage Channels, Manage Server, Manage Messages,

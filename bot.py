@@ -124,6 +124,7 @@ from mod_alerts import (
     site_moderator_ids,
 )
 from sana_automations import register_automation_listeners
+from sana_moderator import register_essentials
 from mod_actions import (
     ACTION_TYPES as MOD_ACTION_TYPES,
     ACTIONS_WITH_LENGTH as MOD_ACTIONS_WITH_LENGTH,
@@ -162,7 +163,7 @@ BACKUP_KEEP_COUNT = 30
 SCHEMA_VERSION = DATABASE_SCHEMA_VERSION
 ENABLE_ANIME_COMMANDS = os.getenv("SANA_ENABLE_ANIME_COMMANDS", os.getenv("SDAC_ENABLE_ANIME_COMMANDS", "1")).strip().casefold() not in {"0", "false", "no", "off"}
 SIMPLIFIED_SLASH_COMMANDS = os.getenv("SANA_SIMPLIFIED_COMMANDS", os.getenv("SDAC_SIMPLIFIED_COMMANDS", "1")).strip().casefold() not in {"0", "false", "no", "off"}
-CORE_SLASH_COMMANDS = {"sana", "submit", "mysubmissions", "guess", "hint", "createevent", "createmeetup", "eventlog", "modalerts", "modlog", "rank", "leaderboard", "xp", "rankcolor"}
+CORE_SLASH_COMMANDS = {"sana", "submit", "mysubmissions", "guess", "hint", "createevent", "createmeetup", "eventlog", "modalerts", "modlog", "rank", "leaderboard", "xp", "rankcolor", "mod", "achievements"}
 GUILD_FAST_SLASH_COMMANDS = ("createevent", "createmeetup")
 GUILD_FAST_COMMAND_OBJECTS = {}
 PROJECT_GITHUB_URL = f"https://github.com/{ORIGINAL_REPO}"
@@ -581,7 +582,7 @@ bot.level_tracker = register_level_listeners(bot, {
     "capture_exception": lambda error: capture_exception(error),
     "dashboard_url": DASHBOARD_BASE_URL,
 })
-bot.automations = register_automation_listeners(bot, {
+hub_deps = {
     "database": lambda: database(),
     "get_guild_config": lambda guild_id: get_guild_config(guild_id, create=False),
     "feature_enabled": lambda guild_config, feature: feature_enabled(guild_config, feature),
@@ -589,7 +590,10 @@ bot.automations = register_automation_listeners(bot, {
     "record_problem": lambda guild_id, channel_id, action, details: record_bot_problem(
         "error", guild_id=guild_id, channel_id=channel_id, action=action, details=details,
     ),
-})
+    "level_tracker": lambda: bot.level_tracker,
+}
+bot.automations = register_automation_listeners(bot, hub_deps)
+register_essentials(bot, tree, hub_deps)
 members_intent_warning_sent = False
 
 
@@ -840,6 +844,8 @@ async def on_ready():
         bot_status_scheduler.start()
     if not automations_scheduler.is_running():
         automations_scheduler.start()
+    if not essentials_scheduler.is_running():
+        essentials_scheduler.start()
     if not levels_scheduler.is_running():
         levels_scheduler.start()
     if not levels_voice_xp.is_running():

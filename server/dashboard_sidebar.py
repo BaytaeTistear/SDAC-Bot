@@ -67,6 +67,22 @@ ADMIN_SECTIONS = [
         ],
     },
     {
+        "label": "Essentials",
+        "required_role": "admin",
+        "primary_count": 9,
+        "links": [
+            ("Welcome & Goodbye", "sana_hub.welcome", {}),
+            ("Welcome Channel", "sana_hub.welcome_channel", {}),
+            ("Reaction Roles", "sana_hub.reaction_roles", {}),
+            ("Moderator", "sana_hub.moderator", {}),
+            ("Levels", "sana_hub.levels", {}),
+            ("Achievements", "sana_hub.achievements", {}),
+            ("Starboards", "sana_hub.starboards", {}),
+            ("Honeypot", "sana_hub.honeypot", {}),
+            ("Member of the Week", "sana_hub.member_of_week", {}),
+        ],
+    },
+    {
         "label": "Server Owner",
         "required_role": "owner",
         "links": [

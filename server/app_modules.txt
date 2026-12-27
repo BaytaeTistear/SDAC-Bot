@@ -33,6 +33,7 @@ dashboard_mod_actions.py
 dashboard_password_reset.py
 dashboard_public_api.py
 dashboard_reaction_roles.py
+dashboard_sana_essentials.py
 dashboard_sana_hub.py
 dashboard_shell_assets.py
 dashboard_sidebar.py
@@ -49,8 +50,13 @@ mod_alerts.py
 observability.py
 professional_services.py
 reaction_roles.py
+sana_achievements.py
 sana_automations.py
 sana_bot_health.py
+sana_essentials.py
 sana_hub.py
+sana_moderator.py
 sana_services.py
+sana_starboard.py
+sana_welcome.py
 settings_store.py

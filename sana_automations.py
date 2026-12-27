@@ -28,6 +28,16 @@ class StepProblem(Exception):
     """An action that couldn't be done, with a reason a person can act on."""
 
 
+def role_refusal(guild, role):
+    """Why Sana won't hand out a role, or "". Checked each time, because the
+    role may have changed since it was picked on the website."""
+    if role.managed or role.is_default() or role.permissions.value & DANGEROUS_ROLE_BITS:
+        return f"{role.name} has moderator powers or belongs to a bot, so Sana won't change it"
+    if role >= guild.me.top_role:
+        return f"{role.name} is above Sana's own role"
+    return ""
+
+
 class AutomationRunner:
     def __init__(self, bot, deps):
         """deps: database, get_guild_config, feature_enabled, service_off_message,
@@ -232,11 +242,9 @@ class AutomationRunner:
             role = guild.get_role(int(action["role_id"]))
             if role is None:
                 raise StepProblem("the role no longer exists")
-            # Checked again here: the role may have changed since it was picked.
-            if role.managed or role.is_default() or role.permissions.value & DANGEROUS_ROLE_BITS:
-                raise StepProblem(f"{role.name} has moderator powers or belongs to a bot, so Sana won't change it")
-            if role >= guild.me.top_role:
-                raise StepProblem(f"{role.name} is above Sana's own role")
+            refusal = role_refusal(guild, role)
+            if refusal:
+                raise StepProblem(refusal)
             change = member.add_roles if kind == "add_role" else member.remove_roles
             await change(role, reason="Sana Bot Maker")
         elif kind == "react" and message is not None:

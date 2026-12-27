@@ -1,3 +1,16 @@
+# Sana-Chan Version 4.10.0 Experimental
+
+Version 4.10.0 adds an Essentials section to the website. Everything new in it is off until a server admin turns it on.
+
+- **Welcome & Goodbye:** a message or embed for new members with a picture of their avatar, an optional DM, roles for new members, and a goodbye message. Where members have to accept the rules first, Sana waits until they have.
+- **Welcome Channel:** one message with a banner, sections and link buttons for the channel newcomers see first. Publishing again replaces the old one.
+- **Moderator:** ten automatic rules (bad words, invites, links, spam, repeated text, mentions, emoji, capitals, zalgo and spoilers), warnings that can lead to a time out, kick or ban, and `/mod` commands. If the same action was already logged on a member, `/mod` shows it and asks first.
+- **Achievements:** nine starters, or make your own with tiers, roles and XP as rewards. Members see theirs with `/achievements`.
+- **Starboards:** up to ten, each with its own emoji, number of reactions and channels. Messages from private channels are never shown to everyone unless you choose that channel.
+- **Honeypot:** a trap channel that removes anyone who posts in it, usually spam bots. Moderators, the owner and bots are left alone.
+- **Reaction Roles, Levels and Member of the Week** also have a page here, with an on/off switch and a link to their settings.
+- **Permissions:** Moderator and Honeypot can need Kick Members, Ban Members and Time Out Members. The invite link doesn't ask for them, so add them to Sana's role on servers that use these features. Bot Access shows what is missing.
+
 # Sana-Chan Version 4.9.0 Experimental
 
 Version 4.9.0 adds a Sana-Chan section to the website, with her main options in one place.

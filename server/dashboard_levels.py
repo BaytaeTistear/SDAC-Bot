@@ -96,6 +96,11 @@ SERVICE_SETTINGS_PAGES = {
     "event_log": "event_log.manage",
     "mod_actions": "mod_actions.manage",
     "bot_maker": "sana_hub.bot_maker",
+    "achievements": "sana_hub.achievements",
+    "welcome": "sana_hub.welcome",
+    "starboards": "sana_hub.starboards",
+    "moderator": "sana_hub.moderator",
+    "honeypot": "sana_hub.honeypot",
     "reaction_roles": "reaction_roles.manage",
 }
 

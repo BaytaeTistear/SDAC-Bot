@@ -33,6 +33,11 @@ Create Expressions and Manage Expressions are for the website's Emojis page, whi
 adds, renames and deletes the server's emoji. Sana doesn't need them for anything
 else.
 
+The Moderator and Honeypot pages can use Kick Members, Ban Members and Time Out
+Members (and Manage Channels for `/mod slowmode` and for making a channel). They
+are off by default, so the invite link doesn't ask for these. Add them to Sana's
+role on the servers that turn those features on; Bot Access lists what is missing.
+
 Manage Roles is for level roles, the member of the week role, event and meetup
 roles, and self-assignable reaction roles.
 
