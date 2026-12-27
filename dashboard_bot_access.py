@@ -31,6 +31,8 @@ PERMISSIONS = {
     "add_reactions": (6, "Add Reactions"),
     "change_nickname": (26, "Change Nickname"),
     "manage_roles": (28, "Manage Roles"),
+    "manage_expressions": (30, "Manage Expressions"),
+    "create_expressions": (43, "Create Expressions"),
     "send_messages_in_threads": (38, "Send Messages in Threads"),
 }
 
@@ -40,6 +42,8 @@ SERVER_PERMISSIONS = (
     ("manage_roles", "Level rewards, reaction roles and Member of the Week"),
     ("manage_messages", "Tidying /submit messages and reaction-role panels"),
     ("change_nickname", "Showing her server nickname"),
+    ("create_expressions", "Adding emoji from the Emojis page"),
+    ("manage_expressions", "Renaming and deleting emoji from the Emojis page"),
     ("external_emojis", "Emoji from other servers in her messages"),
 )
 # In each channel set up for Sana: required, then recommended.

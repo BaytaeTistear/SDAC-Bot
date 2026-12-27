@@ -53,6 +53,20 @@ ADMIN_SECTIONS = [
         ],
     },
     {
+        "label": "Sana-Chan",
+        "required_role": "admin",
+        "primary_count": 7,
+        "links": [
+            ("Dashboard", "sana_hub.dashboard", {}),
+            ("Bot Maker", "sana_hub.bot_maker", {}),
+            ("Leaderboard", "sana_hub.leaderboard", {}),
+            ("Bot Personalizer", "sana_hub.personalizer", {}),
+            ("Settings", "sana_hub.settings", {}),
+            ("Premium", "sana_hub.premium", {}),
+            ("Emojis", "sana_hub.emojis", {}),
+        ],
+    },
+    {
         "label": "Server Owner",
         "required_role": "owner",
         "links": [
@@ -240,7 +254,7 @@ def admin_sidebar_sections(has_admin_role, admin_url):
         if rendered_links:
             shown = [link for link in rendered_links if not link["search_only"]]
             search_links = [link for link in rendered_links if link["search_only"]]
-            groups = group_sidebar_links(shown)
+            groups = group_sidebar_links(shown, section.get("primary_count", PRIMARY_LINK_COUNT))
             if search_links:
                 groups.append({
                     "label": "",

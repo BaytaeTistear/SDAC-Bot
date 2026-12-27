@@ -68,6 +68,7 @@ from levels import (
     xp_leaderboard,
     xp_member_count,
 )
+from sana_hub import guild_for_slug
 from sana_services import SERVICE_KEYS, SERVICE_LABELS, service_rows
 
 LEVEL_SERVICES = ("levels", "activity_streaks", "member_of_week", "member_anniversaries")
@@ -93,6 +94,8 @@ SERVICE_SETTINGS_PAGES = {
     "member_of_week": "levels.manage",
     "member_anniversaries": "levels.manage",
     "event_log": "event_log.manage",
+    "mod_actions": "mod_actions.manage",
+    "bot_maker": "sana_hub.bot_maker",
     "reaction_roles": "reaction_roles.manage",
 }
 
@@ -972,6 +975,7 @@ PUBLIC_LEVELS_HTML = """
 <main>
     <h1>{{ guild_name }}</h1>
     <nav>
+        {% if invite_url %}<a href="{{ invite_url }}" rel="noopener">Join {{ guild_name }} on Discord</a>{% endif %}
         <a href="{{ url_for('index') }}">Submissions</a>
         <a href="{{ url_for('levels.public_index') }}">All leaderboards</a>
         {% for option in other_servers %}<a href="{{ url_for('levels.public_board', guild_id=option.id) }}">{{ option.name }}</a>{% endfor %}
@@ -1739,6 +1743,8 @@ def create_levels_blueprint(deps):
     @bp.route("/levels/<guild_id>")
     def public_board(guild_id):
         config_data = deps["load_config"]()
+        # A server can have its own address, such as /levels/my-server.
+        guild_id = guild_for_slug(config_data, guild_id) or guild_id
         servers = public_servers(config_data)
         option = next((item for item in servers if str(item["id"]) == guild_id), None)
         if option is None:
@@ -1779,6 +1785,7 @@ def create_levels_blueprint(deps):
             current_streaks=current,
             guild_id=guild_id,
             guild_name=option["name"],
+            invite_url=guild_config.get("leaderboard_invite") or "",
             motw=motw,
             other_servers=[item for item in servers if str(item["id"]) != guild_id][:8],
             page=page,

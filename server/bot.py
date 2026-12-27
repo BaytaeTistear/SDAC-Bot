@@ -123,6 +123,7 @@ from mod_alerts import (
     set_alert_choices,
     site_moderator_ids,
 )
+from sana_automations import register_automation_listeners
 from mod_actions import (
     ACTION_TYPES as MOD_ACTION_TYPES,
     ACTIONS_WITH_LENGTH as MOD_ACTIONS_WITH_LENGTH,
@@ -301,12 +302,13 @@ DEFAULT_GUILD_CONFIG = {
 ANIME_ACTIVITY_RETIREMENT_NOTE = "Experimental anime activity idea; it may be changed or deleted in a future release."
 
 
-BOT_INVITE_PERMISSIONS = "277361323200"
+BOT_INVITE_PERMISSIONS = "9074528087232"
 # Numbers Sana's invite links used before (274878221376 before 4.5.6,
 # 277025778880 before 4.6.1, which had no Manage Roles, and 277294214336 in
-# 4.6.1, which had no Change Nickname). .env files copied from an old example
-# still hold them, so they are treated as "not set".
-OLD_BOT_INVITE_PERMISSIONS = {"274878221376", "277025778880", "277294214336"}
+# 4.6.1, which had no Change Nickname, and 277361323200 before 4.9.0, which had
+# no Create or Manage Expressions). .env files copied from an old example still
+# hold them, so they are treated as "not set".
+OLD_BOT_INVITE_PERMISSIONS = {"274878221376", "277025778880", "277294214336", "277361323200"}
 
 
 def bot_invite_permissions():
@@ -579,6 +581,15 @@ bot.level_tracker = register_level_listeners(bot, {
     "capture_exception": lambda error: capture_exception(error),
     "dashboard_url": DASHBOARD_BASE_URL,
 })
+bot.automations = register_automation_listeners(bot, {
+    "database": lambda: database(),
+    "get_guild_config": lambda guild_id: get_guild_config(guild_id, create=False),
+    "feature_enabled": lambda guild_config, feature: feature_enabled(guild_config, feature),
+    "is_submission_message": lambda message: is_configured_submission_channel(message),
+    "record_problem": lambda guild_id, channel_id, action, details: record_bot_problem(
+        "error", guild_id=guild_id, channel_id=channel_id, action=action, details=details,
+    ),
+})
 members_intent_warning_sent = False
 
 
@@ -695,6 +706,10 @@ async def sync_guild_slash_commands(guild):
     alias = validate_command_alias(guild_config.get("command_alias"))
     for command in list(tree.get_commands(guild=discord_guild)):
         tree.remove_command(command.name, guild=discord_guild)
+    # Bot Maker commands go first, so Sana's own win if a name is ever the same.
+    custom_signature = bot.automations.slash_signature(guild.id)
+    for command in bot.automations.build_commands(guild.id):
+        tree.add_command(command, guild=discord_guild, override=True)
     if alias:
         tree.add_command(build_sdac_alias_command(alias), guild=discord_guild, override=True)
     for command_name in GUILD_FAST_SLASH_COMMANDS:
@@ -703,6 +718,7 @@ async def sync_guild_slash_commands(guild):
             GUILD_FAST_COMMAND_OBJECTS[command_name] = command
             tree.add_command(command, guild=discord_guild, override=True)
     synced_guild = await tree.sync(guild=discord_guild)
+    bot.automations.mark_synced(guild.id, custom_signature)
     guild_command_names = ", ".join(sorted(command.name for command in synced_guild))
     print(
         f"Synced {len(synced_guild)} slash commands to "
@@ -771,6 +787,13 @@ async def on_ready():
         persistent_views_registered = True
     migrate_legacy_config()
     refresh_known_guilds()
+    # A new connection starts with no status, so it has to be set again.
+    bot.automations.presence = None
+    try:
+        await bot.automations.refresh()
+    except Exception as error:
+        capture_exception(error)
+        print(f"Could not load Bot Maker commands: {error}", flush=True)
     try:
         await sync_slash_commands()
     except Exception as error:
@@ -815,6 +838,8 @@ async def on_ready():
         official_release_announcement_scheduler.start()
     if not bot_status_scheduler.is_running():
         bot_status_scheduler.start()
+    if not automations_scheduler.is_running():
+        automations_scheduler.start()
     if not levels_scheduler.is_running():
         levels_scheduler.start()
     if not levels_voice_xp.is_running():

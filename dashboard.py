@@ -193,12 +193,13 @@ APP_LOGIN_DEEP_LINK_SCHEME = (
 BASE_DIR = Path(__file__).resolve().parent
 
 
-BOT_INVITE_PERMISSIONS = "277361323200"
+BOT_INVITE_PERMISSIONS = "9074528087232"
 # Numbers Sana's invite links used before (274878221376 before 4.5.6,
 # 277025778880 before 4.6.1, which had no Manage Roles, and 277294214336 in
-# 4.6.1, which had no Change Nickname). .env files copied from an old example
-# still hold them, so they are treated as "not set".
-OLD_BOT_INVITE_PERMISSIONS = {"274878221376", "277025778880", "277294214336"}
+# 4.6.1, which had no Change Nickname, and 277361323200 before 4.9.0, which had
+# no Create or Manage Expressions). .env files copied from an old example still
+# hold them, so they are treated as "not set".
+OLD_BOT_INVITE_PERMISSIONS = {"274878221376", "277025778880", "277294214336", "277361323200"}
 
 
 def bot_invite_permissions():
@@ -20391,6 +20392,7 @@ def delete_submission(submission_id):
 from dashboard_reaction_roles import create_reaction_roles_blueprint
 from dashboard_event_log import create_event_log_blueprint
 from dashboard_mod_actions import create_mod_actions_blueprint
+from dashboard_sana_hub import create_sana_hub_blueprint
 from dashboard_site_editor import create_site_editor_blueprint, get_published_page_copy
 from dashboard_custom_pages import create_custom_pages_blueprint, menu_links as custom_page_menu_links
 from dashboard_public_api import register_public_api
@@ -20546,6 +20548,35 @@ app.register_blueprint(create_levels_blueprint({
     "discord_api": lambda method, path: levels_discord_api(method, path),
     "public_url": lambda: configured_public_url(),
     "fetch_mee6": lambda guild_id: default_fetch_mee6(guild_id),
+}))
+
+
+def hub_discord_api(method, path, payload=None):
+    """(data, error) from Discord for the Sana-Chan pages, using Sana's token."""
+    if not TOKEN:
+        return None, "Sana's bot token is not set for the website."
+    try:
+        return discord_json_request(f"https://discord.com/api/v10{path}", TOKEN, token_type="Bot", method=method, payload=payload), ""
+    except HTTPError as error:
+        return None, discord_api_error_message(error)
+    except (URLError, TimeoutError, OSError, ValueError):
+        return None, "Discord could not be reached. Try again in a minute."
+
+
+app.register_blueprint(create_sana_hub_blueprint({
+    "require_admin_login": lambda role="admin": require_admin_login(role),
+    "load_config": lambda: load_config(),
+    "save_config": lambda data: save_config(data),
+    "guild_options": lambda *args, **kwargs: guild_options(*args, **kwargs),
+    "can_access": lambda guild_id, minimum_role="admin": can_admin_access_guild(guild_id, minimum_role=minimum_role),
+    "is_site_owner": lambda: has_admin_role("bot_owner"),
+    "require_csrf_token": lambda: require_csrf_token(),
+    "database": lambda: database(),
+    "add_admin_audit_log": lambda *args, **kwargs: add_admin_audit_log(*args, **kwargs),
+    "web_actor": lambda: web_actor(),
+    "admin_tool_shell": lambda *args, **kwargs: admin_tool_shell(*args, **kwargs),
+    "public_url": lambda: configured_public_url(),
+    "discord_api": lambda method, path, payload=None: hub_discord_api(method, path, payload),
 }))
 
 app.register_blueprint(create_site_editor_blueprint({

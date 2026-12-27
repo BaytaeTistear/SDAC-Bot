@@ -14,17 +14,17 @@ class PublicBotInviteTests(unittest.TestCase):
     def test_bot_invite_url_uses_public_discord_scopes(self):
         env = {
             "SDAC_BOT_CLIENT_ID": "1234567890",
-            "SDAC_BOT_PERMISSIONS": "277361323200",
+            "SDAC_BOT_PERMISSIONS": "9074528087232",
         }
         with mock.patch.dict(os.environ, env, clear=False):
             invite_url = dashboard.bot_invite_url()
         self.assertIn("client_id=1234567890", invite_url)
-        self.assertIn("permissions=277361323200", invite_url)
+        self.assertIn("permissions=9074528087232", invite_url)
         self.assertIn("scope=bot+applications.commands", invite_url)
 
     def test_old_permission_number_is_replaced_and_custom_numbers_kept(self):
-        for value, expected in (("", "277361323200"), ("274878221376", "277361323200"), ("277025778880", "277361323200"),
-                                ("277294214336", "277361323200"), ("8", "8")):
+        for value, expected in (("", "9074528087232"), ("274878221376", "9074528087232"), ("277025778880", "9074528087232"),
+                                ("277294214336", "9074528087232"), ("277361323200", "9074528087232"), ("8", "8")):
             with mock.patch.dict(os.environ, {"SDAC_BOT_PERMISSIONS": value}, clear=False):
                 self.assertEqual(dashboard.bot_invite_permissions(), expected)
 

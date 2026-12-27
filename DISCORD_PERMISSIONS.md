@@ -29,6 +29,10 @@ is needed for Sana's embed-style messages and for event-log posts in Discord.
 
 Change Nickname lets Sana set its own nickname from setup.
 
+Create Expressions and Manage Expressions are for the website's Emojis page, which
+adds, renames and deletes the server's emoji. Sana doesn't need them for anything
+else.
+
 Manage Roles is for level roles, the member of the week role, event and meetup
 roles, and self-assignable reaction roles.
 
@@ -46,14 +50,16 @@ chat, which needs Send Messages there.
 Current permissions integer:
 
 ```text
-277361323200
+9074528087232
 ```
 
 This is the number Sana's own invite links use (set `SDAC_BOT_PERMISSIONS` to
 change it). Before 4.5.6 the invite links used `274878221376`, which left out
 Manage Messages, Read Message History, View Audit Log and Use Slash Commands.
 From 4.5.6 to 4.6.0 they used `277025778880`, which left out Manage Roles, and
-4.6.1 used `277294214336`, which left out Change Nickname.
+4.6.1 used `277294214336`, which left out Change Nickname. From 4.6.2 to 4.8.15
+they used `277361323200`, which left out Create Expressions and Manage
+Expressions.
 Servers that invited Sana with an older link can add the missing permissions to
 Sana's role in Server Settings > Roles instead of re-inviting.
 

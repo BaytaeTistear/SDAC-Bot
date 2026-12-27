@@ -1,3 +1,16 @@
+# Sana-Chan Version 4.9.0 Experimental
+
+Version 4.9.0 adds a Sana-Chan section to the website, with her main options in one place.
+
+- **Dashboard:** turn each feature on or off for a server, with links to its settings.
+- **Bot Maker:** make your own slash commands and automations without code. Start from a command, a phrase, or someone joining or leaving; then send a message, embed or DM, give or take a role, or react. Roles with moderator powers are never handed out.
+- **Leaderboard:** give a server its own address, such as `/levels/my-server`, and a Join button.
+- **Bot Personalizer:** change Sana's nickname, picture, banner and bio on one server. Her status is the same everywhere, so only Full Site Access can change it.
+- **Settings:** bot manager roles, time zone, log and error channels, and whether the public pages show.
+- **Premium:** Full Site Access can turn it on per server, with an optional end date. It raises the Bot Maker limits (commands from 10 to 80, automations from 5 to 50, actions in each from 3 to 10). There are no payments.
+- **Emojis:** add, rename and delete a server's emoji.
+- **Two new permissions:** the Emojis page needs Create Expressions and Manage Expressions. New invite links ask for them. On servers Sana is already in, add them to her role; Bot Access shows them as missing until you do.
+
 # Sana-Chan Version 4.8.15 Experimental
 
 Version 4.8.15 adds a mod action log that warns before the same action is logged twice.

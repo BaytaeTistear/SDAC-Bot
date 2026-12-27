@@ -109,7 +109,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(roles["Nitro Booster"]["state"], "blocked")
         self.assertEqual(report["top_name"], "Sana-Chan")
         # audit log + gone channel + errors channel + pets channel + VIP + booster
-        self.assertEqual(report["problems"], 6)
+        self.assertEqual(report["problems"], 8)
 
     def test_threads_are_checked_through_their_parent_channel(self):
         config = {"submit_channel": "501", "error_channel": "502", "categories": {"pets": "503", "old": "504"},
@@ -206,7 +206,7 @@ class PageTests(unittest.TestCase):
                     mock.patch.object(self.dashboard, "community_discord_api",
                                       side_effect=lambda method, path: (responses[path], "") if path in responses else missing_channel):
                 page = client.get(f"/admin/bot-access?guild_id={GUILD}").get_data(as_text=True)
-        self.assertIn("5 things to fix", page)
+        self.assertIn("7 things to fix", page)
         self.assertIn("View Audit Log", page)
         self.assertIn("Rewarded VIP", page)
         self.assertIn("Drag Sana&#39;s role above it", page)

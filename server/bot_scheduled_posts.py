@@ -675,6 +675,18 @@ async def settings_refresh_scheduler():
     refresh_config_from_database()
 
 
+@tasks.loop(seconds=15)
+async def automations_scheduler():
+    """Pick up Bot Maker and status changes made on the website."""
+    try:
+        await bot.automations.refresh()
+        if slash_commands_synced:
+            await bot.automations.sync_changed(sync_guild_slash_commands)
+        await bot.automations.apply_presence(config.get("presence"))
+    except Exception as error:
+        await report_background_error("automations_scheduler", error)
+
+
 @tasks.loop(minutes=1)
 async def daily_quote_scheduler():
     for guild_id, guild_config in config.get("guilds", {}).items():
