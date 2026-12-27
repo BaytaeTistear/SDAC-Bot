@@ -46,6 +46,7 @@ from sana_essentials import (
     clear_infractions,
     delete_achievement,
     digits,
+    forget_welcome_post,
     honeypot_settings,
     list_achievements,
     list_infractions,
@@ -58,6 +59,7 @@ from sana_essentials import (
     reset_achievements,
     save_achievement,
     save_image,
+    set_achievement_enabled,
     starboards,
     unlock_counts,
     welcome_page_settings,
@@ -143,7 +145,8 @@ WELCOME_BODY = PIECES + """
 
 WELCOME_CHANNEL_BODY = PIECES + """
 <section class="panel"><h2>{{ 'Posted' if post.status == 'posted' else 'Waiting for Sana to post it' if post.status == 'waiting' else 'Not posted' if post.status == 'failed' else 'Not posted yet' }}</h2>
-    <p>{% if post.status == 'failed' %}<span class="bad">{{ post.problem }}</span>{% elif post.status == 'posted' %}Publishing again replaces the message Sana posted before.{% elif post.status == 'waiting' %}This takes up to a minute. Reload the page to check.{% else %}Set up one message for the channel newcomers see first, then publish it.{% endif %}</p></section>
+    <p>{% if post.status == 'failed' %}<span class="bad">{{ post.problem }}</span>{% elif post.status == 'posted' %}Publishing again replaces the message Sana posted before.{% elif post.status == 'waiting' %}This takes up to a minute. Reload the page to check.{% else %}Set up one message for the channel newcomers see first, then publish it to turn it on.{% endif %}</p>
+    {% if post.status %}<form method="post" onsubmit="return confirm('Take the message out of the channel? What you wrote here stays.')">{{ hidden('take_down') }}<button type="submit" class="secondary">Turn off and remove it</button></form>{% endif %}</section>
 <form method="post" enctype="multipart/form-data">{{ hidden('save') }}
 <section class="panel"><h2>Channel and banner</h2><div class="hub-form">
     {{ channel_select('channel', s.channel, 'Channel', '', 'Choose a channel', '<option value="new">Make a new read-only #welcome</option>') }}
@@ -235,9 +238,10 @@ STARBOARDS_BODY = PIECES + """
 ACHIEVEMENTS_BODY = PIECES + """
 {{ switch('Counting starts when you turn this on. Members see theirs with /achievements.') }}
 <section class="panel"><h2>This server's achievements</h2>
-    {% for item in items %}<div class="hub-row"><div><strong>{{ item.definition.emoji }} {{ item.name }}</strong>
+    {% for item in items %}<div class="hub-row"><div><strong>{{ item.definition.emoji }} {{ item.name }}</strong> <span class="hub-tag">{{ 'On' if item.enabled else 'Off' }}</span>
         <p class="hub-help">{{ metrics[item.definition.metric][0] }}{% if item.definition.metric not in one_time %}: {% for tier in item.definition.tiers %}{{ '{:,}'.format(tier.goal) }}{% if tier.name %} ({{ tier.name }}){% endif %}{{ ', ' if not loop.last }}{% endfor %}{% endif %}. Unlocked by {{ unlocked.get(item.id, 0) }}.</p></div>
         <div class="hub-actions"><a class="button secondary" href="{{ url_for('sana_hub.achievements', guild_id=guild_id, edit=item.id) }}">Edit</a>
+        <form method="post">{{ hidden('toggle') }}<input type="hidden" name="item_id" value="{{ item.id }}"><button type="submit" class="secondary" aria-label="Turn {{ item.name }} {{ 'off' if item.enabled else 'on' }}">Turn {{ 'off' if item.enabled else 'on' }}</button></form>
         <form method="post" onsubmit="return confirm('Delete this achievement, and everyone\\'s unlock of it, for good?')">{{ hidden('delete') }}<input type="hidden" name="item_id" value="{{ item.id }}"><button type="submit" class="danger" aria-label="Delete {{ item.name }}">Delete</button></form></div></div>
     {% else %}<p class="muted">None yet. Start with Sana's nine, or make your own below.</p>{% endfor %}
     <form method="post">{{ hidden('starters') }}<button type="submit" class="secondary">Add the nine starter achievements</button></form></section>
@@ -417,6 +421,17 @@ def add_essentials_pages(bp, hub_page, deps):
     @hub_page("/admin/sana/welcome-channel", "welcome_channel")
     def welcome_channel(page):
         settings, problem = welcome_page_settings(page.guild), ""
+        if request.form.get("action") == "take_down":
+            with deps["database"]() as connection:
+                post = welcome_post(connection, page.guild_id)
+            if post.get("message_id"):
+                _data, error = deps["discord_api"]("DELETE", f"/channels/{post['channel_id']}/messages/{post['message_id']}")
+                if error and "Unknown" not in error:
+                    return page.back(f"The message is still there. {error}", True)
+            with deps["database"]() as connection:
+                forget_welcome_post(connection, page.guild_id)
+            page.audit("dashboard_remove_welcome_post", "The welcome channel message was removed.")
+            return page.back("The welcome message is off and gone from the channel.")
         if request.method == "POST":
             form = {key: request.form.get(key, "") for key in ("channel", "theme", "banner_text")}
             form.update(ticked("banner_on"), **{key: request.form.getlist(key) for key in ("section_title", "section_text", "link_label", "link_url")})
@@ -574,6 +589,10 @@ def add_essentials_pages(bp, hub_page, deps):
                     with deps["database"]() as connection:
                         added = add_starters(connection, page.guild_id)
                     message = f"Added {added} achievement{'' if added == 1 else 's'}." if added else "This server already has all nine."
+                elif action == "toggle" and current:
+                    with deps["database"]() as connection:
+                        set_achievement_enabled(connection, page.guild_id, item_id, not current["enabled"])
+                    message = f"{current['name']} was turned {'off' if current['enabled'] else 'on'}."
                 elif action == "delete" and current:
                     with deps["database"]() as connection:
                         delete_achievement(connection, page.guild_id, item_id)
@@ -683,3 +702,5 @@ def add_essentials_pages(bp, hub_page, deps):
                       stats=[("Announced", f"{settings['motw_day'].title()} at {settings['motw_time']}")],
                       lines=[f"{row['username']} (week from {row['week_start']})" for row in winners], empty="No winners yet.",
                       settings_url=url_for("levels.manage", guild_id=page.guild_id), button="Channel, day, message and role")
+
+    return {"switched": switched, "render": render, "check_roles": check_roles}

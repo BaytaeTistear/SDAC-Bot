@@ -318,6 +318,11 @@ def request_welcome_post(connection, guild_id):
         (str(guild_id), now_iso()))
 
 
+def forget_welcome_post(connection, guild_id):
+    ensure_essentials_schema(connection)
+    connection.execute("DELETE FROM sana_welcome_posts WHERE guild_id = ?", (str(guild_id),))
+
+
 def waiting_welcome_posts(connection):
     ensure_essentials_schema(connection)
     return [dict(row) for row in connection.execute("SELECT * FROM sana_welcome_posts WHERE status = 'waiting'").fetchall()]
@@ -721,6 +726,10 @@ def save_achievement(connection, guild_id, name, definition, achievement_id=None
         raise ValueError(f"A server can have up to {MAX_ACHIEVEMENTS} achievements.")
     connection.execute("INSERT INTO sana_achievements (guild_id, name, definition, created_at) VALUES (?, ?, ?, ?)",
                        (str(guild_id), name, body, now_iso()))
+
+
+def set_achievement_enabled(connection, guild_id, achievement_id, enabled):
+    connection.execute("UPDATE sana_achievements SET enabled = ? WHERE guild_id = ? AND id = ?", (1 if enabled else 0, str(guild_id), int(achievement_id)))
 
 
 def add_starters(connection, guild_id):

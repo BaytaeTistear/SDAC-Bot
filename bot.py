@@ -125,6 +125,8 @@ from mod_alerts import (
 )
 from sana_automations import register_automation_listeners
 from sana_moderator import register_essentials
+from sana_plugin_bot import register_plugins
+from sana_plugins import ALWAYS_ON, PLUGINS, command_is_off  # noqa: F401  (used by the parts of the bot)
 from mod_actions import (
     ACTION_TYPES as MOD_ACTION_TYPES,
     ACTIONS_WITH_LENGTH as MOD_ACTIONS_WITH_LENGTH,
@@ -163,7 +165,7 @@ BACKUP_KEEP_COUNT = 30
 SCHEMA_VERSION = DATABASE_SCHEMA_VERSION
 ENABLE_ANIME_COMMANDS = os.getenv("SANA_ENABLE_ANIME_COMMANDS", os.getenv("SDAC_ENABLE_ANIME_COMMANDS", "1")).strip().casefold() not in {"0", "false", "no", "off"}
 SIMPLIFIED_SLASH_COMMANDS = os.getenv("SANA_SIMPLIFIED_COMMANDS", os.getenv("SDAC_SIMPLIFIED_COMMANDS", "1")).strip().casefold() not in {"0", "false", "no", "off"}
-CORE_SLASH_COMMANDS = {"sana", "submit", "mysubmissions", "guess", "hint", "createevent", "createmeetup", "eventlog", "modalerts", "modlog", "rank", "leaderboard", "xp", "rankcolor", "mod", "achievements"}
+CORE_SLASH_COMMANDS = {"sana", "submit", "mysubmissions", "guess", "hint", "createevent", "createmeetup", "eventlog", "modalerts", "modlog", "rank", "leaderboard", "xp", "rankcolor", "mod", "achievements"} | {name.split()[0] for item in PLUGINS.values() for name in item.commands}
 GUILD_FAST_SLASH_COMMANDS = ("createevent", "createmeetup")
 GUILD_FAST_COMMAND_OBJECTS = {}
 PROJECT_GITHUB_URL = f"https://github.com/{ORIGINAL_REPO}"
@@ -567,6 +569,8 @@ intents.polls = True
 intents.members = True
 intents.moderation = True
 intents.invites = True
+# Also privileged, and only needed for the "Role while streaming" option.
+intents.presences = os.getenv("SANA_PRESENCE_INTENT", "").strip() == "1"
 
 bot = commands.Bot(command_prefix="!sdac ", intents=intents, max_messages=5000)
 tree = bot.tree
@@ -591,9 +595,12 @@ hub_deps = {
         "error", guild_id=guild_id, channel_id=channel_id, action=action, details=details,
     ),
     "level_tracker": lambda: bot.level_tracker,
+    "guild_now": lambda guild_config: guild_now(guild_config),
+    "dashboard_url": DASHBOARD_BASE_URL,
 }
 bot.automations = register_automation_listeners(bot, hub_deps)
 register_essentials(bot, tree, hub_deps)
+register_plugins(bot, tree, hub_deps)
 members_intent_warning_sent = False
 
 
@@ -846,6 +853,10 @@ async def on_ready():
         automations_scheduler.start()
     if not essentials_scheduler.is_running():
         essentials_scheduler.start()
+    if not plugins_scheduler.is_running():
+        plugins_scheduler.start()
+    if not plugins_slow_scheduler.is_running():
+        plugins_slow_scheduler.start()
     if not levels_scheduler.is_running():
         levels_scheduler.start()
     if not levels_voice_xp.is_running():

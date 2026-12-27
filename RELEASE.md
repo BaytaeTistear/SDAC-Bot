@@ -1,3 +1,17 @@
+# Sana-Chan Version 4.10.1 Experimental
+
+Version 4.10.1 adds optional plugins to the website, based on MEE6's plugin list. They are all off until a server admin turns them on.
+
+- **Community Tools:** Invite Tracker, Ticketing, Polls in Discord, Embed Messages, Search Anything, Help, Reminder, Statistics Channels and Temporary Channels.
+- **Social Alerts:** Twitch, TikTok, X, Bluesky, YouTube, Reddit, Instagram, RSS, Kick and Podcast. TikTok, X and Instagram need the address of an RSS feed.
+- **Games & Fun:** Giveaways, Birthdays, Economy and Monetize. Monetize uses the server owner's own payment link, and staff approve each payment; Sana never handles money.
+- **Web3:** Crypto Queries, NFT Queries, NFT Sales & Listing, Gas Tracker and Gating (roles for what a wallet holds).
+- **Switches:** each plugin, each optional group of settings, each thing you make and each slash command can be turned on or off. The new Commands page has every slash command; `/sana` and `/setup` always stay on. The Welcome Channel message and each achievement now have a switch too.
+- **Bot Maker:** more triggers (messages, reactions, buttons, roles, voice and threads), conditions and actions, random texts, waits for the whole server, and duplicating.
+- **Keys:** Twitch and Reddit alerts, some searches and counters, and NFT sales need keys in the server's `.env` file. `.env.example` lists them. Everything else works without.
+- **Permissions:** some plugins need more Discord permissions. Each plugin's page and Bot Access show what is missing.
+- **Statistics Channels:** turning a counter off deletes its channel.
+
 # Sana-Chan Version 4.10.0 Experimental
 
 Version 4.10.0 adds an Essentials section to the website. Everything new in it is off until a server admin turns it on.

@@ -9,12 +9,16 @@ nothing changes for servers that are already set up. The levels, streak,
 member of the week and anniversary services are new and default to off.
 """
 
+from sana_plugins import plugin_services
+
 SERVICE_GROUPS = (
     ("media", "Media submissions"),
     ("games", "Games"),
     ("community", "Community"),
     ("levels", "Levels & activity"),
     ("server", "Server tools"),
+    ("alerts", "Social alerts"),
+    ("web3", "Web3"),
     ("website", "Website"),
 )
 
@@ -42,7 +46,7 @@ SERVICES = (
      True, ("createevent", "createmeetup")),
     ("polls", "community", "Polls",
      "Create and vote in community polls.",
-     True, ("createpoll", "polls", "votepoll", "closepoll")),
+     True, ("poll", "createpoll", "polls", "votepoll", "closepoll")),
     ("daily_quotes", "community", "Daily quotes",
      "Members submit quotes; Sana posts one approved quote a day in the quote channel.",
      True, ()),
@@ -80,7 +84,7 @@ SERVICES = (
      "Moderators log the warnings, timeouts, kicks and bans they gave, and are warned before logging the same action on a member twice.",
      True, ("modlog",)),
     ("bot_maker", "server", "Bot Maker",
-     "Your own slash commands and automations, made on the website.",
+     "Your own slash commands and automations, made on the website without code.",
      True, ()),
     ("reaction_roles", "server", "Reaction roles",
      "Members pick their own roles from reaction, button or dropdown panels.",
@@ -94,7 +98,7 @@ SERVICES = (
     ("cross_server_gallery", "website", "Cross-server gallery",
      "This server's submissions can appear in galleries shared with other Sana servers.",
      True, ()),
-)
+) + plugin_services()
 
 SERVICE_KEYS = tuple(service[0] for service in SERVICES)
 SERVICE_LABELS = {service[0]: service[2] for service in SERVICES}

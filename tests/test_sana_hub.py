@@ -131,7 +131,7 @@ class RunnerTests(unittest.TestCase):
         sana_hub.save_item(self.connection, 1, {"premium": {"enabled": True}}, raw)
 
     def say(self, text, channel=None):
-        message = SimpleNamespace(guild=self.guild, author=self.member, content=text, channel=channel or self.channel, add_reaction=mock.AsyncMock())
+        message = SimpleNamespace(guild=self.guild, author=self.member, content=text, channel=channel or self.channel, attachments=[], reference=None, add_reaction=mock.AsyncMock())
 
         async def go():
             await self.runner.refresh()

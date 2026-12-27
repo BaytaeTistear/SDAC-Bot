@@ -4,6 +4,8 @@ import html
 
 from flask import request, session, url_for
 
+from sana_plugins import PAGE_GROUPS, PLUGINS
+
 
 # Each role section shows its most used pages first; the rest sit in one
 # closed "More" group. Rarely used pages ("search_only") are left out of the
@@ -55,10 +57,11 @@ ADMIN_SECTIONS = [
     {
         "label": "Sana-Chan",
         "required_role": "admin",
-        "primary_count": 7,
+        "primary_count": 8,
         "links": [
             ("Dashboard", "sana_hub.dashboard", {}),
             ("Bot Maker", "sana_hub.bot_maker", {}),
+            ("Commands", "sana_hub.commands", {}),
             ("Leaderboard", "sana_hub.leaderboard", {}),
             ("Bot Personalizer", "sana_hub.personalizer", {}),
             ("Settings", "sana_hub.settings", {}),
@@ -82,6 +85,11 @@ ADMIN_SECTIONS = [
             ("Member of the Week", "sana_hub.member_of_week", {}),
         ],
     },
+    *({
+        "label": label,
+        "required_role": "admin",
+        "links": [(PLUGINS[key].label, f"sana_hub.plugin_{key}", {}) for key in keys],
+    } for label, keys in PAGE_GROUPS),
     {
         "label": "Server Owner",
         "required_role": "owner",

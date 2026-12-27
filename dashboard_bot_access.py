@@ -18,8 +18,15 @@ from contextlib import closing
 
 from flask import request
 
+from sana_plugins import PLUGINS
+
 PERMISSIONS = {
     "administrator": (3, "Administrator"),
+    "create_instant_invite": (0, "Create Invite"),
+    "manage_channels": (4, "Manage Channels"),
+    "manage_guild": (5, "Manage Server"),
+    "connect": (20, "Connect"),
+    "move_members": (24, "Move Members"),
     "view_audit_log": (7, "View Audit Log"),
     "view_channel": (10, "View Channel"),
     "send_messages": (11, "Send Messages"),
@@ -55,6 +62,7 @@ FEATURE_PERMISSIONS = {
         ("moderate_members", "Moderator: time outs"), ("kick_members", "Moderator: kicks"), ("ban_members", "Moderator: bans"),
     ),
     "honeypot": (("ban_members", "Honeypot: removing spam bots"),),
+    **{key: tuple((name, item.label) for name in item.needs) for key, item in PLUGINS.items() if item.needs},
 }
 # In each channel set up for Sana: required, then recommended.
 CHANNEL_REQUIRED = ("view_channel", "send_messages", "embed_links", "attach_files", "read_message_history")

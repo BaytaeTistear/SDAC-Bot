@@ -38,6 +38,19 @@ Members (and Manage Channels for `/mod slowmode` and for making a channel). They
 are off by default, so the invite link doesn't ask for these. Add them to Sana's
 role on the servers that turn those features on; Bot Access lists what is missing.
 
+The optional plugins need these only while they are on. Each plugin's own page
+and Bot Access list what is missing:
+
+| Plugin | Permissions |
+| --- | --- |
+| Invite Tracker | Create Invite, Manage Server |
+| Ticketing | Manage Channels, Manage Roles, Manage Messages |
+| Statistics Channels | Manage Channels, Connect |
+| Temporary Channels | Manage Channels, Manage Roles, Move Members, Connect |
+| Birthdays, Economy, Monetize, Gating | Manage Roles, if they give a role |
+| Twitch Alerts | Manage Roles, for the role while streaming |
+| Monetize, "Remove members" | Kick Members |
+
 Manage Roles is for level roles, the member of the week role, event and meetup
 roles, and self-assignable reaction roles.
 
@@ -81,6 +94,9 @@ Intents, and turn on:
   message text (edits show before and after; deletions show what was deleted).
 - **Server Members Intent**: the event log's joins, leaves, kicks, nickname
   changes, role changes and timeouts.
+- **Presence Intent** (optional): only for "Role while streaming" under Twitch
+  Alerts. Also set `SANA_PRESENCE_INTENT=1`. Turn it on in the Developer Portal
+  first, because Sana can't start if she asks for an intent she doesn't have.
 
 If Server Members Intent is off, Sana does not crash. It prints a warning at
 startup, sends it to the configured system error channel, and keeps running

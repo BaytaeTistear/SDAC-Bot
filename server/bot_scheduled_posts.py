@@ -702,6 +702,19 @@ async def essentials_scheduler():
             await report_background_error(name, error)
 
 
+@tasks.loop(seconds=15)
+async def plugins_scheduler():
+    """The plugins' quick jobs: messages asked for on the website, reminders,
+    giveaways and so on (see sana_plugin_bot.py)."""
+    await bot.plugins.run_quick(report_background_error)
+
+
+@tasks.loop(minutes=1)
+async def plugins_slow_scheduler():
+    """The plugins' jobs that wait for other websites, such as alerts."""
+    await bot.plugins.run_slow(report_background_error)
+
+
 @tasks.loop(minutes=1)
 async def daily_quote_scheduler():
     for guild_id, guild_config in config.get("guilds", {}).items():

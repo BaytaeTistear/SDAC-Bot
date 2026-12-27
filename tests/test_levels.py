@@ -447,7 +447,7 @@ class BotLevelCommandTests(unittest.TestCase):
             sent.append(text)
 
         interaction = SimpleNamespace(
-            guild_id=1, command=SimpleNamespace(name="createpoll"),
+            guild_id=1, type=None, command=SimpleNamespace(name="createpoll", qualified_name="createpoll"),
             response=SimpleNamespace(send_message=send_message), user=SimpleNamespace(id=2),
         )
         with mock.patch.object(self.bot, "refresh_config_from_database", lambda: None), \

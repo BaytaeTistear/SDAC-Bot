@@ -1,10 +1,11 @@
 """The Sana-Chan hub (/admin/sana): one place for a server's Sana options.
 
-Pages: Dashboard, Bot Maker, Leaderboard, Bot Personalizer, Settings, Premium
-and Emojis. Server admins can open all of them. Settings and the Personalizer
-can only be changed by a Server Owner, and Premium and Sana's status (shared
+Pages: Dashboard, Bot Maker, Commands, Leaderboard, Bot Personalizer, Settings,
+Premium and Emojis. Server admins can open all of them. Settings and the
+Personalizer can only be changed by a Server Owner, and Premium and Sana's status (shared
 by every server) only with Full Site Access. The Essentials pages, such as
-Welcome and Moderator, are in dashboard_sana_essentials.py.
+Welcome and Moderator, are in dashboard_sana_essentials.py, and the optional
+plugins in dashboard_sana_plugins.py.
 """
 
 import base64
@@ -18,22 +19,29 @@ from PIL import Image
 from dashboard_levels import SERVICE_SETTINGS_PAGES
 from dashboard_reaction_roles import role_problem
 from dashboard_sana_essentials import ESSENTIALS_TABS, add_essentials_pages
+from dashboard_sana_plugins import PLUGIN_TABS, add_plugin_pages
 from levels import ensure_levels_schema, features_of, xp_leaderboard, xp_member_count
 from sana_hub import (
     ACTIONS,
     ACTIVITIES,
+    ATTACHMENTS,
     DANGEROUS_ROLE_BITS,
+    IN_CHANNEL,
     LIMITS,
     MATCHES,
     MAX_COOLDOWN,
     MAX_TEXT,
+    REPLIES,
     ROLE_ACTIONS,
     STATUSES,
     TRIGGERS,
     VARIABLES,
+    WITH_MESSAGE,
+    button_choices,
     clean_invite,
     clean_leaderboard_slug,
     clean_presence,
+    copy_item,
     delete_item,
     get_item,
     guild_for_slug,
@@ -50,6 +58,7 @@ from sana_services import SERVICE_KEYS, SERVICE_LABELS, service_rows
 TABS = (
     ("sana_hub.dashboard", "Dashboard"),
     ("sana_hub.bot_maker", "Bot Maker"),
+    ("sana_hub.commands", "Commands"),
     ("sana_hub.leaderboard", "Leaderboard"),
     ("sana_hub.personalizer", "Bot Personalizer"),
     ("sana_hub.settings", "Settings"),
@@ -65,6 +74,9 @@ EMOJI_SIZE = 128
 EMOJI_SLOTS = {0: 50, 1: 100, 2: 150, 3: 250}
 IMAGE_TYPES = {"PNG": "image/png", "JPEG": "image/jpeg", "GIF": "image/gif", "WEBP": "image/webp"}
 TEXT_CHANNEL_TYPES = {0, 5}
+VOICE_CHANNEL_TYPES = {2}
+# The tick lists in Bot Maker's form.
+MAKER_LISTS = ("channel_ids", "skip_channel_ids", "role_ids", "all_role_ids", "skip_role_ids", "trigger_role_ids")
 
 
 def read_image(upload, max_bytes, what):
@@ -189,15 +201,17 @@ BOT_MAKER_BODY = """
 <div class="hub-step" data-step>
     <div class="hub-form">
         <label>What Sana does <select name="action_type" data-kind>{% for key, label in actions.items() %}<option value="{{ key }}" {% if action.type == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-        <label data-for="message embed">Channel <select name="action_channel_id"><option value="">Where it was used</option>
+        <label data-for="message embed repost">Channel <select name="action_channel_id"><option value="">Where it happened</option>
             {% for channel in channels %}<option value="{{ channel.id }}" {% if action.channel_id == channel.id %}selected{% endif %}>#{{ channel.name }}</option>{% endfor %}
             {% if action.channel_id and action.channel_id not in channel_ids %}<option value="{{ action.channel_id }}" selected>Unknown channel ({{ action.channel_id }})</option>{% endif %}</select></label>
-        <label data-for="embed">Title <input name="action_title" maxlength="200" value="{{ action.title or '' }}"></label>
+        <label data-for="embed thread">Title <input name="action_title" maxlength="200" value="{{ action.title or '' }}"></label>
         <label data-for="embed">Colour <input type="color" name="action_color" value="{{ action.color or '#c0265a' }}"></label>
         <label data-for="add_role remove_role">Role <select name="action_role_id"><option value="">Choose a role</option>
             {% for role in roles %}<option value="{{ role.id }}" {% if action.role_id == role.id %}selected{% endif %} {% if role.problem %}disabled{% endif %}>{{ role.name }}{% if role.problem %} ({{ role.problem }}){% endif %}</option>{% endfor %}</select></label>
-        <label data-for="react">Emoji <input name="action_emoji" maxlength="80" value="{{ action.emoji or '' }}" list="server-emojis" placeholder="👍"></label>
-        <label class="wide" data-for="message embed dm">Text <textarea name="action_text" rows="3" maxlength="{{ max_text }}">{{ action.text or '' }}</textarea></label>
+        <label data-for="react">Emoji <input name="action_emoji" maxlength="200" value="{{ action.emoji or '' }}" list="server-emojis" placeholder="👍"><span class="hub-help">Several are fine, with spaces between.</span></label>
+        <label data-for="coins_add coins_take xp_add xp_take">Amount <input type="number" name="action_amount" min="1" max="1000000" value="{{ action.amount or 100 }}"></label>
+        <label data-for="message embed reply thread_message">Button under it <input name="action_button" maxlength="80" value="{{ action.button or '' }}"><span class="hub-help">Optional. Another automation can start when someone presses it.</span></label>
+        <label class="wide" data-for="message embed dm reply thread thread_message thread_add">Text <textarea name="action_text" rows="3" maxlength="{{ max_text }}">{{ action.text or '' }}</textarea></label>
     </div>
     <p style="margin:12px 0 0"><button type="button" class="secondary" data-remove>Remove this action</button></p>
 </div>
@@ -209,22 +223,38 @@ BOT_MAKER_BODY = """
         <h3>When</h3>
         <div class="hub-form">
             <label>What starts it <select name="trigger" id="maker-trigger">{% for key, label in triggers.items() %}<option value="{{ key }}" {% if form.trigger == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-            <label><span data-when="command">Command name</span><span data-when="keyword join leave">Name for this automation</span> <input name="name" value="{{ form.name }}" maxlength="60" required></label>
+            <label><span data-when="command">Command name</span><span data-when="{{ triggers|reject('equalto', 'command')|join(' ') }}">Name for this automation</span> <input name="name" value="{{ form.name }}" maxlength="60" required></label>
             <label data-when="command">Description <input name="description" value="{{ form.description or '' }}" maxlength="100" placeholder="Shown in Discord's command list"></label>
             <label data-when="keyword">Phrase <input name="phrase" value="{{ form.phrase or '' }}" maxlength="100"></label>
             <label data-when="keyword">Where the phrase must be <select name="match">{% for key, label in matches.items() %}<option value="{{ key }}" {% if form.match == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-            <label data-when="command keyword">Seconds each member waits between uses <input type="number" name="cooldown" min="0" max="{{ max_cooldown }}" value="{{ form.cooldown }}"></label>
+            <label data-when="button">Which button <select name="button_from"><option value="">Choose a button</option>{% for value, label in buttons %}<option value="{{ value }}" {% if (form.button_from or form.button) == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><span class="hub-help">Buttons come from an action's “Button under it”.</span></label>
+            <label data-when="reaction">Emoji <input name="emojis" value="{{ typed.emojis }}" list="server-emojis"><span class="hub-help">Empty means any. Several with spaces between.</span></label>
+            <label data-when="reaction">Only at this many reactions <input type="number" name="reactions" min="0" max="1000" value="{{ form.reactions or 0 }}"><span class="hub-help">0 runs it for every reaction.</span></label>
+            <fieldset class="hub-plain wide" data-when="gain_role lose_role"><legend>Which roles (none ticked means any)</legend><div class="hub-picks">{% for role in roles %}<label class="hub-check"><input type="checkbox" name="trigger_role_ids" value="{{ role.id }}" {% if role.id in (form.trigger_role_ids or []) %}checked{% endif %}> {{ role.name }}</label>{% endfor %}</div></fieldset>
+            <label>Seconds to wait between uses <input type="number" name="cooldown" min="0" max="{{ max_cooldown }}" value="{{ form.cooldown }}"></label>
+            <label>Who has to wait <select name="cooldown_for"><option value="member">The same member</option><option value="server" {% if form.cooldown_for == 'server' %}selected{% endif %}>Everyone</option></select></label>
             <label class="check" data-when="command"><input type="checkbox" name="private" value="1" {% if form.private %}checked{% endif %}> Only the member who used it sees the reply</label>
         </div>
-        <details data-when="command keyword" style="margin-top:16px" {% if form.channel_ids or form.role_ids %}open{% endif %}>
-            <summary>Limit it to some channels or roles</summary>
+        {% macro ticks(name, rows, title, mark='', when='') %}<fieldset class="hub-plain" {% if when %}data-when="{{ when }}"{% endif %}><legend>{{ title }}</legend><div class="hub-picks">{% for row in rows %}<label class="hub-check"><input type="checkbox" name="{{ name }}" value="{{ row.id }}" {% if row.id in (form[name] or []) %}checked{% endif %}> {{ mark }}{{ row.name }}</label>{% endfor %}</div></fieldset>{% endmacro %}
+        {% set in_channel = in_channel|join(' ') %}{% set with_message = with_message|join(' ') %}
+        <details style="margin-top:16px" {% if limited %}open{% endif %}>
+            <summary>Only if: channels, roles, members and what the message is</summary>
             <div class="hub-form" style="margin-top:12px">
-                <fieldset class="hub-plain"><legend>Channels (none ticked means all)</legend><div class="hub-picks">{% for channel in channels %}<label class="hub-check"><input type="checkbox" name="channel_ids" value="{{ channel.id }}" {% if channel.id in form.channel_ids %}checked{% endif %}> #{{ channel.name }}</label>{% endfor %}</div></fieldset>
-                <fieldset class="hub-plain"><legend>Roles (none ticked means everyone)</legend><div class="hub-picks">{% for role in roles %}<label class="hub-check"><input type="checkbox" name="role_ids" value="{{ role.id }}" {% if role.id in form.role_ids %}checked{% endif %}> {{ role.name }}</label>{% endfor %}</div></fieldset>
+                {{ ticks('channel_ids', places, 'Only in these channels (none means all)', '', in_channel) }}
+                {{ ticks('skip_channel_ids', places, 'Never in these channels', '', in_channel) }}
+                {{ ticks('role_ids', roles, 'Has one of these roles (none means everyone)') }}
+                {{ ticks('all_role_ids', roles, 'Has all of these roles') }}
+                {{ ticks('skip_role_ids', roles, 'Has none of these roles') }}
+                <label>Only these members <textarea name="user_ids" rows="3" placeholder="Discord user IDs">{{ typed.user_ids }}</textarea></label>
+                <label data-when="{{ with_message }}">Message has one of these <textarea name="words" rows="3">{{ typed.words }}</textarea><span class="hub-help">Words or phrases, one on each line.</span></label>
+                <label data-when="{{ with_message }}">Message has none of these <textarea name="skip_words" rows="3">{{ typed.skip_words }}</textarea></label>
+                <label data-when="{{ with_message }}">Message comes with <select name="attachment">{% for key, label in attachments.items() %}<option value="{{ key }}" {% if form.attachment == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+                <label data-when="{{ with_message }}">Replies to another message <select name="reply">{% for key, label in replies.items() %}<option value="{{ key }}" {% if form.reply == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+                <label class="hub-check wide" data-when="{{ with_message }}"><input type="checkbox" name="exact_words" value="1" {% if form.exact_words %}checked{% endif %}> The whole message must be exactly one of those phrases</label>
             </div>
         </details>
         <h3>Then</h3>
-        <p class="hub-help">Up to {{ limits.actions }} actions, done in order. In text you can use {% for name in variables %}<code>{{ name }}</code>{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+        <p class="hub-help">Up to {{ limits.actions }} actions, done in order. In text you can use {% for name in variables %}<code>{{ name }}</code>{% if not loop.last %}, {% endif %}{% endfor %}. Write several texts with a line of only <code>---</code> between them, and Sana picks one each time.</p>
         <div id="maker-steps">{% for action in form.actions %}{{ step(action) }}{% endfor %}</div>
         <template id="maker-step">{{ step({'type': 'message'}) }}</template>
         <div class="hub-actions"><button type="button" class="secondary" id="maker-add">Add an action</button>
@@ -238,13 +268,14 @@ BOT_MAKER_BODY = """
         const steps = document.getElementById("maker-steps");
         const add = document.getElementById("maker-add");
         const max = {{ limits.actions }};
+        const anywhere = {{ anywhere|tojson }};
         const refresh = () => {
             document.querySelectorAll("#maker-form [data-when]").forEach((part) => { part.hidden = !part.dataset.when.split(" ").includes(trigger.value); });
             steps.querySelectorAll("[data-step]").forEach((step) => {
                 const kind = step.querySelector("[data-kind]").value;
                 step.querySelectorAll("[data-for]").forEach((part) => { part.hidden = !part.dataset.for.split(" ").includes(kind); });
                 step.querySelector("[data-remove]").hidden = steps.children.length < 2;
-                step.querySelector('[name="action_channel_id"] option').textContent = ["join", "leave"].includes(trigger.value) ? "Choose a channel" : "Where it was used";
+                step.querySelector('[name="action_channel_id"] option').textContent = anywhere.includes(trigger.value) ? "Choose a channel" : "Where it happened";
             });
             add.hidden = steps.children.length >= max;
         };
@@ -275,6 +306,7 @@ BOT_MAKER_BODY = """
         <div class="hub-actions">
             <a class="button secondary" href="{{ url_for('sana_hub.bot_maker', guild_id=guild_id, edit=item.id) }}#builder" aria-label="Edit {{ item.name }}">Edit</a>
             <form method="post">{{ hidden('toggle') }}<input type="hidden" name="item_id" value="{{ item.id }}"><button type="submit" class="secondary" aria-label="Turn {{ item.name }} {{ 'off' if item.enabled else 'on' }}">{{ 'Turn off' if item.enabled else 'Turn on' }}</button></form>
+            <form method="post">{{ hidden('duplicate') }}<input type="hidden" name="item_id" value="{{ item.id }}"><button type="submit" class="secondary" aria-label="Duplicate {{ item.name }}">Duplicate</button></form>
             <form method="post" onsubmit="return confirm('Delete this for good?')">{{ hidden('delete') }}<input type="hidden" name="item_id" value="{{ item.id }}"><button type="submit" class="danger" aria-label="Delete {{ item.name }}">Delete</button></form>
         </div>
     </div>
@@ -456,9 +488,9 @@ def create_sana_hub_blueprint(deps):
                 return None
             return data
 
-        def channels(self):
+        def channels(self, kinds=TEXT_CHANNEL_TYPES):
             rows = self.api(f"/guilds/{self.guild_id}/channels") or []
-            rows = [row for row in rows if row.get("type") in TEXT_CHANNEL_TYPES]
+            rows = [row for row in rows if row.get("type") in kinds]
             return [{"id": str(row["id"]), "name": row.get("name", "")} for row in sorted(rows, key=lambda row: row.get("position", 0))]
 
         def bot_member(self):
@@ -516,7 +548,7 @@ def create_sana_hub_blueprint(deps):
         def show(self, title, subtitle, body, **context):
             return deps["admin_tool_shell"](
                 title, subtitle, HUB_HEAD + body,
-                hub_tabs=(("Sana-Chan", TABS), ("Essentials", ESSENTIALS_TABS)), guild_id=self.guild_id, guild_name=self.name, guild_options=self.options,
+                hub_tabs=(("Sana-Chan", TABS), ("Essentials", ESSENTIALS_TABS), *PLUGIN_TABS), guild_id=self.guild_id, guild_name=self.name, guild_options=self.options,
                 guild_config=self.guild, discord_error="; ".join(dict.fromkeys(self.errors)), **context,
             )
 
@@ -571,16 +603,17 @@ def create_sana_hub_blueprint(deps):
     # -- bot maker ---------------------------------------------------------
 
     def read_maker_form():
-        fields = {name: request.form.getlist(f"action_{name}") for name in ("type", "channel_id", "title", "color", "role_id", "emoji", "text")}
+        fields = {name: request.form.getlist(f"action_{name}") for name in ("type", "channel_id", "title", "color", "role_id", "emoji", "text", "amount", "button")}
         actions = [
             {name: values[index] if index < len(values) else "" for name, values in fields.items()}
             for index in range(min(len(fields["type"]), 25))
         ]
         return {
-            **{name: request.form.get(name, "") for name in ("trigger", "name", "description", "phrase", "match", "cooldown")},
+            **{name: request.form.get(name, "") for name in ("trigger", "name", "description", "phrase", "match", "cooldown", "cooldown_for", "words", "skip_words", "user_ids", "emojis",
+                                                              "reactions", "attachment", "reply", "button_from")},
             "id": request.form.get("item_id", "") if request.form.get("item_id", "").isdigit() else "",
-            "private": request.form.get("private") == "1",
-            "channel_ids": request.form.getlist("channel_ids"), "role_ids": request.form.getlist("role_ids"), "actions": actions,
+            "private": request.form.get("private") == "1", "exact_words": request.form.get("exact_words") == "1",
+            **{name: request.form.getlist(name) for name in MAKER_LISTS}, "actions": actions,
         }
 
     @hub_page("/admin/sana/bot-maker", "bot_maker")
@@ -611,6 +644,14 @@ def create_sana_hub_blueprint(deps):
                     message = f"Saved {'/' if trigger == 'command' else ''}{name}. It reaches Discord in under a minute."
                     page.audit("bot_maker_save", message)
                     return page.back(message)
+            elif action == "duplicate" and item:
+                try:
+                    with deps["database"]() as connection:
+                        name = copy_item(connection, page.guild_id, page.guild, item, deps["web_actor"]()[0])
+                except ValueError as error:
+                    return page.back(str(error), True)
+                page.audit("bot_maker_duplicate", f"Duplicated {item['name']} as {name}.")
+                return page.back(f"Made {name}. It's off until you turn it on.")
             elif action in ("toggle", "delete") and item:
                 with deps["database"]() as connection:
                     if action == "delete":
@@ -631,10 +672,16 @@ def create_sana_hub_blueprint(deps):
                 form.update(editing["definition"], id=editing["id"], trigger=editing["trigger_type"], name=editing["name"])
         form["actions"] = form["actions"] or [{"type": "message"}]
         channels = page.channels()
+        typed = {key: value if isinstance(value, str) else ("\n" if key != "emojis" else " ").join(value or [])
+                 for key, value in ((key, form.get(key)) for key in ("words", "skip_words", "user_ids", "emojis"))}
+        limited = any(form.get(key) for key in (*MAKER_LISTS, "words", "skip_words", "user_ids", "attachment", "reply"))
         context = {"notice": problem, "error": True} if problem else {}
         return page.show(
             "Bot Maker", "Make your own commands and automations, no code needed.", BOT_MAKER_BODY,
             actions=ACTIONS, channels=channels, channel_ids=[row["id"] for row in channels], counts=counts,
+            places=[{**row, "name": f"#{row['name']}"} for row in channels] + [{**row, "name": f"Voice: {row['name']}"} for row in page.channels(VOICE_CHANNEL_TYPES)],
+            typed=typed, limited=limited, buttons=button_choices(items), attachments=ATTACHMENTS, replies=REPLIES, in_channel=IN_CHANNEL,
+            with_message=WITH_MESSAGE, anywhere=[key for key in TRIGGERS if key not in (*WITH_MESSAGE, "command", "thread")],
             emojis=page.emojis(), form=form, items=items, limits=limits, matches=MATCHES, max_cooldown=MAX_COOLDOWN,
             max_text=MAX_TEXT, roles=roles if roles is not None else page.roles(check=True),
             service_off=not features_of(page.guild).get("bot_maker", True), triggers=TRIGGERS, variables=VARIABLES, **context,
@@ -843,5 +890,5 @@ def create_sana_hub_blueprint(deps):
             used={"animated": animated, "still": len(rows) - animated},
         )
 
-    add_essentials_pages(bp, hub_page, deps)
+    add_plugin_pages(bp, hub_page, deps, add_essentials_pages(bp, hub_page, deps))
     return bp

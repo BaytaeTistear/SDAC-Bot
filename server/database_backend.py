@@ -48,6 +48,8 @@ ID_TABLES = {
     "moderation_appeals",
     "service_metrics",
     "deployment_records",
+    "plugin_items",
+    "polls",
 }
 
 

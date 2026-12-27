@@ -86,7 +86,11 @@ async def sdac_global_interaction_check(interaction):
     if not interaction.guild_id:
         return True
     guild_config = get_guild_config(interaction.guild_id, create=False)
-    command_name = interaction.command.name if interaction.command else ""
+    if interaction.type is discord.InteractionType.autocomplete:
+        return True  # Only suggestions while typing; the command itself is checked when it's sent.
+    command = interaction.command
+    # /coins daily belongs to the service that owns /coins.
+    command_name = (getattr(command, "root_parent", None) or command).name if command else ""
     if guild_config.get("bot_access_disabled"):
         if command_name in {"commands", "admincommands"}:
             return True
@@ -95,6 +99,10 @@ async def sdac_global_interaction_check(interaction):
             await interaction.response.send_message(message, ephemeral=True)
         except discord.InteractionResponded:
             await interaction.followup.send(message, ephemeral=True)
+        return False
+    if command is not None and command_is_off(guild_config, command.qualified_name) and command_name not in ALWAYS_ON:
+        await interaction.response.send_message(
+            f"`/{command.qualified_name}` is turned off on this server. An admin can turn it on from the Commands page on the website.", ephemeral=True)
         return False
     service = service_for_command(command_name)
     if service and not feature_enabled(guild_config, service):

@@ -35,6 +35,7 @@ dashboard_public_api.py
 dashboard_reaction_roles.py
 dashboard_sana_essentials.py
 dashboard_sana_hub.py
+dashboard_sana_plugins.py
 dashboard_shell_assets.py
 dashboard_sidebar.py
 dashboard_site_editor.py
@@ -53,10 +54,17 @@ reaction_roles.py
 sana_achievements.py
 sana_automations.py
 sana_bot_health.py
+sana_community.py
+sana_economy.py
 sana_essentials.py
 sana_hub.py
 sana_moderator.py
+sana_net.py
+sana_plugin_bot.py
+sana_plugins.py
 sana_services.py
 sana_starboard.py
+sana_voice.py
+sana_web3.py
 sana_welcome.py
 settings_store.py

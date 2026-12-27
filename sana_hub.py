@@ -11,9 +11,11 @@ phrase in chat, a member joining or leaving) and the actions Sana then takes.
 
 import json
 import re
+import secrets
 from datetime import date, datetime, timezone
 
 from database_backend import once_per_database
+from sana_plugins import PLUGINS
 
 # -- premium ---------------------------------------------------------------
 
@@ -118,9 +120,25 @@ def guild_for_slug(config_data, slug):
 TRIGGERS = {
     "command": "Someone uses a slash command",
     "keyword": "Someone says a phrase",
+    "message": "Someone sends a message",
+    "edit": "Someone edits a message",
+    "delete": "Someone deletes a message",
+    "reaction": "Someone adds a reaction",
+    "button": "Someone presses a button Sana posted",
+    "gain_role": "A member gets a role",
+    "lose_role": "A member loses a role",
+    "voice_join": "A member joins a voice channel",
+    "voice_leave": "A member leaves a voice channel",
+    "thread": "Someone starts a thread",
     "join": "A member joins",
     "leave": "A member leaves",
 }
+# Which triggers come with a message, and which happen in a channel.
+WITH_MESSAGE = ("keyword", "message", "edit", "delete", "reaction", "button")
+IN_CHANNEL = ("command", *WITH_MESSAGE, "voice_join", "voice_leave", "thread")
+ROLE_TRIGGERS = ("gain_role", "lose_role")
+ATTACHMENTS = {"": "Anything", "image": "A picture", "video": "A video", "audio": "A sound", "text": "A text file"}
+REPLIES = {"": "Doesn't matter", "yes": "Only replies", "no": "Never replies"}
 MATCHES = {
     "contains": "Anywhere in the message",
     "exact": "The whole message",
@@ -133,12 +151,30 @@ ACTIONS = {
     "add_role": "Give a role",
     "remove_role": "Take a role away",
     "react": "React to the message",
+    "reply": "Reply to the message",
+    "thread": "Start a thread from the message",
+    "repost": "Repost the message in another channel",
+    "pin": "Pin the message",
+    "delete": "Delete the message",
+    "unreact": "Take the reaction away",
+    "thread_message": "Send a message in the thread",
+    "thread_add": "Add members to the thread",
+    "coins_add": "Give coins (needs Economy)",
+    "coins_take": "Take coins (needs Economy)",
+    "xp_add": "Give XP (needs Levels)",
+    "xp_take": "Take XP (needs Levels)",
 }
-VARIABLES = ("{user}", "{user_name}", "{server}", "{channel}", "{member_count}")
+# What an action needs: a message, a reaction or a thread to act on.
+ON_MESSAGE = ("react", "reply", "thread", "repost", "pin", "delete")
+AMOUNTS = ("coins_add", "coins_take", "xp_add", "xp_take")
+TEXTS = ("message", "embed", "dm", "reply", "thread_message")
+# Actions that can have a button for the "presses a button" trigger.
+WITH_BUTTON = ("message", "embed", "reply", "thread_message")
+VARIABLES = ("{user}", "{user_name}", "{user.id}", "{server}", "{server.id}", "{channel}", "{channel.name}", "{member_count}")
 
 COMMAND_NAME = re.compile(r"^[a-z0-9_-]{1,32}$")
 MAX_TEXT = 1800
-MAX_COOLDOWN = 86400
+MAX_COOLDOWN = 364 * 86400
 
 # Names custom commands can't take: Sana's own commands, plus the ones kept
 # for her setup. tests/test_sana_hub.py checks none of the bot's is missing.
@@ -146,7 +182,7 @@ RESERVED_COMMANDS = frozenset({
     "sana", "sanachan", "sdac", "submit", "mysubmissions", "guess", "hint", "createevent",
     "createmeetup", "eventlog", "modalerts", "modlog", "rank", "leaderboard", "xp", "rankcolor",
     "mod", "achievements", "commands", "admincommands", "setup",
-})
+}) | {name.split()[0] for item in PLUGINS.values() for name in item.commands}
 ROLE_ACTIONS = ("add_role", "remove_role")
 # Administrator, Kick, Ban, Manage Channels, Manage Server, Manage Messages,
 # Mention Everyone, Manage Nicknames, Manage Roles, Manage Webhooks, Manage
@@ -192,7 +228,7 @@ def _clean_action(raw, trigger, number):
     action = {"type": kind}
     if kind in ("message", "embed"):
         action["channel_id"] = _digits(raw.get("channel_id"))
-        if trigger in ("join", "leave") and not action["channel_id"]:
+        if trigger not in WITH_MESSAGE and trigger not in ("command", "thread") and not action["channel_id"]:
             raise ValueError(f"{label}: choose the channel to post in.")
         action["text"] = text
         if kind == "embed":
@@ -213,13 +249,86 @@ def _clean_action(raw, trigger, number):
         action["role_id"] = _digits(raw.get("role_id"))
         if not action["role_id"]:
             raise ValueError(f"{label}: choose a role.")
+    elif kind in ON_MESSAGE:
+        if trigger not in WITH_MESSAGE or (trigger == "delete" and kind != "repost"):
+            raise ValueError(f"{label}: there's no message to do that to with this trigger.")
+        if kind == "react":
+            action["emoji"] = str(raw.get("emoji") or "").strip()[:200]
+            if not action["emoji"]:
+                raise ValueError(f"{label}: choose an emoji.")
+        elif kind == "repost":
+            action["channel_id"] = _digits(raw.get("channel_id"))
+            if not action["channel_id"]:
+                raise ValueError(f"{label}: choose the channel to repost it in.")
+        elif kind == "reply":
+            action["text"] = text
+            if not text:
+                raise ValueError(f"{label}: write what Sana should say.")
+        elif kind == "thread":
+            action["title"] = str(raw.get("title") or "").strip()[:100]
+            action["text"] = text
+            if not action["title"]:
+                raise ValueError(f"{label}: give the thread a name, in Title.")
+    elif kind == "unreact":
+        if trigger != "reaction":
+            raise ValueError(f"{label}: this only works when someone adds a reaction.")
+    elif kind in ("thread_message", "thread_add"):
+        if trigger != "thread":
+            raise ValueError(f"{label}: this only works when someone starts a thread.")
+        action["text"] = text
+        if kind == "thread_add":
+            action["user_ids"] = re.findall(r"\d{15,21}", text)[:10]
+            if not action["user_ids"]:
+                raise ValueError(f"{label}: write the members' Discord user IDs in Text.")
+        elif not text:
+            raise ValueError(f"{label}: write what Sana should say.")
     else:
-        if trigger != "keyword":
-            raise ValueError(f"{label}: reacting only works when someone says a phrase.")
-        action["emoji"] = str(raw.get("emoji") or "").strip()[:80]
-        if not action["emoji"]:
-            raise ValueError(f"{label}: choose an emoji.")
+        if trigger == "leave":
+            raise ValueError(f"{label}: someone who has left can't get or lose coins or XP.")
+        try:
+            action["amount"] = int(raw.get("amount") or 0)
+        except (TypeError, ValueError):
+            raise ValueError(f"{label}: the amount must be a whole number.") from None
+        if not 1 <= action["amount"] <= 1000000:
+            raise ValueError(f"{label}: the amount must be 1 to 1,000,000.")
+    button = " ".join(str(raw.get("button") or "").split())[:80]
+    if button and kind in WITH_BUTTON:
+        action["button"] = button
     return action
+
+
+def _lines(value):
+    return list(dict.fromkeys(filter(None, (" ".join(line.split())[:200] for line in str(value or "").splitlines()))))[:50]
+
+
+def _ids(values):
+    return list(dict.fromkeys(filter(None, map(_digits, values or []))))
+
+
+def _clean_conditions(raw, trigger):
+    """The "only if" part. Only what this trigger can check is kept."""
+    found = {}
+    if trigger in IN_CHANNEL:
+        found.update(channel_ids=_ids(raw.get("channel_ids")), skip_channel_ids=_ids(raw.get("skip_channel_ids")))
+    found.update(role_ids=_ids(raw.get("role_ids")), all_role_ids=_ids(raw.get("all_role_ids")), skip_role_ids=_ids(raw.get("skip_role_ids")),
+                 user_ids=re.findall(r"\d{15,21}", str(raw.get("user_ids") or ""))[:50])
+    if trigger in WITH_MESSAGE:
+        found.update(words=_lines(raw.get("words")), skip_words=_lines(raw.get("skip_words")), exact_words=bool(raw.get("exact_words")),
+                     attachment=raw.get("attachment") if raw.get("attachment") in ATTACHMENTS else "",
+                     reply=raw.get("reply") if raw.get("reply") in REPLIES else "")
+    if trigger == "reaction":
+        found["emojis"] = str(raw.get("emojis") or "").split()[:10]
+        try:
+            found["reactions"] = max(0, min(1000, int(raw.get("reactions") or 0)))
+        except (TypeError, ValueError):
+            raise ValueError("The number of reactions must be a whole number.") from None
+    if trigger in ROLE_TRIGGERS:
+        found["trigger_role_ids"] = _ids(raw.get("trigger_role_ids"))
+    if trigger == "button":
+        found["button"] = str(raw.get("button_from") or "")
+        if not re.fullmatch(r"\d+:\d+", found["button"]):
+            raise ValueError("Choose the button. Make it first, with an action that sends a message with a button.")
+    return found
 
 
 def clean_item(raw, max_actions):
@@ -248,14 +357,13 @@ def clean_item(raw, max_actions):
         definition["phrase"] = phrase
         match = str(raw.get("match") or "")
         definition["match"] = match if match in MATCHES else "contains"
-    if trigger in ("command", "keyword"):
-        definition["channel_ids"] = list(dict.fromkeys(filter(None, map(_digits, raw.get("channel_ids") or []))))
-        definition["role_ids"] = list(dict.fromkeys(filter(None, map(_digits, raw.get("role_ids") or []))))
-        try:
-            cooldown = int(raw.get("cooldown") or 0)
-        except (TypeError, ValueError):
-            raise ValueError("The wait between uses must be a number of seconds.") from None
-        definition["cooldown"] = max(0, min(MAX_COOLDOWN, cooldown))
+    definition.update(_clean_conditions(raw, trigger))
+    try:
+        cooldown = int(raw.get("cooldown") or 0)
+    except (TypeError, ValueError):
+        raise ValueError("The wait between uses must be a number of seconds.") from None
+    definition["cooldown"] = max(0, min(MAX_COOLDOWN, cooldown))
+    definition["cooldown_for"] = "server" if raw.get("cooldown_for") == "server" else "member"
     actions = [_clean_action(action, trigger, number) for number, action in enumerate(raw.get("actions") or [], start=1)]
     if not actions:
         raise ValueError("Add at least one action.")
@@ -368,7 +476,60 @@ def phrase_matches(definition, content):
     return bool(re.match(pattern, text) if match == "starts" else re.search(pattern, text))
 
 
+def attachment_kind(content_type, filename=""):
+    """image, video, audio or text, from what Discord says about a file."""
+    kind = str(content_type or "").split("/")[0]
+    if kind in ("image", "video", "audio", "text"):
+        return kind
+    ending = str(filename or "").rsplit(".", 1)[-1].lower()
+    for name, endings in (("image", "png jpg jpeg gif webp"), ("video", "mp4 mov webm mkv"), ("audio", "mp3 wav ogg flac m4a"), ("text", "txt md log csv json")):
+        if ending in endings.split():
+            return name
+    return ""
+
+
+def message_allowed(definition, content, attachments=(), is_reply=False):
+    """Whether a message passes an automation's own conditions. attachments are
+    kinds from attachment_kind()."""
+    text = " ".join(str(content or "").casefold().split())
+    says = lambda phrase: phrase_matches({"phrase": phrase, "match": "exact" if definition.get("exact_words") else "contains"}, text)
+    if definition.get("words") and not any(map(says, definition["words"])):
+        return False
+    if any(phrase_matches({"phrase": phrase}, text) for phrase in definition.get("skip_words") or []):
+        return False
+    if definition.get("attachment") and definition["attachment"] not in attachments:
+        return False
+    return not definition.get("reply") or (definition["reply"] == "yes") == bool(is_reply)
+
+
+def pick_text(text):
+    """One of the texts, when there is a line with only --- between them."""
+    parts = [part.strip() for part in re.split(r"(?m)^\s*---\s*$", str(text or "")) if part.strip()]
+    return secrets.choice(parts) if parts else ""
+
+
+def button_choices(items):
+    """[(value, label)] of every button Bot Maker can listen to."""
+    return [(f"{item['id']}:{index}", f"{action['button']} ({item['name']})") for item in items
+            for index, action in enumerate(item["definition"].get("actions") or []) if action.get("button")]
+
+
+def copy_item(connection, guild_id, guild_config, item, created_by=""):
+    """The same thing again under another name, switched off."""
+    name = f"{item['name'][:25]}{'-copy' if item['trigger_type'] == 'command' else ' copy'}"
+    taken = {other["name"] for other in list_items(connection, guild_id)}
+    number, wanted = 2, name
+    while wanted in taken:
+        wanted, number = f"{name}{number}", number + 1
+    save_item(connection, guild_id, guild_config, {**item["definition"], "trigger": item["trigger_type"], "name": wanted,
+              **{key: "\n".join(item["definition"].get(key) or []) for key in ("words", "skip_words", "user_ids")},
+              "emojis": " ".join(item["definition"].get("emojis") or []), "button_from": item["definition"].get("button", "")}, created_by=created_by)
+    copied = next(other for other in list_items(connection, guild_id) if other["name"] == wanted)
+    set_item_enabled(connection, guild_id, copied["id"], False)
+    return wanted
+
+
 def fill_variables(text, values):
     """Put the values in for {user} and so on, in one pass so a member's name
     can't bring in another variable."""
-    return re.sub(r"\{(\w+)\}", lambda found: str(values.get(found.group(1), found.group(0))), str(text or ""))
+    return re.sub(r"\{([\w.]+)\}", lambda found: str(values.get(found.group(1), found.group(0))), str(text or ""))

@@ -69,6 +69,7 @@ from levels import (
     xp_member_count,
 )
 from sana_hub import guild_for_slug
+from sana_plugins import PLUGINS
 from sana_services import SERVICE_KEYS, SERVICE_LABELS, service_rows
 
 LEVEL_SERVICES = ("levels", "activity_streaks", "member_of_week", "member_anniversaries")
@@ -87,7 +88,6 @@ SERVICE_SETTINGS_PAGES = {
     "guessing_games": "admin_game_library",
     "anime_profiles": "admin_anime_activities",
     "community_events": "admin_community_submissions",
-    "polls": "admin_polls",
     "daily_quotes": "admin_quote_submissions",
     "levels": "levels.manage",
     "activity_streaks": "levels.manage",
@@ -102,6 +102,7 @@ SERVICE_SETTINGS_PAGES = {
     "moderator": "sana_hub.moderator",
     "honeypot": "sana_hub.honeypot",
     "reaction_roles": "reaction_roles.manage",
+    **{key: f"sana_hub.plugin_{key}" for key in PLUGINS},
 }
 
 SERVICES_BODY = """
