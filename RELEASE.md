@@ -1,3 +1,12 @@
+# Sana-Chan Version 4.10.4 Experimental
+
+Version 4.10.4 makes the Levels & Activity page easier to search.
+
+- **Role and channel dropdowns are search boxes.** Click one to see everything, or type to narrow it down.
+- **Find members by part of their name.** "Change a member's XP" lists up to 10 matching members with their level, XP and ID, so you no longer need the exact name or full ID.
+- **"No XP" lists:** searching for a category also finds the channels in it, and a count shows how many matched.
+- Word order, capitals, accents and fancy lettering don't matter.
+
 # Sana-Chan Version 4.10.3 Experimental
 
 Version 4.10.3 makes long tick lists searchable.

@@ -402,6 +402,25 @@ class LevelWebsiteTests(unittest.TestCase):
             response = self.post("/admin/levels", {"action": "fetch_mee6"})
         self.assertIn("error=1", response.headers["Location"])
 
+    def test_member_search_finds_part_of_a_name_or_id(self):
+        with self.dashboard.database() as connection:
+            levels.ensure_levels_schema(connection)
+            for user_id, name, xp in (("901", "Zo\u00eb Moon", 50), ("902", "Moonlight", 900), ("777", "", 10)):
+                levels.award_xp(connection, "111", user_id, name, xp, "2026-12-01", "now")
+            levels.award_xp(connection, "222", "903", "Moon elsewhere", 5, "2026-12-01", "now")
+        def found(text):
+            response = self.client.get("/admin/levels/members", query_string={
+                "key": self.dashboard.ADMIN_KEY, "guild_id": "111", "q": text})
+            return [row["id"] for row in response.get_json()["members"]]
+        self.assertEqual(found("moon"), ["902", "901"])
+        self.assertEqual(found("MOON zoe"), ["901"])
+        self.assertEqual(found("\U0001d4dc\U0001d4f8\U0001d4f8\U0001d4f7light"), ["902"])
+        self.assertEqual(found("77"), ["777"])
+        self.assertEqual((found("%"), found(" ")), ([], []))
+        with self.client.session_transaction() as session:
+            session.clear()
+        self.assertNotEqual(self.client.get("/admin/levels/members?guild_id=111&q=moon").status_code, 200)
+
     def test_public_leaderboard_only_when_switched_on(self):
         self.assertEqual(self.client.get("/levels/111").status_code, 404)
         self.post("/admin/services", {"service_levels": "1", "service_activity_streaks": "1"})

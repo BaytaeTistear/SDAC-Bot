@@ -33,6 +33,7 @@ import asyncio
 import io
 import json
 import random
+import unicodedata
 from datetime import date, datetime, timedelta, timezone
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -872,6 +873,33 @@ def find_level_member(connection, guild_id, text):
     if len(rows) > 1:
         return None, f"More than one member is called {text}. Use their Discord ID instead."
     return None, f"Nobody called {text} has XP here. Use their Discord ID instead."
+
+
+def plain_text(value):
+    """Lower case, without accents or fancy lettering, for searching."""
+    text = unicodedata.normalize("NFKD", str(value or ""))
+    return "".join(char for char in text if not unicodedata.category(char).startswith("M")).lower().strip()
+
+
+def search_level_members(connection, guild_id, text, limit=10):
+    """Members whose name has every word of text, or whose ID starts with it,
+    those with the most XP first."""
+    words = plain_text(text).split()
+    digits = str(text or "").strip().strip("<@!>")
+    if not words:
+        return []
+    found = []
+    for row in connection.execute(
+        "SELECT user_id, username, xp FROM level_members WHERE guild_id = ? ORDER BY xp DESC, user_id",
+        (str(guild_id),),
+    ):
+        name = plain_text(row["username"])
+        if all(word in name for word in words) or (digits.isdigit() and str(row["user_id"]).startswith(digits)):
+            found.append({"id": str(row["user_id"]), "name": row["username"] or "", "xp": int(row["xp"]),
+                          "level": level_progress(row["xp"])[0]})
+            if len(found) >= limit:
+                break
+    return found
 
 
 def member_row(connection, guild_id, user_id):

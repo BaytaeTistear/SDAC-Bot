@@ -56,6 +56,7 @@ from levels import (
     reward_role_changes,
     role_problems,
     save_card_background,
+    search_level_members,
     season_list,
     season_name,
     season_results,
@@ -246,6 +247,15 @@ LEVELS_BODY = """
     html.sdac-light .lv-picker-item.is-on .lv-state { background: #dc3545; color: #fff; }
     html.sdac-light .lv-picker-item.is-covered { background: #fcebec; }
     html.sdac-light .lv-picker-item.is-covered .lv-state { background: #f5c2c7; color: #842029; }
+    .lv-combo { display: block; position: relative; }
+    .lv-combo-list { background: var(--ui-surface, #1b1d22); border: 1px solid var(--ui-border, #30333b); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); box-sizing: border-box; overflow-y: auto; padding: 4px; position: fixed; z-index: 30; }
+    .lv-combo-list[hidden] { display: none !important; }
+    .lv-combo-option { border-radius: 6px; cursor: pointer; font-weight: 400; overflow-wrap: anywhere; padding: 8px; }
+    .lv-combo-option small { color: var(--ui-muted, #94a3b8); display: block; font-size: .875rem; }
+    .lv-combo-option.is-active { background: var(--ui-primary, #7c9cff); color: #fff; }
+    .lv-combo-option.is-active small { color: inherit; }
+    .lv-combo-option[aria-selected=true] { font-weight: 700; }
+    .lv-combo-none { color: var(--ui-muted, #94a3b8); font-weight: 400; padding: 8px; }
     .lv-small-input { max-width: 140px; }
     .lv-savebar { align-items: center; background: var(--ui-surface, #1b1d22); border-top: 1px solid var(--ui-border, #30333b); bottom: 0; display: flex; gap: 14px; padding: 12px 0 4px; position: sticky; z-index: 2; }
     [data-show-if][hidden] { display: none !important; }
@@ -273,7 +283,7 @@ LEVELS_BODY = """
 
 {% macro channel_picker(name, value, allow_categories=False) %}
     {% if channels %}
-        <select name="{{ name }}">
+        <select name="{{ name }}" data-combo="channels">
             <option value="">Not set</option>
             {% for channel in channels %}{% if allow_categories or not channel.category %}
                 <option value="{{ channel.id }}" {% if channel.id == value %}selected{% endif %}>{{ channel.label }}</option>
@@ -283,14 +293,14 @@ LEVELS_BODY = """
         <input name="{{ name }}" value="{{ value or '' }}" placeholder="Channel ID">
     {% endif %}
 {% endmacro %}
-{% macro role_picker(name, value) %}
+{% macro role_picker(name, value, label='') %}
     {% if roles %}
-        <select name="{{ name }}">
+        <select name="{{ name }}" data-combo="roles" {% if label %}aria-label="{{ label }}"{% endif %}>
             <option value="">{{ 'Not set' }}</option>
             {% for role in roles %}<option value="{{ role.id }}" {% if role.id == value %}selected{% endif %}>{{ role.name }}</option>{% endfor %}
         </select>
     {% else %}
-        <input name="{{ name }}" value="{{ value or '' }}" placeholder="Role ID">
+        <input name="{{ name }}" value="{{ value or '' }}" placeholder="Role ID" {% if label %}aria-label="{{ label }}"{% endif %}>
     {% endif %}
 {% endmacro %}
 
@@ -305,6 +315,7 @@ LEVELS_BODY = """
         </div>
         <div class="lv-chips" data-chips></div>
         <input type="search" class="lv-picker-search" data-picker-search placeholder="Search {{ kind }}s" aria-label="Search {{ kind }}s">
+        <span class="lv-help" data-picker-found role="status"></span>
         <div class="lv-picker-list" role="group" aria-label="{{ kind|title }}s">
             {% for item in items %}
                 <label class="lv-picker-item{% if item.id in selected %} is-on{% endif %}" data-id="{{ item.id }}" data-parent="{{ item.parent or '' }}">
@@ -437,6 +448,207 @@ LEVELS_BODY = """
     </form>
 </section>
 <script>
+// Search shared by the lists on this page: every word has to match, and
+// capitals, accents and fancy lettering don't matter.
+function lvPlain(text) { return text.normalize("NFKD").replace(/\\p{M}/gu, "").toLowerCase().trim(); }
+function lvMatches(text, wanted) {
+    var plain = lvPlain(text);
+    return lvPlain(wanted).split(/\\s+/).every(function (word) { return plain.indexOf(word) !== -1; });
+}
+
+// A text box with a list of suggestions under it. find(text, show) looks the
+// choices up and calls show([{label, detail, chosen, ...}], text when empty).
+function lvCombo(input, listLabel, find, pick) {
+    var list = document.createElement("div");
+    var options = [], active = -1, turn = 0;
+    list.id = "lv-combo-" + document.querySelectorAll(".lv-combo-list").length;
+    list.className = "lv-combo-list";
+    list.setAttribute("role", "listbox");
+    list.setAttribute("aria-label", listLabel);
+    list.hidden = true;
+    input.after(list);
+    input.autocomplete = "off";
+    input.setAttribute("role", "combobox");
+    input.setAttribute("aria-autocomplete", "list");
+    input.setAttribute("aria-controls", list.id);
+    input.setAttribute("aria-expanded", "false");
+    function place() {
+        if (list.hidden) { return; }
+        var box = input.getBoundingClientRect();
+        var below = window.innerHeight - box.bottom - 12, above = box.top - 12;
+        var up = below < 200 && above > below;
+        list.style.left = box.left + "px";
+        list.style.width = box.width + "px";
+        list.style.maxHeight = Math.min(280, up ? above : below) + "px";
+        list.style.top = up ? "auto" : box.bottom + 4 + "px";
+        list.style.bottom = up ? window.innerHeight - box.top + 4 + "px" : "auto";
+    }
+    function close() {
+        turn += 1;
+        list.hidden = true;
+        input.setAttribute("aria-expanded", "false");
+        input.removeAttribute("aria-activedescendant");
+    }
+    function mark(index) {
+        active = index;
+        Array.prototype.forEach.call(list.querySelectorAll(".lv-combo-option"), function (row, at) {
+            row.classList.toggle("is-active", at === index);
+            if (at === index) {
+                input.setAttribute("aria-activedescendant", row.id);
+                row.scrollIntoView({ block: "nearest" });
+            }
+        });
+        if (index < 0) { input.removeAttribute("aria-activedescendant"); }
+    }
+    function choose(index) {
+        var option = options[index];
+        close();
+        pick(option);
+    }
+    function open(text) {
+        var mine = turn += 1;
+        mark(-1); // Enter must not pick from the old list while a new one loads.
+        find(text, function (found, none) {
+            if (mine !== turn) { return; }
+            options = found;
+            list.textContent = "";
+            found.forEach(function (option, at) {
+                var row = document.createElement("div");
+                row.id = list.id + "-" + at;
+                row.className = "lv-combo-option";
+                row.setAttribute("role", "option");
+                row.setAttribute("aria-selected", option.chosen ? "true" : "false");
+                row.textContent = option.label;
+                if (option.detail) {
+                    var detail = document.createElement("small");
+                    detail.textContent = option.detail;
+                    row.append(detail);
+                }
+                row.addEventListener("click", function () { choose(at); });
+                list.append(row);
+            });
+            if (!found.length) {
+                var empty = document.createElement("div");
+                empty.className = "lv-combo-none";
+                empty.setAttribute("role", "status");
+                empty.textContent = none || "Nothing matches.";
+                list.append(empty);
+            }
+            list.hidden = false;
+            input.setAttribute("aria-expanded", "true");
+            place();
+            var chosen = found.findIndex(function (option) { return option.chosen; });
+            mark(text ? (found.length ? 0 : -1) : chosen);
+        });
+    }
+    // Keep the box focused while the list is clicked or scrolled, and don't
+    // let the label around it react to the click.
+    list.addEventListener("mousedown", function (event) { event.preventDefault(); });
+    list.addEventListener("click", function (event) { event.preventDefault(); });
+    input.addEventListener("input", function () { open(input.value); });
+    input.addEventListener("keydown", function (event) {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            if (list.hidden) { open(""); return; }
+            if (!options.length) { return; }
+            var step = event.key === "ArrowDown" ? 1 : -1;
+            mark(active < 0 ? (step > 0 ? 0 : options.length - 1) : (active + step + options.length) % options.length);
+        } else if (event.key === "Enter" && !list.hidden) {
+            event.preventDefault();
+            if (active >= 0) { choose(active); }
+        } else if (event.key === "Escape" && !list.hidden) {
+            event.preventDefault();
+            close();
+        }
+    });
+    input.addEventListener("blur", close);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return { open: open, close: close };
+}
+
+document.addEventListener("DOMContentLoaded", function () {
+    // Role and channel dropdowns become search boxes. The dropdown itself stays
+    // in the form, hidden, and holds what gets saved.
+    document.querySelectorAll("select[data-combo]").forEach(function (select) {
+        var kind = select.getAttribute("data-combo");
+        var input = document.createElement("input"), wrap = document.createElement("span");
+        function current() { return select.options[select.selectedIndex]; }
+        function reset() { input.value = select.value ? current().text : ""; }
+        input.type = "text";
+        input.placeholder = "Not set. Search " + kind;
+        if (select.getAttribute("aria-label")) { input.setAttribute("aria-label", select.getAttribute("aria-label")); }
+        wrap.className = "lv-combo";
+        wrap.append(input);
+        select.before(wrap);
+        select.hidden = true;
+        select.style.setProperty("display", "none", "important");
+        reset();
+        var combo = lvCombo(input, "Matching " + kind, function (text, show) {
+            show(Array.prototype.filter.call(select.options, function (option) {
+                return !text || (option.value && lvMatches(option.text, text));
+            }).map(function (option) {
+                return { label: option.text, value: option.value, chosen: option.value === select.value };
+            }), "No " + kind + " match.");
+        }, function (option) {
+            var changed = select.value !== option.value;
+            select.value = option.value;
+            reset();
+            if (changed) { select.dispatchEvent(new Event("change", { bubbles: true })); }
+        });
+        input.addEventListener("focus", function () { input.select(); });
+        input.addEventListener("click", function () { combo.open(""); });
+        // Enter picks a choice here; like the dropdown, it never sends the form.
+        input.addEventListener("keydown", function (event) { if (event.key === "Enter") { event.preventDefault(); } });
+        // Emptying the box clears the choice; anything else half-typed is put back.
+        input.addEventListener("blur", function () {
+            if (!input.value.trim() && select.value) {
+                select.value = "";
+                select.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+            reset();
+        });
+        input.addEventListener("change", function (event) { event.stopPropagation(); });
+        input.addEventListener("input", function (event) { event.stopPropagation(); });
+    });
+
+    // "Change a member's XP": look members up by part of their name or ID.
+    var member = document.querySelector("[data-member-search]");
+    if (!member) { return; }
+    var saved = document.createElement("input"), about = document.querySelector("[data-member-about]");
+    var timer = 0, wrapper = document.createElement("span");
+    saved.type = "hidden";
+    saved.name = member.name;
+    member.removeAttribute("name");
+    wrapper.className = "lv-combo";
+    member.before(wrapper);
+    wrapper.append(member);
+    wrapper.after(saved);
+    var people = lvCombo(member, "Matching members", function (text, show) {
+        window.clearTimeout(timer);
+        if (!text.trim()) { people.close(); return; }
+        timer = window.setTimeout(function () {
+            fetch(member.getAttribute("data-member-search") + "&q=" + encodeURIComponent(text), { headers: { Accept: "application/json" } })
+                .then(function (answer) { if (!answer.ok) { throw new Error("search"); } return answer.json(); })
+                .then(function (data) {
+                    show(data.members.map(function (row) {
+                        return { label: row.name || row.id, detail: "Level " + row.level + ", " + row.xp.toLocaleString() + " XP, ID " + row.id, id: row.id };
+                    }), "Nobody with XP matches. You can still use their full Discord ID.");
+                })
+                .catch(function () { show([], "Search isn't working right now. Use their Discord ID."); });
+        }, 200);
+    }, function (option) {
+        member.value = option.label;
+        saved.value = option.id;
+        about.textContent = option.detail;
+    });
+    member.addEventListener("input", function () {
+        saved.value = member.value;
+        about.textContent = "";
+    });
+    saved.value = member.value;
+});
+
 (function () {
     var form = document.getElementById("lv-settings");
     if (!form) { return; }
@@ -469,22 +681,29 @@ LEVELS_BODY = """
         var count = picker.querySelector("[data-picker-count]");
         var search = picker.querySelector("[data-picker-search]");
         var empty = picker.querySelector("[data-picker-empty]");
+        var found = picker.querySelector("[data-picker-found]");
         var onlyButton = picker.querySelector("[data-picker-only]");
         var clearButton = picker.querySelector("[data-picker-clear]");
         var items = Array.prototype.slice.call(picker.querySelectorAll(".lv-picker-item"));
         var onlyChosen = false;
         function labelOf(item) { return item.querySelector("[data-label]").getAttribute("data-label"); }
+        // Searching for a category also finds the channels in it.
+        var searchText = new Map(items.map(function (item) {
+            var parent = items.find(function (other) { return other.getAttribute("data-id") === item.getAttribute("data-parent"); });
+            return [item, labelOf(item) + (parent ? " " + labelOf(parent) : "")];
+        }));
         function filter() {
-            var text = search.value.trim().toLowerCase();
+            var text = search.value.trim();
             var shown = 0;
             items.forEach(function (item) {
-                var match = !text || item.textContent.toLowerCase().indexOf(text) !== -1;
+                var match = !text || lvMatches(searchText.get(item), text);
                 if (onlyChosen && !item.classList.contains("is-on") && !item.classList.contains("is-covered")) { match = false; }
                 item.hidden = !match;
                 if (match) { shown += 1; }
             });
             empty.textContent = onlyChosen && !text ? "Nothing chosen yet." : "Nothing matches.";
             empty.hidden = shown > 0;
+            found.textContent = text ? shown + " found" : "";
         }
         function draw() {
             var chosen = {};
@@ -638,7 +857,7 @@ LEVELS_BODY = """
                 {% for reward in reward_rows %}
                     <tr>
                         <td><input type="number" name="reward_level_{{ loop.index }}" min="1" max="{{ max_level }}" value="{{ reward.level or '' }}" aria-label="Level for role row {{ loop.index }}"></td>
-                        <td>{{ role_picker('reward_role_' ~ loop.index, reward.role_id) }}
+                        <td>{{ role_picker('reward_role_' ~ loop.index, reward.role_id, 'Role for row ' ~ loop.index) }}
                             {% if reward.role_id and reward.missing %}<span class="bad">This role no longer exists in Discord.</span>
                             {% elif reward.role_id and role_problem_map.get(reward.role_id) %}<span class="bad">Sana can't give this role: {{ role_problem_map[reward.role_id] }}</span>{% endif %}</td>
                     </tr>
@@ -671,7 +890,7 @@ LEVELS_BODY = """
             <tbody>
                 {% for item in multiplier_rows %}
                     <tr>
-                        <td>{{ role_picker('multiplier_role_' ~ loop.index, item.role_id) }}</td>
+                        <td>{{ role_picker('multiplier_role_' ~ loop.index, item.role_id, 'Role for row ' ~ loop.index) }}</td>
                         <td><input type="number" name="multiplier_value_{{ loop.index }}" min="1.05" max="{{ max_multiplier }}" step="0.05" value="{{ item.multiplier or '' }}" placeholder="e.g. 1.5" aria-label="XP bonus for role row {{ loop.index }}"></td>
                     </tr>
                 {% endfor %}
@@ -690,7 +909,7 @@ LEVELS_BODY = """
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="action" value="change_xp">
         <div class="lv-grid">
-            <label>Member (Discord ID, or their name as shown on the leaderboard)<input name="member" required></label>
+            <label>Member (part of their name, or their Discord ID)<input name="member" required data-member-search="{{ member_search_url }}"><span class="lv-help" data-member-about role="status"></span></label>
             <label>Change
                 <select name="change">
                     <option value="add">Add XP</option>
@@ -1666,6 +1885,7 @@ def create_levels_blueprint(deps):
             role_overall_problem=role_overall_problem if settings["role_rewards"] or settings["motw_role"] else "",
             role_problem_map=role_problem_map,
             mee6_url=f"https://mee6.xyz/api/plugins/levels/leaderboard/{guild_id}?page=0&limit=1000",
+            member_search_url=url_for("levels.member_search", key=admin_key, guild_id=guild_id),
             member_total=member_total,
             motw_history=history,
             public_url=deps["public_url"]() + url_for("levels.public_board", guild_id=guild_id),
@@ -1678,6 +1898,22 @@ def create_levels_blueprint(deps):
             top=top,
             weekdays=WEEKDAYS,
         )
+
+    @bp.route("/admin/levels/members")
+    def member_search():
+        """Members for the "Change a member's XP" search box."""
+        login_response = deps["require_admin_login"]("admin")
+        if login_response:
+            return login_response
+        guild_id = pick_guild(deps["guild_options"](deps["load_config"](), minimum_role="admin"))
+        if not guild_id:
+            abort(404)
+        with deps["database"]() as connection:
+            ensure_levels_schema(connection)
+            members = search_level_members(connection, guild_id, request.args.get("q", "")[:100])
+        response = jsonify({"members": members})
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     @bp.route("/admin/levels/card-preview")
     def card_preview():
