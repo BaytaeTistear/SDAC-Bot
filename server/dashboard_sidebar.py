@@ -9,7 +9,8 @@ from sana_plugins import PAGE_GROUPS, PLUGINS
 
 # Each role section shows its most used pages first; the rest sit in one
 # closed "More" group. Rarely used pages ("search_only") are left out of the
-# menu but still come up in "Find a page".
+# menu but still come up in "Find a page". A section can also have
+# "subsections": named groups that open and close on their own.
 ADMIN_SECTIONS = [
     {
         "label": "User",
@@ -68,28 +69,22 @@ ADMIN_SECTIONS = [
             ("Premium", "sana_hub.premium", {}),
             ("Emojis", "sana_hub.emojis", {}),
         ],
-    },
-    {
-        "label": "Essentials",
-        "required_role": "admin",
-        "primary_count": 9,
-        "links": [
-            ("Welcome & Goodbye", "sana_hub.welcome", {}),
-            ("Welcome Channel", "sana_hub.welcome_channel", {}),
-            ("Reaction Roles", "sana_hub.reaction_roles", {}),
-            ("Moderator", "sana_hub.moderator", {}),
-            ("Levels", "sana_hub.levels", {}),
-            ("Achievements", "sana_hub.achievements", {}),
-            ("Starboards", "sana_hub.starboards", {}),
-            ("Honeypot", "sana_hub.honeypot", {}),
-            ("Member of the Week", "sana_hub.member_of_week", {}),
+        "subsections": [
+            ("Essentials", [
+                ("Welcome & Goodbye", "sana_hub.welcome", {}),
+                ("Welcome Channel", "sana_hub.welcome_channel", {}),
+                ("Reaction Roles", "sana_hub.reaction_roles", {}),
+                ("Moderator", "sana_hub.moderator", {}),
+                ("Levels", "sana_hub.levels", {}),
+                ("Achievements", "sana_hub.achievements", {}),
+                ("Starboards", "sana_hub.starboards", {}),
+                ("Honeypot", "sana_hub.honeypot", {}),
+                ("Member of the Week", "sana_hub.member_of_week", {}),
+            ]),
+            *((label, [(PLUGINS[key].label, f"sana_hub.plugin_{key}", {}) for key in keys])
+              for label, keys in PAGE_GROUPS),
         ],
     },
-    *({
-        "label": label,
-        "required_role": "admin",
-        "links": [(PLUGINS[key].label, f"sana_hub.plugin_{key}", {}) for key in keys],
-    } for label, keys in PAGE_GROUPS),
     {
         "label": "Server Owner",
         "required_role": "owner",
@@ -257,9 +252,11 @@ def admin_sidebar_sections(has_admin_role, admin_url):
             continue
         rendered_links = []
         section_active = False
-        menu_links = [(link, False) for link in section["links"]]
-        menu_links += [(link, True) for link in section.get("search_only", [])]
-        for (label, endpoint, values), search_only in menu_links:
+        subsections = section.get("subsections", [])
+        menu_links = [(link, False, "") for link in section["links"]]
+        menu_links += [(link, False, name) for name, links in subsections for link in links]
+        menu_links += [(link, True, "") for link in section.get("search_only", [])]
+        for (label, endpoint, values), search_only, subsection in menu_links:
             try:
                 active = request.endpoint == endpoint
                 link_url = admin_url(endpoint, **values)
@@ -271,14 +268,19 @@ def admin_sidebar_sections(has_admin_role, admin_url):
                     "url": link_url,
                     "active": active,
                     "search_only": search_only,
+                    "subsection": subsection,
                 })
                 visible_urls.add(link_url)
             except Exception:
                 continue
         if rendered_links:
-            shown = [link for link in rendered_links if not link["search_only"]]
+            shown = [link for link in rendered_links if not link["search_only"] and not link["subsection"]]
             search_links = [link for link in rendered_links if link["search_only"]]
             groups = group_sidebar_links(shown, section.get("primary_count", PRIMARY_LINK_COUNT))
+            for name, _links in subsections:
+                links = [link for link in rendered_links if link["subsection"] == name]
+                if links:
+                    groups.append({"label": name, "active": any(link["active"] for link in links), "links": links})
             if search_links:
                 groups.append({
                     "label": "",

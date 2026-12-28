@@ -146,5 +146,20 @@ class DashboardSidebarLayoutTests(unittest.TestCase):
         finally:
             dashboard.current_admin_max_scoped_role = original_max_role
             dashboard.current_admin_role_for_guild = original_guild_role
+
+    def test_plugin_groups_sit_inside_the_sana_chan_section(self):
+        names = ["Essentials", "Community Tools", "Social Alerts", "Games & Fun", "Web3"]
+        with dashboard.app.test_request_context(f"/admin/sana/ticketing?key={dashboard.ADMIN_KEY}"), \
+                mock.patch.object(dashboard, "has_sidebar_admin_role", return_value=True):
+            sections = dashboard.admin_sidebar_sections()
+        labels = [section["label"] for section in sections]
+        self.assertFalse(set(names) & set(labels))
+        sana = next(section for section in sections if section["label"] == "Sana-Chan")
+        self.assertTrue(sana["active"])
+        self.assertEqual([group["label"] for group in sana["groups"]], [""] + names)
+        self.assertEqual([group["label"] for group in sana["groups"] if group["active"]], ["Community Tools"])
+        self.assertTrue(all(group["links"] for group in sana["groups"]))
+
+
 if __name__ == "__main__":
     unittest.main()

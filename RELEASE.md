@@ -1,3 +1,9 @@
+# Sana-Chan Version 4.10.2 Experimental
+
+Version 4.10.2 tidies the website's sidebar.
+
+- **Everything for Sana is under Sana-Chan.** Essentials, Community Tools, Social Alerts, Games & Fun and Web3 are now groups inside the Sana-Chan section. Each opens and closes on its own, and the one with the current page opens by itself. Page addresses haven't changed.
+
 # Sana-Chan Version 4.10.1 Experimental
 
 Version 4.10.1 adds optional plugins to the website, based on MEE6's plugin list. They are all off until a server admin turns them on.
