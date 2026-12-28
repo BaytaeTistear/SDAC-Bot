@@ -1,3 +1,10 @@
+# Sana-Chan Version 4.10.3 Experimental
+
+Version 4.10.3 makes long tick lists searchable.
+
+- **Search roles and channels.** Bot managers, and every other tick list on Sana's pages with more than six choices, has a search box. Capitals, accents and fancy lettering don't matter.
+- **Nothing gets lost.** Choices hidden by a search stay ticked and are still saved, and a count shows how many are ticked.
+
 # Sana-Chan Version 4.10.2 Experimental
 
 Version 4.10.2 tidies the website's sidebar.

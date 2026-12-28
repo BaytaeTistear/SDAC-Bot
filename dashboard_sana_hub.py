@@ -149,11 +149,52 @@ HUB_HEAD = """
     .hub-help { color: var(--ui-muted); font-size: .875rem; }
     [hidden] { display: none !important; }
     .hub-picks { border: 1px solid var(--ui-border); border-radius: 8px; max-height: 180px; overflow: auto; padding: 8px 12px; }
+    .hub-find { margin: 0 0 8px; }
+    .hub-find input[type=search] { display: block; margin-top: 4px; width: 100%; }
+    .hub-find .hub-help { display: block; margin-top: 4px; }
     .hub-profile { align-items: center; display: flex; flex-wrap: wrap; gap: 16px; }
     .hub-profile img { border-radius: 50%; height: 80px; object-fit: cover; width: 80px; }
     .hub-banner { border-radius: 8px; display: block; margin-bottom: 12px; max-height: 160px; max-width: 100%; }
     .hub-emoji { height: 40px; object-fit: contain; width: 40px; }
 </style>
+<script>
+// Every tick list with more than six rows gets a search box. Rows it hides stay
+// ticked and are still saved. Lists added later (new steps and rows) get one too.
+document.addEventListener("DOMContentLoaded", () => {
+    const plain = (text) => text.normalize("NFKD").replace(/\\p{M}/gu, "").toLowerCase().trim();
+    const addSearch = (list) => {
+        const rows = [...list.querySelectorAll("label")];
+        if (list.dataset.searchable || rows.length < 7) return;
+        list.dataset.searchable = "1";
+        const legend = list.closest("fieldset")?.querySelector("legend")?.textContent.trim() || "this list";
+        const box = document.createElement("div"), label = document.createElement("label");
+        const search = document.createElement("input"), status = document.createElement("span");
+        box.className = "hub-find";
+        search.type = "search";
+        search.autocomplete = "off";
+        search.setAttribute("aria-label", "Search " + legend);
+        status.className = "hub-help";
+        status.setAttribute("role", "status");
+        label.append("Search ", search);
+        box.append(label, status);
+        list.before(box);
+        const refresh = () => {
+            const wanted = plain(search.value);
+            rows.forEach((row) => { row.hidden = !plain(row.textContent).includes(wanted); });
+            const found = rows.filter((row) => !row.hidden).length, ticked = rows.filter((row) => row.querySelector("input").checked).length;
+            list.hidden = !found;
+            status.textContent = (wanted ? (found ? found + " found, " : "Nothing matches, ") : "") + ticked + " ticked";
+        };
+        search.addEventListener("input", refresh);
+        search.addEventListener("keydown", (event) => { if (event.key === "Enter") event.preventDefault(); });
+        list.addEventListener("change", refresh);
+        refresh();
+    };
+    const addAll = () => document.querySelectorAll(".hub-picks").forEach(addSearch);
+    addAll();
+    new MutationObserver(addAll).observe(document.body, { childList: true, subtree: true });
+});
+</script>
 {% for group, tabs in hub_tabs %}{% if tabs|map(attribute=0)|select('equalto', request.endpoint)|list %}<div class="hub-tabs" role="navigation" aria-label="{{ group }} pages">
     {% for endpoint, label in tabs %}<a href="{{ url_for(endpoint, guild_id=guild_id) }}" {% if request.endpoint == endpoint %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
 </div>{% endif %}{% endfor %}
