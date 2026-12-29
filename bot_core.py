@@ -3312,7 +3312,7 @@ CHANNEL_PURPOSES = {
     "approval_channel": "Approval channel",
 }
 CHANNEL_CHECK_HELP = (
-    "To check again, use `/sana`, then Moderation, then Permission Check. "
+    "To check again, run `/repairpermissions`. "
     "The same check is on the website: "
 )
 
@@ -3376,6 +3376,6 @@ def channel_check_text(guild, heading, lines, limit=1900):
     return text + footer
 
 
-async def permission_check_message(guild, guild_config):
+async def permission_check_message(guild, guild_config, limit=1900):
     lines = await channel_check_lines(guild, guild_config)
-    return channel_check_text(guild, "**Sana-Chan Permission Check**", lines or ["No channels are set up yet."])
+    return channel_check_text(guild, "**Sana-Chan Permission Check**", lines or ["No channels are set up yet."], limit)

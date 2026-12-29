@@ -42,8 +42,29 @@ class ChannelCheckTests(unittest.TestCase):
 
     def test_the_alert_only_names_a_command_people_can_run(self):
         names = {command.name for command in self.bot.tree.get_commands()}
-        self.assertIn("sana", names)
-        self.assertNotIn("repairpermissions", self.bot.channel_check_text(SimpleNamespace(id=1), "x", ["y"]))
+        text = self.bot.channel_check_text(SimpleNamespace(id=1), "x", ["y"])
+        self.assertIn("`/repairpermissions`", text)
+        self.assertIn("repairpermissions", names)
+
+    def test_repairpermissions_answers_admins_only(self):
+        interaction = SimpleNamespace(
+            guild=SimpleNamespace(id=1), guild_id=1, followup=SimpleNamespace(send=AsyncMock()),
+            response=SimpleNamespace(defer=AsyncMock()))
+        lines = ["- " + "x" * 200] * 40
+        for allowed in (True, False):
+            interaction.followup.send.reset_mock()
+            with patch.object(self.bot, "require_admin", new=AsyncMock(return_value=allowed)), \
+                    patch.object(self.bot, "get_guild_config", return_value={}), \
+                    patch.object(self.bot, "audit_interaction"), \
+                    patch.object(self.bot, "bot_invite_url", return_value="https://discord.com/" + "y" * 150), \
+                    patch.object(self.bot, "channel_check_lines", new=AsyncMock(return_value=lines)):
+                asyncio.run(self.bot.tree.get_command("repairpermissions").callback(interaction))
+            if allowed:
+                sent = interaction.followup.send.await_args
+                self.assertLessEqual(len(sent.args[0]), 2000)
+                self.assertTrue(sent.kwargs["ephemeral"])
+            else:
+                interaction.followup.send.assert_not_awaited()
 
     def test_menu_runs_the_check(self):
         interaction = SimpleNamespace(

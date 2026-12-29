@@ -1,3 +1,10 @@
+# Sana-Chan Version 4.10.7 Experimental
+
+Version 4.10.7 brings back `/repairpermissions`.
+
+- **The command works again.** It was hidden from Discord's command list. It checks the submit, category, weekly, game summary, approval and error channels you set up, and says what is wrong and how to fix it. By default only people with Manage Server see it.
+- **The permission alert points to it**, so you can check again right after a fix.
+
 # Sana-Chan Version 4.10.6 Experimental
 
 Version 4.10.6 fixes the permission alert, which told admins to run a command that isn't in Discord's list.

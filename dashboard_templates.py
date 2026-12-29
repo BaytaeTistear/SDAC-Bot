@@ -6764,7 +6764,7 @@ SETUP_GUIDE_HTML = """
         <ol>
             <li>Invite the bot with <code>bot</code> and <code>applications.commands</code> scopes.</li>
             <li>In Discord, run <code>/sana</code> and choose Setup.</li>
-            <li>In <code>/sana</code>, choose Moderation, then Permission Check, to see if Sana is missing access to a channel.</li>
+            <li>Run <code>/repairpermissions</code> to see if Sana is missing access to a channel.</li>
             <li>In <code>/sana</code>, choose Setup, then Run Setup Test, to confirm the database, folders, channels, and slash commands are healthy.</li>
             <li>Use <code>/submit category</code> for submissions and <code>/startgame</code> / <code>/guess</code> for guessing games.</li>
         </ol>

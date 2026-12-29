@@ -1341,74 +1341,27 @@ async def checkpermissions(
     )
 
 
-@tree.command(name="repairpermissions", description="Show missing SDAC bot permissions and repair link")
+@tree.command(name="repairpermissions", description="Check that Sana can use every channel you set up, and how to fix it")
 @app_commands.guild_only()
+@app_commands.default_permissions(manage_guild=True)
 async def repairpermissions(interaction):
     if not await require_admin(interaction):
         return
-
+    # Discord may have to be asked about each channel, so answer first.
+    await interaction.response.defer(ephemeral=True, thinking=True)
     guild_config = get_guild_config(interaction.guild_id, create=False)
-    channel_ids = configured_channel_ids(guild_config)
-    if not channel_ids and isinstance(interaction.channel, discord.TextChannel):
-        channel_ids.append(interaction.channel.id)
-
-    required_permission_integer = bot_invite_permissions()
-    lines = [
-        "**Sana-Chan Permission Repair Preview**",
-        "This command does not change permissions by itself. It previews what SDAC needs.",
-        "Invite scopes: `bot applications.commands`",
-        f"Permissions integer: `{required_permission_integer}`",
-        "",
-        "**Channel Checks**",
-    ]
-    missing_count = 0
-    if not channel_ids:
-        lines.append("No configured channels are set yet. Run `/setup` first.")
-
-    seen = set()
-    for channel_id in channel_ids:
-        if str(channel_id) in seen:
-            continue
-        seen.add(str(channel_id))
-        guild_channel = await resolve_guild_channel(
-            interaction.guild,
-            channel_id,
-        )
-        if guild_channel is None:
-            missing_count += 1
-            lines.append(
-                f"- `{channel_id}`: I cannot see this channel. Check View Channel."
-            )
-            continue
-        summary = bot_permission_summary(interaction.guild, guild_channel)
-        if summary != "OK":
-            missing_count += 1
-        lines.append(f"- {guild_channel.mention}: {summary}")
-
+    text = await permission_check_message(interaction.guild, guild_config, limit=1600)
     invite_url = bot_invite_url()
-    lines.append("")
-    if missing_count:
-        lines.append(
-            "Recommended fix: edit the channel/role overwrite for the bot, "
-            "then rerun `/repairpermissions`. If guild-level permissions are "
-            "missing, re-authorize the bot with the link below."
-        )
-    else:
-        lines.append("No missing SDAC channel permissions were found.")
     if invite_url:
-        lines.append(f"Re-authorize link: {invite_url}")
-
+        text += f"\n\nIf Sana is missing permissions everywhere, invite her again to give them back: <{invite_url}>"
     audit_interaction(
         interaction,
         "repair_permissions",
         "guild",
         interaction.guild_id,
-        f"Checked {len(seen)} channel(s); {missing_count} issue(s).",
+        f"Checked {len(configured_channel_ids(guild_config))} channel(s).",
     )
-    await interaction.response.send_message(
-        "\n".join(lines)[:1900],
-        ephemeral=True,
-    )
+    await interaction.followup.send(text, ephemeral=True)
 
 
 @tree.command(name="setweeklychannel", description="Set weekly top channel")

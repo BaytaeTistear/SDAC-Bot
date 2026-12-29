@@ -165,7 +165,7 @@ BACKUP_KEEP_COUNT = 30
 SCHEMA_VERSION = DATABASE_SCHEMA_VERSION
 ENABLE_ANIME_COMMANDS = os.getenv("SANA_ENABLE_ANIME_COMMANDS", os.getenv("SDAC_ENABLE_ANIME_COMMANDS", "1")).strip().casefold() not in {"0", "false", "no", "off"}
 SIMPLIFIED_SLASH_COMMANDS = os.getenv("SANA_SIMPLIFIED_COMMANDS", os.getenv("SDAC_SIMPLIFIED_COMMANDS", "1")).strip().casefold() not in {"0", "false", "no", "off"}
-CORE_SLASH_COMMANDS = {"sana", "submit", "mysubmissions", "guess", "hint", "createevent", "createmeetup", "eventlog", "modalerts", "modlog", "rank", "leaderboard", "xp", "rankcolor", "mod", "achievements"} | {name.split()[0] for item in PLUGINS.values() for name in item.commands}
+CORE_SLASH_COMMANDS = {"sana", "submit", "mysubmissions", "guess", "hint", "createevent", "createmeetup", "eventlog", "modalerts", "modlog", "rank", "leaderboard", "xp", "rankcolor", "mod", "achievements", "repairpermissions"} | {name.split()[0] for item in PLUGINS.values() for name in item.commands}
 GUILD_FAST_SLASH_COMMANDS = ("createevent", "createmeetup")
 GUILD_FAST_COMMAND_OBJECTS = {}
 PROJECT_GITHUB_URL = f"https://github.com/{ORIGINAL_REPO}"
@@ -487,7 +487,7 @@ ADMIN_COMMAND_GROUPS = {
     ],
     "Permissions": [
         ("/checkpermissions", "Check bot permissions in configured channels."),
-        ("/repairpermissions", "Show missing permissions and the repair invite."),
+        ("/repairpermissions", "Check every channel and see how to fix access."),
         ("/setadminrole @role", "Allow a role to manage Sana-Chan."),
         ("/removeadminrole @role", "Remove a Sana-Chan admin role."),
     ],

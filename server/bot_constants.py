@@ -228,7 +228,7 @@ ADMIN_COMMAND_HELP = [
     ("/deletecategory category", "Delete a category."),
     ("/setfeature feature enabled", "Enable or disable a feature."),
     ("/checkpermissions", "Check bot permissions in configured channels."),
-    ("/repairpermissions", "Show missing permissions and the repair invite."),
+    ("/repairpermissions", "Check every channel and see how to fix access."),
     ("/setbranding name accent logo_url", "Set dashboard branding."),
     ("/setapproval enabled #channel", "Configure approval-before-repost."),
     ("/setadminrole @role", "Allow a role to manage Sana-Chan."),

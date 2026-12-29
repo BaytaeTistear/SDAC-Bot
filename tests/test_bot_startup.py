@@ -30,7 +30,7 @@ class BotStartupTests(unittest.TestCase):
         import bot
 
         command_names = {command.name for command in bot.tree.get_commands()}
-        self.assertEqual(command_names, {"sana", "submit", "mysubmissions", "guess", "hint", "createevent", "createmeetup", "eventlog", "modalerts", "modlog", "rank", "leaderboard", "xp", "rankcolor", "mod", "achievements",
+        self.assertEqual(command_names, {"sana", "submit", "mysubmissions", "guess", "hint", "createevent", "createmeetup", "eventlog", "modalerts", "modlog", "rank", "leaderboard", "xp", "rankcolor", "mod", "achievements", "repairpermissions",
                                          "ticket", "poll", "search", "help", "dashboard", "voice", "giveaway", "birthday", "invites", "coins", "crypto", "nft", "gas"})
         self.assertTrue(bot.SIMPLIFIED_SLASH_COMMANDS)
         self.assertNotIn("animeprofileimport", bot.LOW_COST_COMMAND_COOLDOWNS)
