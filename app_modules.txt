@@ -24,6 +24,7 @@ dashboard_account_templates.py
 dashboard_admin_roles.py
 dashboard_bot_access.py
 dashboard_bot_health.py
+dashboard_bot_servers.py
 dashboard_custom_pages.py
 dashboard_event_log.py
 dashboard_exports.py

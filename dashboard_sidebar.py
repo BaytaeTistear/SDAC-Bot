@@ -119,6 +119,7 @@ ADMIN_SECTIONS = [
         "required_role": "bot_owner",
         "links": [
             ("Operations Dashboard", "admin_operations_dashboard", {}),
+            ("Bot Servers", "admin_bot_servers", {}),
             ("Custom Pages", "custom_pages.manage", {}),
             ("Release Center", "admin_release_center", {}),
             ("Maintenance", "admin_maintenance", {}),

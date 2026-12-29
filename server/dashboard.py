@@ -20398,6 +20398,7 @@ from dashboard_custom_pages import create_custom_pages_blueprint, menu_links as 
 from dashboard_public_api import register_public_api
 from dashboard_bot_health import register_bot_health
 from dashboard_bot_access import register_bot_access
+from dashboard_bot_servers import register_bot_servers
 from dashboard_exports import register_exports
 from dashboard_install_assets import register_install_assets
 from dashboard_levels import create_levels_blueprint, default_fetch_mee6
@@ -20628,6 +20629,16 @@ register_bot_access(app, {
     "connect_db": connect_db,
     "admin_tool_shell": admin_tool_shell,
     "discord_get": lambda path: late("community_discord_api")("GET", path),
+})
+
+register_bot_servers(app, {
+    "require_admin_login": require_admin_login,
+    "require_csrf_token": require_csrf_token,
+    "discord_api": late("hub_discord_api"),
+    "database": database,
+    "add_admin_audit_log": add_admin_audit_log,
+    "web_actor": web_actor,
+    "admin_tool_shell": admin_tool_shell,
 })
 
 register_public_api(app, {

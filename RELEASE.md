@@ -1,3 +1,10 @@
+# Sana-Chan Version 4.10.5 Experimental
+
+Version 4.10.5 lets the site owner remove Sana from a server without being in it.
+
+- **Bot Servers page.** Under Full Site Access, it lists every server Sana is in, read live from Discord, with member counts and a search box.
+- **Remove Sana.** It asks you to confirm first, then she leaves right away, and the audit log records it. Settings, submissions and levels stay saved. To bring her back, someone who can manage that server invites her again.
+
 # Sana-Chan Version 4.10.4 Experimental
 
 Version 4.10.4 makes the Levels & Activity page easier to search.
