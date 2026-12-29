@@ -412,7 +412,7 @@ SDAC_SUBMENUS = {
             ("moderation_approval", "Approval Queue", "Run /setapproval enabled #channel."),
             ("moderation_filters", "Moderation Filters", "Run /setmoderation to update filters."),
             ("moderation_reasons", "Reason Presets", "Run /reasonpresets."),
-            ("moderation_permissions", "Permission Check", "Run /checkpermissions or /repairpermissions."),
+            ("moderation_permissions", "Permission Check", "Check that Sana can use every channel you set up."),
         ],
     },
     "games": {
@@ -470,7 +470,7 @@ SDAC_SUBMENU_DETAILS = {
     "moderation_approval": "**Approval Queue**\nRun `/setapproval enabled #channel` to route approval-before-repost items.",
     "moderation_filters": "**Moderation Filters**\nRun `/setmoderation blocked_words media_types quarantine retention_days enabled` for filter controls.",
     "moderation_reasons": "**Reason Presets**\nRun `/reasonpresets` to see standard admin action reasons.",
-    "moderation_permissions": "**Permission Check**\nRun `/checkpermissions` to inspect access or `/repairpermissions` to get a repair invite.",
+    "moderation_permissions": "**Permission Check**\nCheck that Sana can use every channel you set up.",
     "games_create": "**Create Guessing Game**\nOpen the dashboard Game Library to create a reusable game item with answer aliases, hints, media, category, pack, and tags.",
     "games_set_channel": "**Set Guessing Channel**\nChoose this action to save the default channel where Sana-Chan should start and schedule guessing games.",
     "games_start_library": "**Start Library Game**\nChoose this action to pick a channel, optionally enter one library item ID, an ID range such as `301-486`, or a comma-separated list, and start the game directly from `/sana`.",

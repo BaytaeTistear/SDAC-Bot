@@ -122,13 +122,6 @@ Moderators can also opt in to DMs for the events they choose with `/modalerts`
 (Discord shows it to members with Timeout Members). Sana needs nothing extra for
 this, but each moderator must allow Direct Messages from the server.
 
-After inviting the bot or changing channel overrides, run:
-
-```text
-/checkpermissions
-/repairpermissions
-```
-
-Those commands check configured SDAC channels and report missing required bot
-permissions. `/repairpermissions` also includes a bot re-authorization link when
-the bot client ID is configured.
+After inviting the bot or changing channel overrides, run `/sana` and choose
+Moderation, then Permission Check. It checks every channel you set up and says
+what is missing. The website's Bot Access page shows the same live from Discord.

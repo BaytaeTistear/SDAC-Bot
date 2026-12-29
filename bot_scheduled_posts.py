@@ -1228,17 +1228,15 @@ async def permission_drift_scheduler():
             guild = bot.get_guild(int(guild_id)) if str(guild_id).isdigit() else None
             if guild is None:
                 continue
-            lines = await permission_drift_lines_for_guild(guild, guild_config)
-            if not lines:
-                continue
             if last_permission_drift_date.get(str(guild_id)) == today:
+                continue
+            lines = await channel_check_lines(guild, guild_config, problems_only=True)
+            if not lines:
                 continue
             last_permission_drift_date[str(guild_id)] = today
             await send_error_notification(
                 guild_id,
-                "Permission drift detected:\n" + "\n".join(
-                    f"- {line}" for line in lines[:12]
-                ) + "\nRun `/repairpermissions` for the full preview.",
+                channel_check_text(guild, "Sana can't fully use these channels:", lines),
                 "permission_drift",
             )
     except Exception as error:

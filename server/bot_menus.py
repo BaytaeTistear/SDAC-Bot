@@ -337,6 +337,17 @@ async def handle_sana_instant_action(interaction, action, is_admin, section_key)
             view=SDACSubmenuView(is_admin, section_key),
         )
         return True
+    if action == "moderation_permissions":
+        if not admin_only(interaction):
+            await interaction.response.send_message("Only admins can use that control.", ephemeral=True)
+            return True
+        # Discord may have to be asked about each channel, so answer first.
+        await interaction.response.defer()
+        await interaction.edit_original_response(
+            content=await permission_check_message(interaction.guild, get_guild_config(interaction.guild_id, create=False)),
+            view=SDACSubmenuView(is_admin, section_key),
+        )
+        return True
     return False
 
 

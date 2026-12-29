@@ -1,3 +1,12 @@
+# Sana-Chan Version 4.10.6 Experimental
+
+Version 4.10.6 fixes the permission alert, which told admins to run a command that isn't in Discord's list.
+
+- **Clearer alert.** It says what the channel is used for, whether it was deleted or is hidden from Sana, and how to fix it, with a link to the website's Bot Access page.
+- **Permission Check works from `/sana`.** Choose Moderation, then Permission Check, and Sana checks every channel you set up. Before, it only named hidden commands.
+- **Fewer false alarms.** A short Discord outage no longer counts as a missing channel.
+- The website's setup guide no longer mentions hidden commands.
+
 # Sana-Chan Version 4.10.5 Experimental
 
 Version 4.10.5 lets the site owner remove Sana from a server without being in it.

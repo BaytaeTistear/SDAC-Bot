@@ -6764,8 +6764,8 @@ SETUP_GUIDE_HTML = """
         <ol>
             <li>Invite the bot with <code>bot</code> and <code>applications.commands</code> scopes.</li>
             <li>In Discord, run <code>/sana</code> and choose Setup.</li>
-            <li>Run <code>/repairpermissions</code> if any channel is missing bot access.</li>
-            <li>Run <code>/setuptest</code> to confirm the database, folders, channels, and slash commands are healthy.</li>
+            <li>In <code>/sana</code>, choose Moderation, then Permission Check, to see if Sana is missing access to a channel.</li>
+            <li>In <code>/sana</code>, choose Setup, then Run Setup Test, to confirm the database, folders, channels, and slash commands are healthy.</li>
             <li>Use <code>/submit category</code> for submissions and <code>/startgame</code> / <code>/guess</code> for guessing games.</li>
         </ol>
     </section>
@@ -6786,7 +6786,7 @@ SETUP_GUIDE_HTML = """
             If a server is already configured elsewhere, an owner can also export/import
             that server config from the dashboard Settings page.
         </p>
-        <p><code>/setup</code> <code>/setupstatus</code> <code>/setuptest</code> <code>/repairpermissions</code></p>
+        <p>They are all in <code>/sana</code>, under Setup and Moderation.</p>
     </section>
 </main>
 </body>

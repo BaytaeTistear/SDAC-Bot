@@ -3304,19 +3304,78 @@ def bot_permission_summary(guild, channel):
     return "OK"
 
 
-async def permission_drift_lines_for_guild(guild, guild_config):
+CHANNEL_PURPOSES = {
+    "submit_channel": "Submit channel",
+    "daily_top_channel": "Weekly channel",
+    "game_summary_channel": "Game summary channel",
+    "error_channel": "Error channel",
+    "approval_channel": "Approval channel",
+}
+CHANNEL_CHECK_HELP = (
+    "To check again, use `/sana`, then Moderation, then Permission Check. "
+    "The same check is on the website: "
+)
+
+
+def channel_purpose_text(guild_config, channel_id):
+    """What a server uses a channel for, such as "Submit channel, Category cats"."""
+    channel_id = str(channel_id)
+    found = [label for key, label in CHANNEL_PURPOSES.items() if str(guild_config.get(key) or "") == channel_id]
+    found.extend(f"Category {name}" for name, value in (guild_config.get("categories") or {}).items() if str(value) == channel_id)
+    if len(found) > 4:
+        found = found[:4] + [f"{len(found) - 4} more"]
+    return ", ".join(found)[:200] or "This channel"
+
+
+async def missing_channel_reason(guild, channel_id):
+    """Why Sana can't use a channel: "gone", "hidden", or "" when Discord
+    didn't give a clear answer, so a short outage isn't reported as a problem."""
+    try:
+        channel = await bot.fetch_channel(int(channel_id))
+    except (TypeError, ValueError, discord.NotFound):
+        return "gone"
+    except discord.Forbidden:
+        return "hidden"
+    except discord.HTTPException:
+        return ""
+    return "" if getattr(getattr(channel, "guild", None), "id", None) == guild.id else "gone"
+
+
+async def channel_check_lines(guild, guild_config, problems_only=False):
+    """One line for each channel the server set up, saying what it is for,
+    what is wrong and how to fix it."""
     lines = []
-    seen = set()
     for channel_id in configured_channel_ids(guild_config):
-        channel_key = str(channel_id)
-        if channel_key in seen:
-            continue
-        seen.add(channel_key)
+        purpose = channel_purpose_text(guild_config, channel_id)
         channel = await resolve_guild_channel(guild, channel_id)
-        if channel is None:
-            lines.append(f"`{channel_id}`: channel not visible to the bot.")
+        if channel is not None:
+            summary = bot_permission_summary(guild, channel)
+            if summary != "OK" or not problems_only:
+                lines.append(f"- **{purpose}** ({channel.mention}): {summary}")
             continue
-        summary = bot_permission_summary(guild, channel)
-        if summary != "OK":
-            lines.append(f"{channel.mention}: {summary}")
+        reason = await missing_channel_reason(guild, channel_id)
+        if reason == "gone":
+            lines.append(f"- **{purpose}**: channel `{channel_id}` was deleted or isn't in this server. Choose another one.")
+        elif reason == "hidden":
+            lines.append(f"- **{purpose}** (<#{channel_id}>, ID `{channel_id}`): Sana can't see it. Give her View Channel there, or choose another one.")
+        elif not problems_only:
+            lines.append(f"- **{purpose}** (`{channel_id}`): Discord didn't answer. Try again in a minute.")
     return lines
+
+
+def channel_check_text(guild, heading, lines, limit=1900):
+    """The check as one Discord message, always keeping the help at the end."""
+    footer = f"\n\n{CHANNEL_CHECK_HELP}<{DASHBOARD_BASE_URL}/admin/bot-access?guild_id={guild.id}>"
+    text = heading
+    for index, line in enumerate(lines):
+        more = f"\n- and {len(lines) - index} more"
+        if len(text) + len(line) + len(more) + len(footer) + 1 > limit:
+            text += more
+            break
+        text += "\n" + line
+    return text + footer
+
+
+async def permission_check_message(guild, guild_config):
+    lines = await channel_check_lines(guild, guild_config)
+    return channel_check_text(guild, "**Sana-Chan Permission Check**", lines or ["No channels are set up yet."])

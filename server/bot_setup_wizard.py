@@ -1591,43 +1591,17 @@ class SetupWizardView(discord.ui.View):
         )
 
     async def send_permission_check(self, interaction):
+        await interaction.response.defer(ephemeral=True, thinking=True)
         guild_config = get_guild_config(interaction.guild_id, create=False)
-        channel_ids = configured_channel_ids(guild_config)
-        if not channel_ids and isinstance(interaction.channel, discord.TextChannel):
-            channel_ids.append(interaction.channel.id)
-
-        lines = ["**Sana-Chan Permission Check**"]
-        if not channel_ids:
-            lines.append("No configured text channels were found.")
-
-        seen = set()
-        for channel_id in channel_ids:
-            if str(channel_id) in seen:
-                continue
-            seen.add(str(channel_id))
-            guild_channel = await resolve_guild_channel(
-                interaction.guild,
-                channel_id,
-            )
-            if guild_channel is None:
-                lines.append(
-                    f"- `{channel_id}`: channel was not found or is not visible."
-                )
-                continue
-            summary = bot_permission_summary(interaction.guild, guild_channel)
-            lines.append(f"- {guild_channel.mention}: {summary}")
-
+        text = await permission_check_message(interaction.guild, guild_config)
         audit_interaction(
             interaction,
             "setup_check_permissions",
             "guild",
             interaction.guild_id,
-            f"Checked {len(seen)} channel(s).",
+            f"Checked {len(configured_channel_ids(guild_config))} channel(s).",
         )
-        await interaction.response.send_message(
-            "\n".join(lines)[:1900],
-            ephemeral=True,
-        )
+        await interaction.followup.send(text, ephemeral=True)
 
     async def send_setup_test(self, interaction):
         guild_config = get_guild_config(interaction.guild_id, create=False)

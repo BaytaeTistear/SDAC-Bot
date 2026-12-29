@@ -1937,10 +1937,7 @@ def owner_portal_rows():
             "backup": backup,
             "invite_url": bot_invite_url(),
             "commands": [
-                "/setup",
-                "/diagnose",
-                "/repairpermissions",
-                "/serverbackupstatus",
+                "/sana",
             ],
         })
     return ttl_cache_set(cache_id, rows, 60)
