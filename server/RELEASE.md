@@ -1,3 +1,12 @@
+# Sana-Chan Version 4.10.8 Experimental
+
+Version 4.10.8 fixes the setup wizard in Discord.
+
+- **Page 3 opens again.** Next failed with "Sana didn't respond in time", because the page listed more features than Discord allows in one menu. You now choose a group first, then tick the features in it. Saving one group leaves the others alone.
+- **Presets keep your plugins.** Applying a setup preset no longer switches off plugins you turned on from the website.
+- **Clean text.** Admin role, categories and approval queue no longer show stray brackets and quotes.
+- **Join message:** Sana now says "Sana has connected."
+
 # Sana-Chan Version 4.10.7 Experimental
 
 Version 4.10.7 brings back `/repairpermissions`.

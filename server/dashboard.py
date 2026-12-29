@@ -1818,7 +1818,7 @@ def install_doctor_report():
         (
             f"{dashboard_user_count()} active dashboard account(s)."
             if dashboard_user_count() > 0
-            else "Create an owner with scripts/reset_admin_login.py.",
+            else "Create an owner with scripts/reset_admin_login.py."
         ),
         "critical",
     )

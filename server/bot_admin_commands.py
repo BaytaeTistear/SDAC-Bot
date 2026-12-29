@@ -1185,32 +1185,46 @@ async def settings(interaction):
     )
 
 
+async def feature_suggestions(interaction, current):
+    # Suggestions, not fixed choices: Discord allows 25 and Sana has more features.
+    wanted = current.casefold()
+    return [
+        app_commands.Choice(name=label, value=key)
+        for key, label in FEATURE_LABELS.items()
+        if wanted in label.casefold() or wanted in key
+    ][:25]
+
+
 @tree.command(name="setfeature", description="Enable or disable an SDAC feature")
 @app_commands.guild_only()
-@app_commands.choices(feature=FEATURE_CHOICES)
+@app_commands.autocomplete(feature=feature_suggestions)
 @app_commands.describe(
     feature="Feature to change for this Discord server",
     enabled="Whether the feature should be enabled",
 )
 async def setfeature(
     interaction,
-    feature: app_commands.Choice[str],
+    feature: str,
     enabled: bool,
 ):
     if not await require_admin(interaction):
         return
+    if feature not in FEATURE_LABELS:
+        await interaction.response.send_message("Choose a feature from the list.", ephemeral=True)
+        return
+    label = FEATURE_LABELS[feature]
     guild_config = get_guild_config(interaction.guild_id)
-    guild_config.setdefault("features", {})[feature.value] = enabled
+    guild_config.setdefault("features", {})[feature] = enabled
     save_config(config)
     audit_interaction(
         interaction,
         "set_feature",
         "feature",
-        feature.value,
-        f"{feature.name} set to {'enabled' if enabled else 'disabled'}.",
+        feature,
+        f"{label} set to {'enabled' if enabled else 'disabled'}.",
     )
     await interaction.response.send_message(
-        f"{feature.name} is now {'enabled' if enabled else 'disabled'}.",
+        f"{label} is now {'enabled' if enabled else 'disabled'}.",
         ephemeral=True,
     )
 

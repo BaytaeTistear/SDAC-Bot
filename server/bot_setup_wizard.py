@@ -20,7 +20,7 @@ def setup_status_rows(guild_config):
             "value": (
                 ", ".join(f"<@&{role_id}>" for role_id in admin_roles)
                 if admin_roles
-                else "Not set",
+                else "Not set"
             ),
             "required": True,
         },
@@ -39,7 +39,7 @@ def setup_status_rows(guild_config):
                     for name, channel_id in sorted(categories.items())
                 )
                 if categories
-                else "Not set",
+                else "Not set"
             ),
             "required": True,
         },
@@ -78,7 +78,7 @@ def setup_status_rows(guild_config):
             "value": (
                 f"Enabled in {channel_display(guild_config.get('approval_channel'))}"
                 if guild_config.get("approval_enabled")
-                else "Disabled",
+                else "Disabled"
             ),
             "required": False,
         },
@@ -1193,42 +1193,84 @@ class SetupChannelSelect(discord.ui.ChannelSelect):
         )
 
 
-class SetupFeatureSelect(discord.ui.Select):
-    def __init__(self, guild_config):
-        features = guild_config.get("features") or {}
-        options = [
-            discord.SelectOption(
-                label=label,
-                value=key,
-                default=features.get(key, DEFAULT_FEATURES[key]),
-            )
-            for key, label in FEATURE_LABELS.items()
-        ]
+class SetupFeatureGroupSelect(discord.ui.Select):
+    """Picks a group of features. Discord allows 25 choices in one menu, and
+    Sana has more features than that, so each group has a menu of its own."""
+
+    def __init__(self, guild_config, chosen=""):
         super().__init__(
-            placeholder="Select features that should be enabled",
-            min_values=0,
-            max_values=len(options),
-            options=options,
+            placeholder="Turn features on or off: choose a group",
+            options=[
+                discord.SelectOption(
+                    label=group["label"],
+                    value=group["key"],
+                    description=f"{sum(item['enabled'] for item in group['services'])} of {len(group['services'])} on",
+                    default=group["key"] == chosen,
+                )
+                for group in service_rows(guild_config.get("features"))
+            ][:25],
             row=0,
         )
 
     async def callback(self, interaction):
         if not await self.view.ensure_allowed(interaction):
             return
-        enabled_features = set(self.values)
+        await show_setup_features(interaction, self.view.owner_id, self.view.guild_id, self.values[0])
+
+
+class SetupFeatureSelect(discord.ui.Select):
+    def __init__(self, group):
+        services = group["services"][:25]
+        super().__init__(
+            placeholder=f"{group['label']}: none are on",
+            min_values=0,
+            max_values=len(services),
+            options=[
+                discord.SelectOption(
+                    label=item["label"][:100],
+                    value=item["key"],
+                    description=item["description"][:100],
+                    default=item["enabled"],
+                )
+                for item in services
+            ],
+            row=1,
+        )
+        self.group_key = group["key"]
+        self.shown = [item["key"] for item in services]
+
+    async def callback(self, interaction):
+        if not await self.view.ensure_allowed(interaction):
+            return
         guild_config = get_guild_config(interaction.guild_id)
         features = guild_config.setdefault("features", {})
-        for feature_key in DEFAULT_FEATURES:
-            features[feature_key] = feature_key in enabled_features
+        # Only what this menu shows: features in other groups stay as they are.
+        for feature_key in self.shown:
+            features[feature_key] = feature_key in self.values
         save_config(config)
         audit_interaction(
             interaction,
             "setup_set_features",
             "features",
-            "",
+            self.group_key,
             "Updated feature toggles from Discord setup wizard.",
         )
-        await self.view.refresh(interaction, "Feature toggles saved.")
+        await show_setup_features(interaction, self.view.owner_id, self.view.guild_id, self.group_key, "Saved.")
+
+
+async def show_setup_features(interaction, owner_id, guild_id, group_key, notice=""):
+    guild_config = get_guild_config(guild_id, create=False)
+    group = next(group for group in service_rows(guild_config.get("features")) if group["key"] == group_key)
+    lines = ["**Sana-Chan Setup Wizard**", f"Features: {group['label']}"]
+    if notice:
+        lines.append(notice)
+    lines.append("")
+    lines.extend(f"{'[ON]' if item['enabled'] else '[OFF]'} {item['label']}" for item in group["services"])
+    lines.extend(["", "In the second menu, tick what should be on. Some features also need settings on the website before they do anything."])
+    await interaction.response.edit_message(
+        content="\n".join(lines)[:1900],
+        view=SetupFeaturesView(owner_id, guild_id, group),
+    )
 
 
 class SetupPresetSelect(discord.ui.Select):
@@ -1265,10 +1307,8 @@ class SetupPresetSelect(discord.ui.Select):
         guild_config["setup_preset"] = preset_key
         guild_config["approval_enabled"] = bool(preset["approval_enabled"])
         features = guild_config.setdefault("features", {})
-        for feature_key in DEFAULT_FEATURES:
-            features[feature_key] = bool(
-                preset["features"].get(feature_key, DEFAULT_FEATURES[feature_key])
-            )
+        # Only what the preset is about: plugins set up elsewhere stay as they are.
+        features.update(preset["features"])
         save_config(config)
         audit_interaction(
             interaction,
@@ -1433,7 +1473,7 @@ class SetupWizardView(discord.ui.View):
             self.add_item(SetupButton("Back", "back", row=4))
             self.add_item(SetupButton("Next", "next", discord.ButtonStyle.primary, 4))
         else:
-            self.add_item(SetupFeatureSelect(guild_config))
+            self.add_item(SetupFeatureGroupSelect(guild_config))
             self.add_item(SetupPresetSelect(guild_config))
             self.add_item(SetupButton("Branding", "branding", row=2))
             self.add_item(SetupButton("Bot Name", "bot_name", row=2))
@@ -1619,3 +1659,14 @@ class SetupWizardView(discord.ui.View):
             "\n".join(lines)[:1900],
             ephemeral=True,
         )
+
+
+class SetupFeaturesView(SetupWizardView):
+    """One group of features, opened from page 3 of the wizard."""
+
+    def __init__(self, owner_id, guild_id, group):
+        super().__init__(owner_id, guild_id, 3)
+        self.clear_items()
+        self.add_item(SetupFeatureGroupSelect(get_guild_config(guild_id, create=False), group["key"]))
+        self.add_item(SetupFeatureSelect(group))
+        self.add_item(SetupButton("Back To Setup", "refresh", row=2))

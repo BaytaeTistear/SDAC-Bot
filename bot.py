@@ -102,7 +102,7 @@ from levels import (
     xp_leaderboard,
     xp_member_count,
 )
-from sana_services import SERVICE_LABELS, default_features, service_for_command
+from sana_services import SERVICE_LABELS, default_features, service_for_command, service_rows
 from event_log import (
     EVENT_LOG_CONFIG_KEY,
     MEMBERS_INTENT_WARNING,
@@ -400,11 +400,6 @@ def find_anime_activity(value):
             return template
     return None
 FEATURE_LABELS = dict(SERVICE_LABELS)
-
-FEATURE_CHOICES = [
-    app_commands.Choice(name=label, value=key)
-    for key, label in FEATURE_LABELS.items()
-]
 
 LIMIT_LABELS = {
     "max_file_mb": "Max File MB",
@@ -1023,7 +1018,7 @@ async def on_guild_join(guild):
         print(f"Guild command sync failed for {guild.id}: {error}", flush=True)
 
     welcome = (
-        "**SDAC is connected.**\n"
+        "**Sana has connected.**\n"
         "An administrator can run `/sana` to walk through channels, roles, "
         "features, timezone, branding, command launcher, and the setup test from Discord. "
         "`/sana` always stays available, and setup can add a server command like `/pepo`."
