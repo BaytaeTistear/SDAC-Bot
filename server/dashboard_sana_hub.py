@@ -220,21 +220,53 @@ DASHBOARD_BODY = """
         <div><dt>Premium</dt><dd>{{ 'On' if premium.active else 'Off' }}</dd></div>
     </dl>
 </section>
+<style>
+    .hub-switch { align-items: flex-start; cursor: pointer; display: flex; flex: 1 1 260px; gap: 12px; min-width: 0; overflow-wrap: anywhere; }
+    body.sdac-theme .hub-switch input { flex: none; height: 20px; margin: 2px 0 0; width: 20px !important; }
+    .hub-switch strong, .hub-switch .hub-help { display: block; font-weight: 400; }
+    .hub-switch strong { font-weight: 600; }
+    .hub-apply { align-items: center; background: var(--ui-surface); border: 1px solid var(--ui-border); border-radius: 8px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; padding: 12px 16px; position: sticky; z-index: 2; }
+</style>
+<form method="post" id="hub-features" autocomplete="off">
+{{ hidden() }}
 {% for group in groups %}
 <section class="panel">
     <h2>{{ group.label }}</h2>
     {% for service in group.services %}
     <div class="hub-row">
-        <div><h3 style="margin:0">{{ service.label }}</h3><p class="hub-help">{{ service.description }}</p></div>
-        <div class="hub-actions">
-            {% if service.settings_url %}<a class="button secondary" href="{{ service.settings_url }}" aria-label="{{ service.label }} settings">Settings</a>{% endif %}
-            <form method="post">{{ hidden() }}<input type="hidden" name="service" value="{{ service.key }}"><input type="hidden" name="enabled" value="{{ '0' if service.enabled else '1' }}">
-                <button type="submit" class="{{ 'secondary' if service.enabled else '' }}" aria-label="Turn {{ service.label }} {{ 'off' if service.enabled else 'on' }}">{{ 'Turn off' if service.enabled else 'Turn on' }}</button></form>
-        </div>
+        <label class="hub-switch">
+            <input type="checkbox" name="on" value="{{ service.key }}" {% if service.enabled %}checked{% endif %}>
+            <span><strong>{{ service.label }}</strong><span class="hub-help">{{ service.description }}</span></span>
+        </label>
+        <input type="hidden" name="shown_{{ 'on' if service.enabled else 'off' }}" value="{{ service.key }}">
+        {% if service.settings_url %}<div class="hub-actions"><a class="button secondary" href="{{ service.settings_url }}" aria-label="{{ service.label }} settings">Settings</a></div>{% endif %}
     </div>
     {% endfor %}
 </section>
 {% endfor %}
+<div class="hub-apply">
+    <span id="hub-changes" role="status">Tick what should be on, then press Apply.</span>
+    <div class="hub-actions"><button type="reset" class="secondary" id="hub-undo" hidden>Undo</button><button type="submit">Apply</button></div>
+</div>
+</form>
+<script>
+(() => {
+    const form = document.getElementById("hub-features"), status = document.getElementById("hub-changes"), undo = document.getElementById("hub-undo");
+    const boxes = [...form.querySelectorAll("input[name=on]")], help = status.textContent;
+    let saving = false;
+    const changes = () => boxes.filter((box) => box.checked !== box.defaultChecked).length;
+    const refresh = () => {
+        const count = changes();
+        status.textContent = count ? count + (count === 1 ? " change" : " changes") + " not applied yet" : help;
+        undo.hidden = !count;
+    };
+    form.addEventListener("change", refresh);
+    form.addEventListener("reset", () => setTimeout(refresh));
+    form.addEventListener("submit", () => { saving = true; });
+    window.addEventListener("pageshow", () => { saving = false; refresh(); });
+    window.addEventListener("beforeunload", (event) => { if (!saving && changes()) event.preventDefault(); });
+})();
+</script>
 """
 
 BOT_MAKER_BODY = """
@@ -621,12 +653,17 @@ def create_sana_hub_blueprint(deps):
     @hub_page("/admin/sana", "dashboard")
     def dashboard(page):
         if request.method == "POST":
-            key = request.form.get("service", "")
-            if key not in SERVICE_KEYS:
-                abort(400)
-            enabled = request.form.get("enabled") == "1"
-            page.guild.setdefault("features", {})[key] = enabled
-            message = f"{SERVICE_LABELS[key]} is now {'on' if enabled else 'off'}."
+            # Only what was changed on the page is saved, so a page that was
+            # left open doesn't undo a change made somewhere else since.
+            ticked = set(request.form.getlist("on"))
+            turned_on = [key for key in SERVICE_KEYS if key in ticked and key in request.form.getlist("shown_off")]
+            turned_off = [key for key in SERVICE_KEYS if key not in ticked and key in request.form.getlist("shown_on")]
+            if not turned_on and not turned_off:
+                return page.back("Nothing was changed.")
+            page.guild.setdefault("features", {}).update({**dict.fromkeys(turned_on, True), **dict.fromkeys(turned_off, False)})
+            message = " ".join(
+                f"Turned {word}: {', '.join(SERVICE_LABELS[key] for key in keys)}."
+                for word, keys in (("on", turned_on), ("off", turned_off)) if keys)
             page.save("dashboard_save_services", message)
             return page.back(message)
         groups = service_rows(page.guild.get("features"))

@@ -1,3 +1,11 @@
+# Sana-Chan Version 4.10.9 Experimental
+
+Version 4.10.9 lets you change many features at once on the Sana-Chan dashboard.
+
+- **Checkboxes and one Apply button.** Tick what should be on, then apply it all together. The bar stays on screen, counts what you haven't applied yet and has an Undo button.
+- **Only your changes are saved**, so a page left open doesn't undo a change made somewhere else.
+- **Save buttons stay on screen** on Levels & Activity and Services too, as they were meant to.
+
 # Sana-Chan Version 4.10.8 Experimental
 
 Version 4.10.8 fixes the setup wizard in Discord.

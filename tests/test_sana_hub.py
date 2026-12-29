@@ -14,6 +14,7 @@ import discord
 from PIL import Image
 
 import sana_hub
+import sana_services
 from sana_automations import AutomationRunner, build_activity
 from tests.site_owner import ensure_site_owner
 
@@ -299,11 +300,28 @@ class WebsiteTests(unittest.TestCase):
 
     def test_forms_need_a_token_and_a_server_you_manage(self):
         self.assertEqual(self.client.post("/admin/sana", data={"guild_id": "111"}).status_code, 400)
-        self.assertEqual(self.post("", guild_id="999", service="levels").status_code, 403)
+        self.assertEqual(self.post("", guild_id="999", shown_on="levels").status_code, 403)
 
-    def test_dashboard_turns_a_service_off(self):
-        self.notice(self.post("", service="levels", enabled="0"))
-        self.assertFalse(self.config["guilds"]["111"]["features"]["levels"])
+    def test_dashboard_applies_all_changes_at_once(self):
+        features = self.config["guilds"]["111"]["features"]
+        # Changed elsewhere while this page was open: must stay as it is.
+        features["giveaways"] = True
+        place = self.notice(self.post("", on=["polls", "ticketing", "made-up"], shown_on=["levels", "polls"],
+                                      shown_off=["ticketing", "giveaways", "made-up"]))
+        self.assertIn("Ticketing", place)
+        self.assertIn("Levels", place)
+        self.assertFalse(features["levels"])
+        self.assertTrue(features["ticketing"])
+        self.assertTrue(features["giveaways"])
+        self.assertNotIn("polls", features)
+        self.assertNotIn("made-up", features)
+        self.assertIn("Nothing", self.notice(self.post("", on=["polls"], shown_on=["polls"])))
+
+    def test_dashboard_shows_a_ticked_box_for_what_is_on(self):
+        text = self.client.get("/admin/sana?guild_id=111").get_data(as_text=True)
+        self.assertRegex(text, r'name="on" value="levels" checked')
+        self.assertRegex(text, r'name="on" value="ticketing" >')
+        self.assertEqual(len(re.findall('name="on"', text)), len(sana_services.SERVICE_KEYS))
 
     def test_bot_maker_saves_edits_and_deletes(self):
         form = {"action": "save", "trigger": "command", "name": "Rules", "action_type": ["message", "add_role"],

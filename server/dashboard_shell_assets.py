@@ -103,11 +103,11 @@ SIDEBAR_STYLE = """
     --sdac-collapsed-sidebar-gutter: clamp(4.5rem, 7vw, 7rem);
 }
 html { max-width: 100%; min-height: 100%; overflow-x: hidden !important; width: 100%; }
-body.sdac-theme { max-width: 100%; min-height: 100dvh; overflow-x: hidden !important; position: relative; width: 100%; }
+body.sdac-theme { max-width: 100%; min-height: 100dvh; overflow-x: hidden !important; overflow-x: clip !important; position: relative; width: 100%; }
 body.sdac-has-sidebar {
     box-sizing: border-box;
     max-width: 100%;
-    overflow-x: hidden !important;
+    overflow-x: hidden !important; overflow-x: clip !important;
     padding-left: calc(var(--sdac-sidebar-width) + var(--sdac-sidebar-gap)) !important;
     transition: padding-left .18s ease;
     width: 100%;
