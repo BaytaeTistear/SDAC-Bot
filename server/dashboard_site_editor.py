@@ -12,7 +12,7 @@ from flask import Blueprint, abort, jsonify, redirect, request, session, url_for
 from database_backend import once_per_database
 
 
-DEFAULT_REACTION_ROLE_HELP = "Choose a Discord default emoji below, or enter a Unicode emoji."
+DEFAULT_REACTION_ROLE_HELP = "Pick the role each choice gives."
 PAGE_OPTIONS = {
     "home": {"label": "Submissions home", "endpoint": "index"},
     "about": {"label": "About", "endpoint": "about"},

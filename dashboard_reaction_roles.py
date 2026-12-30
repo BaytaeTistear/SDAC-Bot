@@ -11,8 +11,10 @@ from flask import Blueprint, abort, redirect, request, url_for
 
 from reaction_roles import (
     CUSTOM_EMOJI_PATTERN,
+    NO_EMOJI_PREFIX,
     canonical_reaction_role_emoji,
     ensure_reaction_role_schema,
+    no_emoji_key,
 )
 
 
@@ -49,11 +51,14 @@ def role_problem(role, guild_id, bot_top):
     return ""
 
 
-def emoji_component(display):
+def emoji_part(display):
+    """The "emoji" part of a button or menu choice: left out when it has none."""
+    if not display:
+        return {}
     custom = CUSTOM_EMOJI_PATTERN.fullmatch(display)
     if custom:
-        return {"id": custom.group(2), "name": custom.group(1)}
-    return {"name": display}
+        return {"emoji": {"id": custom.group(2), "name": custom.group(1)}}
+    return {"emoji": {"name": display}}
 
 
 def build_message_payload(title, description, mode, display_mode, mappings, role_map):
@@ -80,7 +85,7 @@ def build_message_payload(title, description, mode, display_mode, mappings, role
             components.append({"type": 1, "components": [
                 {
                     "type": 2, "style": 1, "label": row["display_label"],
-                    "emoji": emoji_component(row["display"]),
+                    **emoji_part(row["display"]),
                     "custom_id": f"sana_rr:{row['role_id']}",
                 }
                 for row in mappings[offset:offset + 5]
@@ -95,7 +100,7 @@ def build_message_payload(title, description, mode, display_mode, mappings, role
                 {
                     "label": row["display_label"],
                     "value": row["role_id"],
-                    "emoji": emoji_component(row["display"]),
+                    **emoji_part(row["display"]),
                 }
                 for row in mappings
             ],
@@ -169,6 +174,8 @@ def create_reaction_roles_blueprint(deps):
         return values
 
     def emoji_display(key, server_values):
+        if key.startswith(NO_EMOJI_PREFIX):
+            return ""
         if key in server_values:
             return server_values[key]
         custom = re.fullmatch(r"([A-Za-z0-9_]{2,32}):(\d{15,22})", key)
@@ -323,11 +330,16 @@ def create_reaction_roles_blueprint(deps):
             if not emoji and not role_id:
                 continue
             number = len(mappings) + 1
-            if not emoji:
-                return dashboard_url(guild_id, f"Choice {number} needs an emoji.", True)
+            if not emoji and display_mode == "reactions":
+                return dashboard_url(
+                    guild_id,
+                    f"Choice {number} needs an emoji, because members react with it. "
+                    "To leave emojis out, use Buttons or Dropdown menu.",
+                    True,
+                )
             if not role_id.isdigit():
                 return dashboard_url(guild_id, f"Choice {number} needs a role.", True)
-            emoji_key = canonical_reaction_role_emoji(emoji)
+            emoji_key = canonical_reaction_role_emoji(emoji) if emoji else no_emoji_key(role_id)
             if not emoji_key or (":" not in emoji_key and len(emoji_key) > 16):
                 return dashboard_url(guild_id, f"The emoji on choice {number} isn't one Discord can use.", True)
             if any(row["emoji"] == emoji_key for row in mappings):
@@ -347,7 +359,7 @@ def create_reaction_roles_blueprint(deps):
                 "custom_id": custom_emoji.group(2) if custom_emoji else "",
             })
         if not mappings:
-            return dashboard_url(guild_id, "Add at least one choice: an emoji and the role it gives.", True)
+            return dashboard_url(guild_id, "Add at least one choice and pick the role it gives.", True)
 
         guild, error = api("GET", f"/guilds/{guild_id}")
         channels, channel_error = api("GET", f"/guilds/{guild_id}/channels")
@@ -542,7 +554,7 @@ def create_reaction_roles_blueprint(deps):
         image_for = {item["value"]: item["image_url"] for item in server_custom_emojis}
         helper_text = deps.get("published_page_copy", lambda _guild, _page, _key, default: default)(
             guild_id, "reaction_roles", "helper_text",
-            "Pick an emoji for each choice, then the role it gives.",
+            "Pick the role each choice gives.",
         )
 
         edit_panel = None
@@ -685,7 +697,7 @@ def create_reaction_roles_blueprint(deps):
           </div>
 
           <h3>Choices</h3>
-          <p class="rr-sub">{{ helper_text|e }} {% if emoji_error %}Couldn't load this server's own emojis, so only the standard ones are listed.{% elif server_emoji_count %}This server's own emojis are at the top of the list.{% endif %}</p>
+          <p class="rr-sub">{{ helper_text|e }} <span id="rr-emoji-hint"></span> {% if emoji_error %}Couldn't load this server's own emojis, so only the standard ones are listed.{% elif server_emoji_count %}This server's own emojis are at the top of the list.{% endif %}</p>
           <div class="rr-options" id="rr-options"></div>
           <template id="rr-option-template"><div class="rr-option"><span class="rr-option-num"></span><div class="rr-emoji-fields"><button class="rr-emoji-trigger" type="button" aria-expanded="false"><span class="rr-emoji-trigger-label">Choose emoji</span><img alt="" width="28" height="28" hidden></button><input type="hidden" name="server_emoji___INDEX__"><input class="rr-emoji-unicode" name="unicode_emoji___INDEX__" placeholder="or paste an emoji 😀" aria-label="Emoji for choice __INDEX__"></div><select name="role___INDEX__" aria-label="Role for choice __INDEX__"><option value="">Choose the role it gives</option>{% for role in roles %}<option value="{{ role.id }}" {% if role.problem %}disabled{% endif %}>{{ role.name }}{% if role.problem %} ({{ role.problem }}){% endif %}</option>{% endfor %}</select><button type="button" class="rr-remove" aria-label="Remove this choice">Remove</button><label class="rr-option-label-wrap" hidden>Text on the button or menu (optional)<input class="rr-option-label" name="label___INDEX__" maxlength="100" placeholder="Uses the role name if left empty"></label></div></template>
           <div class="rr-option-controls"><button type="button" id="rr-add-option">+ Add a choice</button><span class="rr-option-count" id="rr-option-count"></span></div>
@@ -706,9 +718,26 @@ def create_reaction_roles_blueprint(deps):
           const editOptions = JSON.parse(document.getElementById("rr-edit-options").textContent || "[]");
           const displayRadios = [...document.querySelectorAll('input[name="display_mode"]')];
           const displayValue = () => (displayRadios.find((radio) => radio.checked) || {}).value || "buttons";
+          const emojiHint = document.getElementById("rr-emoji-hint");
+          // Buttons and menus work without emojis; reactions can't.
+          const checkEmojis = () => {
+            const needed = displayValue() === "reactions";
+            emojiHint.textContent = needed
+              ? "Every choice needs an emoji, because members react with it."
+              : "Emojis are optional.";
+            [...options.children].forEach((row) => {
+              const typed = row.querySelector(".rr-emoji-unicode");
+              const chosen = typed.value.trim() || row.querySelector('.rr-emoji-fields input[type="hidden"]').value;
+              const role = row.querySelector('select[name^="role_"]').value;
+              typed.setCustomValidity(needed && role && !chosen
+                ? "Add an emoji, or use Buttons or Dropdown menu to leave it out." : "");
+              if (!chosen) row.querySelector(".rr-emoji-trigger-label").textContent = needed ? "Choose emoji" : "Choose emoji (optional)";
+            });
+          };
           const updateLabelVisibility = () => {
             const show = displayValue() !== "reactions";
             options.querySelectorAll(".rr-option-label-wrap").forEach((field) => { field.hidden = !show; });
+            checkEmojis();
           };
           const refresh = () => {
             const rows = [...options.children];
@@ -716,6 +745,7 @@ def create_reaction_roles_blueprint(deps):
             optionCount.textContent = `${rows.length} of ${maxOptions} choices`;
             addOptionButton.disabled = rows.length >= maxOptions;
             rows.forEach((row) => { row.querySelector(".rr-remove").hidden = rows.length === 1; });
+            checkEmojis();
           };
           let activeTrigger = null;
           let emojiButtons = [];
@@ -765,6 +795,22 @@ def create_reaction_roles_blueprint(deps):
             search.placeholder = "Search emojis";
             search.setAttribute("aria-label", "Search emojis");
             menu.appendChild(search);
+            const chosenFields = trigger.closest(".rr-emoji-fields");
+            if (chosenFields.querySelector('input[type="hidden"]').value || chosenFields.querySelector(".rr-emoji-unicode").value) {
+              const clear = document.createElement("button");
+              clear.className = "rr-emoji-item";
+              clear.type = "button";
+              clear.textContent = "✕ Remove this emoji";
+              clear.addEventListener("click", () => {
+                chosenFields.querySelector('input[type="hidden"]').value = "";
+                chosenFields.querySelector(".rr-emoji-unicode").value = "";
+                setTrigger(trigger, null);
+                closeMenu();
+                checkEmojis();
+                trigger.focus();
+              });
+              menu.appendChild(clear);
+            }
             const list = document.createElement("div");
             list.className = "rr-emoji-list";
             menu.appendChild(list);
@@ -809,6 +855,7 @@ def create_reaction_roles_blueprint(deps):
                 fields.querySelector(".rr-emoji-unicode").value = "";
                 setTrigger(activeTrigger, emoji);
                 closeMenu();
+                checkEmojis();
               });
               section.querySelector(".rr-emoji-section-items").appendChild(button);
               emojiButtons.push(button);
@@ -851,7 +898,9 @@ def create_reaction_roles_blueprint(deps):
             row.querySelector(".rr-emoji-unicode").addEventListener("input", () => {
               row.querySelector('.rr-emoji-fields input[type="hidden"]').value = "";
               setTrigger(trigger, null);
+              checkEmojis();
             });
+            row.querySelector('select[name^="role_"]').addEventListener("change", checkEmojis);
             row.querySelector(".rr-remove").addEventListener("click", () => {
               closeMenu();
               row.remove();
@@ -907,7 +956,7 @@ def create_reaction_roles_blueprint(deps):
           <div class="rr-panel-head"><h3>{{ panel.title }}</h3><span class="rr-sub">{% if panel.channel_name %}in #{{ panel.channel_name }}{% else %}channel no longer exists{% endif %}</span></div>
           <div class="rr-tags"><span class="rr-tag">{{ panel.display_label }}</span><span class="rr-tag">{{ panel.mode_label }}</span><span class="rr-tag">{{ panel.choices|length }} choice{{ '' if panel.choices|length == 1 else 's' }}</span></div>
           {% if panel.message_missing %}<div class="rr-bad"><strong>The Discord message was deleted,</strong> so members can't use this panel. Post it again to bring it back with the same choices.</div>{% endif %}
-          <ul class="rr-choice-list">{% for choice in panel.choices %}<li>{% if choice.image_url %}<img src="{{ choice.image_url }}" alt="">{% else %}<span>{{ choice.emoji }}</span>{% endif %}<span>{{ choice.role_name }}{% if choice.label and choice.label != choice.role_name %} <span class="rr-sub">shown as “{{ choice.label }}”</span>{% endif %}</span>{% if choice.problem %}<span class="rr-choice-problem">⚠ can't be given: {{ 'role was deleted' if choice.problem == 'deleted' else choice.problem }}</span>{% endif %}</li>{% endfor %}</ul>
+          <ul class="rr-choice-list">{% for choice in panel.choices %}<li>{% if choice.image_url %}<img src="{{ choice.image_url }}" alt="">{% elif choice.emoji %}<span>{{ choice.emoji }}</span>{% endif %}<span>{{ choice.role_name }}{% if choice.label and choice.label != choice.role_name %} <span class="rr-sub">shown as “{{ choice.label }}”</span>{% endif %}</span>{% if choice.problem %}<span class="rr-choice-problem">⚠ can't be given: {{ 'role was deleted' if choice.problem == 'deleted' else choice.problem }}</span>{% endif %}</li>{% endfor %}</ul>
           <div class="rr-actions">
             {% if panel.message_missing %}
             <form method="post" action="{{ url_for('reaction_roles.manage') }}"><input type="hidden" name="key" value="{{ admin_key }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="guild_id" value="{{ guild_id }}"><input type="hidden" name="action" value="repost"><input type="hidden" name="message_id" value="{{ panel.message_id }}"><button type="submit">Post it again</button></form>

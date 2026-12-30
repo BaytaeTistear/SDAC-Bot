@@ -1,12 +1,18 @@
 import asyncio
+import io
+import json
 import sqlite3
 import tempfile
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
-from dashboard_reaction_roles import build_message_payload, role_problem
+from flask import Flask
+
+from dashboard_reaction_roles import build_message_payload, create_reaction_roles_blueprint, role_problem
 from reaction_roles import (
     describe_role_changes,
     ensure_reaction_role_schema,
@@ -171,6 +177,18 @@ class PanelMessageTests(unittest.TestCase):
         self.assertLess(payload["content"].index("<@&10>"), payload["content"].index("<@&11>"))
         self.assertEqual(payload["components"], [])
 
+    def test_choices_without_an_emoji_leave_it_out(self):
+        rows = [{"emoji": "-:10", "display": "", "role_id": "10", "label": ""}] + self.mappings()[1:]
+        for display_mode in ("buttons", "dropdown"):
+            payload, error = build_message_payload("Colours", "", "multi", display_mode, rows, self.ROLES)
+            self.assertEqual(error, "")
+            items = payload["components"][0]["components"]
+            if display_mode == "dropdown":
+                items = items[0]["options"]
+            self.assertNotIn("emoji", items[0])
+            self.assertEqual(items[0]["label"], "Red")
+            self.assertEqual(items[1]["emoji"]["name"], "wave")
+
     def test_dropdown_allows_one_in_single_mode(self):
         payload, _ = build_message_payload("Colours", "", "single", "dropdown", self.mappings(), self.ROLES)
         self.assertEqual(payload["components"][0]["components"][0]["max_values"], 1)
@@ -185,6 +203,100 @@ class PanelMessageTests(unittest.TestCase):
         red, blue = FakeRole(1, "Red", 1), FakeRole(2, "Blue", 2)
         self.assertEqual(describe_role_changes([blue], [red]), "You now have **Blue**. Removed **Red**.")
         self.assertIn("No change", describe_role_changes([], []))
+
+
+class PanelPageTests(unittest.TestCase):
+    """The website form, with Discord replaced by a small stand-in."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        path = Path(self.folder.name) / "page.db"
+        self.sent = []
+
+        @contextmanager
+        def database():
+            connection = sqlite3.connect(path)
+            connection.row_factory = sqlite3.Row
+            try:
+                yield connection
+                connection.commit()
+            finally:
+                connection.close()
+
+        self.database = database
+        with database() as connection:
+            ensure_reaction_role_schema(connection)
+        self.shown = {}
+
+        def shell(_title, _intro, _body, **values):
+            self.shown = values
+            return "page"
+
+        app = Flask(__name__)
+        app.register_blueprint(create_reaction_roles_blueprint({
+            "TOKEN": "test", "ADMIN_KEY": "", "database": database,
+            "require_admin_login": lambda _role: None, "require_csrf_token": lambda: None,
+            "load_config": dict, "guild_options": lambda _config, minimum_role: [{"id": "1", "name": "Alpha"}],
+            "can_access": lambda _guild: True, "web_actor": lambda: ("5", "Mod"),
+            "utc_now_iso": lambda: "now", "add_admin_audit_log": lambda *_args: None,
+            "admin_tool_shell": shell,
+        }))
+        self.client = app.test_client()
+        patcher = patch("dashboard_reaction_roles.urlopen", self.discord)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(self.folder.cleanup)
+
+    def discord(self, api_request, timeout=0):
+        path = api_request.full_url.partition("/v10")[2]
+        method = api_request.get_method()
+        if method in {"POST", "PATCH"}:
+            self.sent.append(json.loads(api_request.data))
+            answer = {"id": str(900 + len(self.sent)) if method == "POST" else path.rsplit("/", 1)[1]}
+        elif path == "/users/@me":
+            answer = {"id": "7"}
+        elif path.endswith("/members/7"):
+            answer = {"roles": ["30"]}
+        elif path.endswith("/roles"):
+            answer = [{"id": "30", "name": "Sana", "position": 9}, {"id": "10", "name": "Red", "position": 1},
+                      {"id": "11", "name": "Blue", "position": 2}]
+        elif path.endswith("/channels"):
+            answer = [{"id": "50", "name": "roles", "type": 0}]
+        elif path.endswith("/emojis"):
+            answer = []
+        else:
+            answer = {}
+        return io.BytesIO(json.dumps(answer).encode())
+
+    def save(self, display_mode, **fields):
+        response = self.client.post("/admin/reaction-roles", data={
+            "guild_id": "1", "channel_id": "50", "title": "Colours", "mode": "multi",
+            "display_mode": display_mode, **fields,
+        })
+        return parse_qs(urlsplit(response.location).query)["notice"][0]
+
+    def test_buttons_and_menus_save_edit_and_repost_without_emojis(self):
+        for display_mode in ("buttons", "dropdown"):
+            notice = self.save(display_mode, role_1="10", role_2="11")
+            self.assertEqual(notice, "Panel posted in Discord.")
+            self.assertNotIn('"emoji"', json.dumps(self.sent[-1]))
+        self.client.get("/admin/reaction-roles?guild_id=1&edit_message_id=901")
+        self.assertEqual([row["emoji"] for row in self.shown["edit_options"]], ["", ""])
+        self.assertEqual([row["role_id"] for row in self.shown["edit_options"]], ["10", "11"])
+
+        notice = self.save("buttons", action="edit", message_id="901", role_1="10", unicode_emoji_1="🔴", role_2="11")
+        self.assertEqual(notice, "Panel updated in Discord.")
+        buttons = self.sent[-1]["components"][0]["components"]
+        self.assertEqual(["emoji" in button for button in buttons], [True, False])
+
+        self.client.post("/admin/reaction-roles", data={"guild_id": "1", "action": "repost", "message_id": "901"})
+        self.assertEqual(self.sent[-1]["components"][0]["components"], buttons)
+
+    def test_reactions_still_need_an_emoji(self):
+        notice = self.save("reactions", role_1="10")
+        self.assertIn("Choice 1 needs an emoji", notice)
+        self.assertIn("Buttons or Dropdown menu", notice)
+        self.assertEqual(self.sent, [])
 
 
 if __name__ == "__main__":

@@ -1,3 +1,11 @@
+# Sana-Chan Version 4.10.11 Experimental
+
+Version 4.10.11 makes emojis optional on reaction role panels.
+
+- **No emoji needed for buttons and dropdowns.** Pick the role and post the panel. You can still add an emoji to any choice you like.
+- **Remove an emoji you picked.** Open the emoji list again and choose Remove this emoji.
+- **Emoji reactions still need one per choice**, because members react with it. The page now says so before you post, so you don't lose what you filled in.
+
 # Sana-Chan Version 4.10.10 Experimental
 
 Version 4.10.10 makes the Users page much shorter.

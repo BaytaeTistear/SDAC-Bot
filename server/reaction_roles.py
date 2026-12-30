@@ -10,6 +10,16 @@ from database_backend import add_missing_columns, once_per_database
 CUSTOM_EMOJI_PATTERN = re.compile(r"<a?:([A-Za-z0-9_]{2,32}):(\d{15,22})>")
 
 
+# Stored in place of an emoji when a button or menu choice has none. Emoji names
+# can't contain "-", so this never matches a real reaction.
+NO_EMOJI_PREFIX = "-:"
+
+
+def no_emoji_key(role_id):
+    """The stored key for a choice without an emoji (keys are unique per panel)."""
+    return f"{NO_EMOJI_PREFIX}{role_id}"
+
+
 def canonical_reaction_role_emoji(emoji):
     """Return one stable key for Unicode and custom Discord reaction emojis."""
     if hasattr(emoji, "id") and getattr(emoji, "id", None):
