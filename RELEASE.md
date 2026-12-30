@@ -1,3 +1,11 @@
+# Sana-Chan Version 4.10.10 Experimental
+
+Version 4.10.10 makes the Users page much shorter.
+
+- **One row per account.** Each row shows the name, the servers they have a role on and when they last signed in. Open a row to change roles, Full Site Access, bans and details.
+- **Saving keeps your place.** The account you changed stays open and shows the result.
+- **The other sections fold away.** Invite links, Add an account, Merge two accounts, User Lockouts and Recent Discord Users open when you need them.
+
 # Sana-Chan Version 4.10.9 Experimental
 
 Version 4.10.9 lets you change many features at once on the Sana-Chan dashboard.

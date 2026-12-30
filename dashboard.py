@@ -11545,6 +11545,31 @@ def admin_game_library():
     )
 
 
+# Which folded part of the Users page each form lives in.
+USERS_PAGE_SECTIONS = {
+    "create_invite": "invites",
+    "revoke_invite": "invites",
+    "create_dashboard_user": "add",
+    "merge_dashboard_users": "merge",
+    "set_user_lockout": "lockouts",
+    "clear_user_lockout": "lockouts",
+}
+
+
+def users_page_url(action, notice, **extra):
+    """The Users page with the part that was just used still open."""
+    params = {"key": ADMIN_KEY, "notice": notice, **extra}
+    section = USERS_PAGE_SECTIONS.get(action)
+    username = request.form.get("username", "").strip()
+    if section:
+        # The message is at the top of the page, so don't scroll past it.
+        params["section"] = section
+    elif username:
+        params["account"] = username
+        params["_anchor"] = f"account-{username}"
+    return url_for("admin_users", **params)
+
+
 @app.route("/admin/users", methods=["GET", "POST"])
 def admin_users():
     login_response = require_admin_login("moderator")
@@ -11953,15 +11978,11 @@ def admin_users():
                 else:
                     raise ValueError("Unknown user action.")
         except ValueError as form_error:
-            return redirect(url_for(
-                "admin_users",
-                key=ADMIN_KEY,
-                notice=str(form_error),
-                error=1,
-            ))
-        return redirect(url_for("admin_users", key=ADMIN_KEY, notice=notice))
+            return redirect(users_page_url(action, str(form_error), error=1))
+        return redirect(users_page_url(action, notice))
 
     search = request.args.get("q", "").strip()
+    open_account = request.args.get("account", "").strip()
     search_key = search.casefold()
     servers = guild_options(config_data)
     actor_roles = {str(server["id"]): actor_role_on(server["id"]) for server in servers}
@@ -12055,6 +12076,9 @@ def admin_users():
         known_users=known_discord_users(),
         lockout_scope_labels=LOCKOUT_SCOPE_LABELS,
         notice=notice,
+        notice_in_account=any(account["username"] == open_account for account in accounts),
+        open_account=open_account,
+        open_section=request.args.get("section", ""),
         restrictions=dashboard_user_restrictions(),
         role_labels=ROLE_LABELS,
         search=search,

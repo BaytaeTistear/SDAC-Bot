@@ -176,6 +176,28 @@ class RolesAndInvitesTests(unittest.TestCase):
             dashboard.set_user_server_role(connection, "member", "111", "user")
         self.assertNotEqual(self.client.get(f"/admin/users?key={dashboard.ADMIN_KEY}").status_code, 200)
 
+    def test_users_page_keeps_the_used_part_open_after_saving(self):
+        self.sign_in("server-admin")
+        page = self.client.get(f"/admin/users?key={dashboard.ADMIN_KEY}").get_data(as_text=True)
+        self.assertNotRegex(page, r'<details class="account"[^>]* open')
+        self.assertNotRegex(page, r'<details class="panel fold"[^>]* open')
+
+        response = self.users_post(action="set_dashboard_server_role", username="member", guild_id="111", role="moderator")
+        self.assertTrue(response.location.endswith("#account-member"), response.location)
+        page = self.client.get(response.location).get_data(as_text=True)
+        self.assertRegex(page, r'id="account-member" open')
+        self.assertIn("Alpha: Moderator", page)
+        self.assertEqual(page.count('<div class="notice '), 1)
+
+        response = self.users_post(action="create_invite", guild_id="111", role="user", expires_days="7")
+        self.assertIn("section=invites", response.location)
+        page = self.client.get(response.location).get_data(as_text=True)
+        self.assertRegex(page, r'id="section-invites" open')
+
+        # a message about an account that isn't listed still shows
+        page = self.client.get(f"/admin/users?key={dashboard.ADMIN_KEY}&account=nobody&notice=Hello").get_data(as_text=True)
+        self.assertEqual(page.count('<div class="notice '), 1)
+
     def test_server_admin_sets_roles_with_the_dropdown(self):
         self.sign_in("server-admin")
         page = self.client.get(f"/admin/users?key={dashboard.ADMIN_KEY}").get_data(as_text=True)

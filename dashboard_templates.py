@@ -2179,7 +2179,28 @@ USERS_HTML = """
         .server-role { align-items: center; display: grid; gap: 6px; grid-template-columns: minmax(8rem, 1fr) auto auto; margin: 0 0 6px; }
         .badge { border: 1px solid var(--ui-border, #30333b); border-radius: 999px; display: inline-block; font-size: .75rem; margin-top: 4px; padding: 2px 8px; }
         .badge.strong { border-color: var(--ui-primary, #7c9cff); color: var(--ui-primary, #7c9cff); }
-        details summary { cursor: pointer; color: var(--ui-link, #7c9cff); margin-top: 6px; }
+        summary { cursor: pointer; }
+        .edit-details > summary { color: var(--ui-link, #7c9cff); padding: 6px 0; }
+        .edit-details form { margin-top: 6px; max-width: 420px; }
+        .account-search input[type="search"] { flex: 1 1 16rem; min-width: 0; }
+        .accounts { border-top: 1px solid var(--ui-border, #30333b); margin-top: 12px; }
+        .account { border-bottom: 1px solid var(--ui-border, #30333b); scroll-margin-top: 80px; }
+        .account > summary, .fold > summary { align-items: center; display: flex; gap: 12px; list-style: none; }
+        .account > summary { min-height: 44px; padding: 4px 6px; }
+        .account > summary::-webkit-details-marker, .fold > summary::-webkit-details-marker { display: none; }
+        .account > summary::before, .fold > summary::before { color: var(--ui-muted, #a8adb8); content: "\\25B8"; flex: none; }
+        .account[open] > summary::before, .fold[open] > summary::before { content: "\\25BE"; }
+        .account > summary:hover { background: var(--ui-surface-2, rgba(127, 127, 127, .12)); }
+        .account-name { flex: 0 1 15rem; min-width: 0; overflow-wrap: anywhere; }
+        .account-roles { display: flex; flex: 1 1 0; flex-wrap: wrap; gap: 4px; min-width: 0; }
+        .account-roles .badge { margin: 0; }
+        .account-seen { flex: none; font-size: .85rem; }
+        .account-body { display: grid; gap: 14px; padding: 8px 6px 18px 28px; }
+        .account-body p { margin: 0; }
+        .account-body .notice { margin: 0; }
+        .server-roles { display: grid; gap: 4px 28px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); }
+        .fold > summary { min-height: 32px; }
+        .fold > summary h2 { font-size: 1.1rem; margin: 0; text-align: left; }
         .copy-field { min-width: 16rem; width: 100%; }
         @media (max-width: 760px) {
             body { padding: 12px; }
@@ -2188,56 +2209,50 @@ USERS_HTML = """
             thead { display: none; }
             tr { border-bottom: 1px solid var(--ui-border, #30333b); padding: 10px 0; }
             th, td { border-bottom: 0; padding: 6px 0; }
-            .server-role { grid-template-columns: 1fr; }
+            .account > summary { flex-wrap: wrap; gap: 4px 10px; padding: 8px 0; }
+            .account-name { flex: 1 1 0; }
+            .account-roles { flex: 1 0 100%; order: 3; padding-left: 22px; }
+            .account-body { padding-left: 0; }
         }
     </style>
 </head>
 <body>
 <main>
     <h1>Users</h1>
-    {% if notice %}<div class="notice {{ 'error' if error else '' }}">{{ notice }}</div>{% endif %}
+    {% if notice and not notice_in_account %}<div class="notice {{ 'error' if error else '' }}">{{ notice }}</div>{% endif %}
     <section class="panel">
-        <p class="muted">Each account has one role per server. Pick <strong>Not Added</strong> to take a server away. <strong>Full Site Access</strong> covers every server and the whole website; only people who already have it can give it.</p>
-        <form class="row" method="get">
+        <form class="row account-search" method="get">
             <input type="hidden" name="key" value="{{ admin_key }}">
             <input type="search" name="q" value="{{ search }}" placeholder="Search by name, email or Discord ID" aria-label="Search accounts">
             <button type="submit">Search</button>
             {% if search %}<a href="{{ url_for('admin_users', key=admin_key) }}">Show all</a>{% endif %}
         </form>
-    </section>
-    <section class="panel">
-        <h2>Accounts</h2>
-        <p class="muted">{{ accounts|length }} of {{ account_total }} account{{ '' if account_total == 1 else 's' }} shown.</p>
-        <table>
-            <thead><tr><th scope="col">Account</th><th scope="col">Server roles</th><th scope="col">Full Site Access</th><th scope="col">Sign-in</th></tr></thead>
-            <tbody>
+        <p class="muted">{{ accounts|length }} of {{ account_total }} account{{ '' if account_total == 1 else 's' }} shown. Open one to change its roles or details.</p>
+        <div class="accounts">
             {% for account in accounts %}
-                <tr>
-                    <td>
-                        <code>{{ account.username }}</code>
-                        {% if account.display_name %}<br><span class="muted">{{ account.display_name }}</span>{% endif %}
-                        {% if account.discord_user_id %}<br><span class="muted">Discord {{ account.discord_user_id }}</span>{% endif %}
-                        {% if account.can_edit %}
-                            <details>
-                                <summary>Edit details</summary>
-                                <form method="post" class="stack">
-                                    <input type="hidden" name="key" value="{{ admin_key }}">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                    <input type="hidden" name="action" value="update_dashboard_account">
-                                    <input type="hidden" name="username" value="{{ account.username }}">
-                                    <input name="display_name" value="{{ account.display_name }}" placeholder="Display name" aria-label="Display name">
-                                    <input name="email" type="email" value="{{ account.email }}" placeholder="Email (optional)" aria-label="Email">
-                                    <input name="discord_user_id" inputmode="numeric" value="{{ account.discord_user_id }}" placeholder="Discord user ID (optional)" aria-label="Discord user ID">
-                                    <input name="password" type="password" autocomplete="new-password" placeholder="New password (optional)" aria-label="New password">
-                                    <button type="submit">Save details</button>
-                                </form>
-                            </details>
-                        {% endif %}
-                    </td>
-                    <td>
+            {% set held = account.servers|rejectattr('role', 'equalto', 'not_added')|list %}
+            <details class="account" id="account-{{ account.username }}" {% if account.username == open_account or (search and accounts|length == 1) %}open{% endif %}>
+                <summary>
+                    <span class="account-name"><strong>{{ account.display_name or account.username }}</strong>{% if account.display_name and account.display_name|lower != account.username|lower %} <span class="muted">{{ account.username }}</span>{% endif %}</span>
+                    <span class="account-roles">
+                        {% if account.disabled %}<span class="badge">Banned</span>{% endif %}
                         {% if account.site_access %}
-                            <span class="muted">Every server (Full Site Access)</span>
+                            <span class="badge strong">Full Site Access</span>{% if account.is_primary %}<span class="badge">Primary owner</span>{% endif %}
                         {% else %}
+                            {% for server in held[:3] %}<span class="badge">{{ server.name }}: {{ role_labels.get(server.role, server.role) }}</span>{% endfor %}
+                            {% if held|length > 3 %}<span class="badge">+{{ held|length - 3 }} more</span>{% endif %}
+                            {% if not held %}<span class="muted">No server roles</span>{% endif %}
+                        {% endif %}
+                    </span>
+                    <span class="account-seen muted" title="Last sign-in{% if account.last_login_at %}: {{ account.last_login_at[:16].replace('T', ' ') }} UTC{% endif %}">{{ 'Signed in ' ~ account.last_login_at[:10] if account.last_login_at else 'Never signed in' }}</span>
+                </summary>
+                <div class="account-body">
+                    {% if notice and notice_in_account and account.username == open_account %}<div class="notice {{ 'error' if error else '' }}" role="status">{{ notice }}</div>{% endif %}
+                    <p class="muted">Username <code>{{ account.username }}</code>{% if account.discord_user_id %} &middot; Discord {{ account.discord_user_id }}{% endif %} &middot; Last sign-in {{ account.last_login_at[:16].replace('T', ' ') ~ ' UTC' if account.last_login_at else 'never' }}</p>
+                    {% if account.site_access %}
+                        <p class="muted">Full Site Access covers every server and the whole website.</p>
+                    {% else %}
+                        <div class="server-roles">
                             {% for server in account.servers %}
                                 {% if server.choices %}
                                     <form method="post" class="server-role">
@@ -2258,14 +2273,13 @@ USERS_HTML = """
                                     <div class="server-role"><span>{{ server.name }}</span><span class="muted">{{ role_labels.get(server.role, server.role) }}</span></div>
                                 {% endif %}
                             {% endfor %}
-                            {% if account.hidden_server_count %}<span class="muted">+ {{ account.hidden_server_count }} server{{ '' if account.hidden_server_count == 1 else 's' }} you don't manage</span>{% endif %}
-                            {% if not account.servers %}<span class="muted">No servers you manage.</span>{% endif %}
-                        {% endif %}
-                    </td>
-                    <td>
-                        {% if account.site_access %}<span class="badge strong">Full Site Access</span>{% if account.is_primary %}<br><span class="badge">Primary owner</span>{% endif %}{% else %}<span class="muted">No</span>{% endif %}
+                        </div>
+                        {% if account.hidden_server_count %}<span class="muted">+ {{ account.hidden_server_count }} server{{ '' if account.hidden_server_count == 1 else 's' }} you don't manage</span>{% endif %}
+                        {% if not account.servers %}<span class="muted">No servers you manage.</span>{% endif %}
+                    {% endif %}
+                    <div class="row">
                         {% if account.can_toggle_site_access %}
-                            <form method="post" class="stack" {% if not account.site_access %}onsubmit="return confirm('Give {{ account.username }} Full Site Access? They will be able to change every server, every account and every setting.');"{% endif %}>
+                            <form method="post" {% if not account.site_access %}onsubmit="return confirm('Give {{ account.username }} Full Site Access? They will be able to change every server, every account and every setting.');"{% endif %}>
                                 <input type="hidden" name="key" value="{{ admin_key }}">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                 <input type="hidden" name="action" value="set_site_access">
@@ -2274,10 +2288,6 @@ USERS_HTML = """
                                 <button type="submit" class="{{ 'secondary' if account.site_access else '' }}">{{ 'Remove Full Site Access' if account.site_access else 'Grant Full Site Access' }}</button>
                             </form>
                         {% endif %}
-                    </td>
-                    <td>
-                        {{ 'Banned' if account.disabled else 'Active' }}<br>
-                        <span class="muted">Last sign-in: {{ account.last_login_at or 'never' }}</span>
                         {% if account.can_ban %}
                             <form method="post" onsubmit="return confirm('Ban {{ account.username }}? They are signed out straight away.');">
                                 <input type="hidden" name="key" value="{{ admin_key }}">
@@ -2287,14 +2297,14 @@ USERS_HTML = """
                                 <button class="danger" type="submit">Ban</button>
                             </form>
                         {% elif account.can_owner_code %}
-                            <form method="post" class="stack">
+                            <form method="post" class="row">
                                 <input type="hidden" name="key" value="{{ admin_key }}">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                 <input type="hidden" name="action" value="request_owner_ban_code">
                                 <input type="hidden" name="username" value="{{ account.username }}">
                                 <button type="submit" class="secondary">Get owner-ban code</button>
                             </form>
-                            <form method="post" class="stack">
+                            <form method="post" class="row">
                                 <input type="hidden" name="key" value="{{ admin_key }}">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                 <input type="hidden" name="action" value="ban_dashboard_user">
@@ -2311,17 +2321,33 @@ USERS_HTML = """
                                 <button type="submit" class="secondary">Unban</button>
                             </form>
                         {% endif %}
-                    </td>
-                </tr>
+                    </div>
+                    {% if account.can_edit %}
+                        <details class="edit-details">
+                            <summary>Edit details</summary>
+                            <form method="post" class="stack">
+                                <input type="hidden" name="key" value="{{ admin_key }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="action" value="update_dashboard_account">
+                                <input type="hidden" name="username" value="{{ account.username }}">
+                                <input name="display_name" value="{{ account.display_name }}" placeholder="Display name" aria-label="Display name">
+                                <input name="email" type="email" value="{{ account.email }}" placeholder="Email (optional)" aria-label="Email">
+                                <input name="discord_user_id" inputmode="numeric" value="{{ account.discord_user_id }}" placeholder="Discord user ID (optional)" aria-label="Discord user ID">
+                                <input name="password" type="password" autocomplete="new-password" placeholder="New password (optional)" aria-label="New password">
+                                <button type="submit">Save details</button>
+                            </form>
+                        </details>
+                    {% endif %}
+                </div>
+            </details>
             {% else %}
-                <tr><td colspan="4" class="muted">{{ 'No accounts match that search.' if search else 'No accounts yet.' }}</td></tr>
+            <p class="muted">{{ 'No accounts match that search.' if search else 'No accounts yet.' }}</p>
             {% endfor %}
-            </tbody>
-        </table>
+        </div>
     </section>
     {% if invite_servers %}
-    <section class="panel">
-        <h2>Invite links</h2>
+    <details class="panel fold" id="section-invites" {% if open_section == 'invites' %}open{% endif %}>
+        <summary><h2>Invite links</h2><span class="muted">{{ invites|length }} active</span></summary>
         <p class="muted">Send someone a link: they sign in (or create an account, or use Discord) and get the role on that server. An invite never lowers a role someone already has.</p>
         <form method="post" class="row">
             <input type="hidden" name="key" value="{{ admin_key }}">
@@ -2364,9 +2390,9 @@ USERS_HTML = """
             {% endfor %}
             </tbody>
         </table>
-    </section>
-    <section class="panel">
-        <h2>Add an account</h2>
+    </details>
+    <details class="panel fold" id="section-add" {% if open_section == 'add' %}open{% endif %}>
+        <summary><h2>Add an account</h2></summary>
         <p class="muted">For someone who can't use an invite link. They can change the password after signing in.</p>
         <form method="post" class="stack">
             <input type="hidden" name="key" value="{{ admin_key }}">
@@ -2389,11 +2415,11 @@ USERS_HTML = """
                 <button type="submit">Add account</button>
             </div>
         </form>
-    </section>
+    </details>
     {% endif %}
     {% if can_merge %}
-    <section class="panel">
-        <h2>Merge two accounts</h2>
+    <details class="panel fold" id="section-merge" {% if open_section == 'merge' %}open{% endif %}>
+        <summary><h2>Merge two accounts</h2></summary>
         <p class="muted">For one person with two accounts. Server roles are combined (the higher role wins) and the first account is turned off. Discord history stays with each Discord ID.</p>
         <form method="post" class="row" onsubmit="return confirm('Merge these accounts? The first account will be turned off.');">
             <input type="hidden" name="key" value="{{ admin_key }}">
@@ -2405,10 +2431,10 @@ USERS_HTML = """
             <input name="confirm_merge" placeholder="Type MERGE" required aria-label="Type MERGE to confirm">
             <button type="submit">Merge</button>
         </form>
-    </section>
+    </details>
     {% endif %}
-    <section class="panel">
-        <h2>User Lockouts</h2>
+    <details class="panel fold" id="section-lockouts" {% if open_section == 'lockouts' %}open{% endif %}>
+        <summary><h2>User Lockouts</h2><span class="muted">{{ restrictions|length }} active</span></summary>
         <form method="post" class="stack">
             <input type="hidden" name="key" value="{{ admin_key }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -2454,9 +2480,9 @@ USERS_HTML = """
                 {% endfor %}
             </tbody>
         </table>
-    </section>
-    <section class="panel">
-        <h2>Recent Discord Users</h2>
+    </details>
+    <details class="panel fold" id="section-recent" {% if open_section == 'recent' %}open{% endif %}>
+        <summary><h2>Recent Discord Users</h2></summary>
         <table>
             <thead><tr><th scope="col">User</th><th scope="col">Submissions</th><th scope="col">Guess Points</th><th scope="col">Last Seen</th></tr></thead>
             <tbody>
@@ -2467,7 +2493,7 @@ USERS_HTML = """
                 {% endfor %}
             </tbody>
         </table>
-    </section>
+    </details>
     <script>
     (() => {
         document.querySelectorAll('select[data-autosubmit]').forEach((select) => {
