@@ -1,3 +1,11 @@
+# Sana-Chan Version 4.10.12 Experimental
+
+Version 4.10.12 helps Sana answer role panel clicks in time.
+
+- **Slow jobs no longer hold Sana up.** The daily backup, the restore tests and the storage check now run in the background, so Sana can keep answering while they work.
+- **Role panels answer first.** Sana replies to the click before looking anything up in the database.
+- **A late click changes nothing.** If Discord has already given up on a click, the member's roles stay as they were and the log gets one short line instead of a long error.
+
 # Sana-Chan Version 4.10.11 Experimental
 
 Version 4.10.11 makes emojis optional on reaction role panels.

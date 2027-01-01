@@ -1,5 +1,6 @@
 """Sana reaction-role persistence and Discord reaction event handling."""
 
+import asyncio
 import re
 
 import discord
@@ -82,13 +83,8 @@ def describe_role_changes(added, removed):
     return " ".join(parts) or "No change: your roles were already like that."
 
 
-async def apply_component_role_selection(interaction, selected_role_ids, database):
-    """Apply or toggle roles selected through a panel's buttons or dropdown."""
-    if not interaction.guild or not isinstance(interaction.user, discord.Member):
-        await interaction.response.send_message("Use this role panel inside its server.", ephemeral=True)
-        return
-    await interaction.response.defer(ephemeral=True, thinking=True)
-    message_id = str(interaction.message.id)
+def _load_panel(database, message_id):
+    """The panel's settings and the role IDs it offers (runs in a worker thread)."""
     with database() as connection:
         ensure_reaction_role_schema(connection)
         panel = connection.execute(
@@ -101,6 +97,34 @@ async def apply_component_role_selection(interaction, selected_role_ids, databas
                 "SELECT role_id FROM reaction_role_options WHERE message_id = ?", (message_id,),
             ).fetchall()
         }
+    return panel, allowed
+
+
+UNKNOWN_INTERACTION = 10062
+
+
+async def apply_component_role_selection(interaction, selected_role_ids, database, off_message=None):
+    """Apply or toggle roles selected through a panel's buttons or dropdown.
+
+    With off_message, only tell the member that (the service is turned off)."""
+    if not interaction.guild or not isinstance(interaction.user, discord.Member):
+        await interaction.response.send_message("Use this role panel inside its server.", ephemeral=True)
+        return
+    try:
+        await interaction.response.defer(ephemeral=True, thinking=True)
+    except discord.NotFound as error:
+        if error.code != UNKNOWN_INTERACTION:
+            raise
+        # Discord waits 3 seconds, then tells the member it failed. Their roles
+        # stay as they were, so that choosing again does what they expect.
+        age = (discord.utils.utcnow() - interaction.created_at).total_seconds()
+        print(f"A role panel click expired before Sana could answer ({age:.1f}s old). No roles changed.", flush=True)
+        return
+    if off_message:
+        await interaction.followup.send(off_message, ephemeral=True)
+        return
+    message_id = str(interaction.message.id)
+    panel, allowed = await asyncio.to_thread(_load_panel, database, message_id)
     if not panel or str(panel["guild_id"]) != str(interaction.guild.id):
         await interaction.followup.send(
             "This role panel isn't active any more. Ask a moderator to set it up again.", ephemeral=True,

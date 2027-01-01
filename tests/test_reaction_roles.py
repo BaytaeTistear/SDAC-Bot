@@ -4,16 +4,19 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from datetime import timedelta
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
+import discord
 from flask import Flask
 
 from dashboard_reaction_roles import build_message_payload, create_reaction_roles_blueprint, role_problem
 from reaction_roles import (
+    apply_component_role_selection,
     describe_role_changes,
     ensure_reaction_role_schema,
     handle_reaction_role_event,
@@ -152,6 +155,54 @@ class ReactionRoleEventTests(unittest.TestCase):
         with self.database() as connection:
             columns = {row["name"] for row in connection.execute("PRAGMA table_info(reaction_role_options)")}
         self.assertIn("position", columns)
+
+
+class PanelClickTests(ReactionRoleEventTests):
+    """Buttons and dropdowns, which Discord wants answered within 3 seconds."""
+
+    def click(self, role_id, late_code=None, off_message=None):
+        said = []
+
+        async def defer(**_options):
+            if late_code:
+                raise discord.NotFound(SimpleNamespace(status=404, reason="Not Found"), {"code": late_code, "message": "Unknown"})
+            said.append("deferred")
+
+        async def send(text, ephemeral=False):
+            said.append(text)
+
+        class Member(FakeMember):
+            pass
+
+        self.member.__class__ = Member
+        interaction = SimpleNamespace(
+            guild=self.guild, user=self.member, message=SimpleNamespace(id=500),
+            created_at=discord.utils.utcnow() - timedelta(seconds=4),
+            response=SimpleNamespace(defer=defer), followup=SimpleNamespace(send=send),
+        )
+        with patch("reaction_roles.discord.Member", Member), patch("builtins.print") as printed:
+            asyncio.run(apply_component_role_selection(interaction, [role_id], self.database, off_message))
+        return said, printed
+
+    def test_click_swaps_the_role(self):
+        said, _ = self.click("11")
+        self.assertEqual(said, ["deferred", "You now have **Blue**. Removed **Red**."])
+        self.assertEqual(self.member.roles, [self.blue])
+
+    def test_expired_click_changes_nothing_and_is_one_log_line(self):
+        said, printed = self.click("11", late_code=10062)
+        self.assertEqual(said, [])
+        self.assertEqual(self.member.roles, [self.red])
+        self.assertIn("4.0s old", printed.call_args.args[0])
+
+    def test_other_not_found_errors_are_still_reported(self):
+        with self.assertRaises(discord.NotFound):
+            self.click("11", late_code=10003)
+
+    def test_turned_off_only_says_so(self):
+        said, _ = self.click("11", off_message="Off")
+        self.assertEqual(said, ["deferred", "Off"])
+        self.assertEqual(self.member.roles, [self.red])
 
 
 class PanelMessageTests(unittest.TestCase):

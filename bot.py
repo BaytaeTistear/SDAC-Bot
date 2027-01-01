@@ -938,14 +938,12 @@ async def on_interaction(interaction):
     data = interaction.data or {}
     custom_id = str(data.get("custom_id", ""))
     if custom_id.startswith("sana_rr:"):
-        if not reaction_roles_enabled(interaction.guild_id):
-            await interaction.response.send_message(service_off_message("reaction_roles"), ephemeral=True)
-            return
+        off_message = None if reaction_roles_enabled(interaction.guild_id) else service_off_message("reaction_roles")
         if custom_id == "sana_rr:dropdown":
             role_ids = data.get("values", [])
         else:
             role_ids = [custom_id.partition(":")[2]]
-        await apply_component_role_selection(interaction, role_ids, database)
+        await apply_component_role_selection(interaction, role_ids, database, off_message)
 
 
 @bot.event

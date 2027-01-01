@@ -835,13 +835,20 @@ async def before_weekly_top_scheduler():
     await bot.wait_until_ready()
 
 
+# Backups and restore tests are slow, so they run in worker threads: on the main
+# loop they would keep Sana from answering clicks within Discord's 3 seconds.
+# One at a time, so a restore test never reads a half-written backup.
+backup_work = asyncio.Lock()
+
+
 @tasks.loop(hours=1)
 async def backup_scheduler():
     global last_backup_date
     try:
         backup_date = datetime.now(timezone.utc).date().isoformat()
         if last_backup_date != backup_date:
-            _backup_path, created, message = create_daily_database_backup()
+            async with backup_work:
+                _backup_path, created, message = await asyncio.to_thread(create_daily_database_backup)
             if not created and message != "Backup already exists.":
                 await send_system_error_notification(
                     f"Daily database backup failed: `{message}`",
@@ -896,7 +903,8 @@ async def restore_test_scheduler():
         if weekly_enabled:
             run_key = f"restore:{now.strftime('%G-W%V')}"
             if not restore_test_has_run(run_key):
-                passed, backup_path, details = run_restore_test(run_key)
+                async with backup_work:
+                    passed, backup_path, details = await asyncio.to_thread(run_restore_test, run_key)
                 if passed:
                     print(f"Restore test passed: {details}", flush=True)
                 else:
@@ -909,9 +917,10 @@ async def restore_test_scheduler():
             drill_key = f"restore-drill:{now.strftime('%Y-%m')}"
             if restore_test_has_run(drill_key):
                 return
-            drill_passed, drill_backup_path, drill_details = run_restore_test(
-                drill_key
-            )
+            async with backup_work:
+                drill_passed, drill_backup_path, drill_details = await asyncio.to_thread(
+                    run_restore_test, drill_key
+                )
             if drill_passed:
                 print(f"Monthly restore drill passed: {drill_details}", flush=True)
             else:
@@ -1203,7 +1212,7 @@ async def storage_warning_scheduler():
         today = datetime.now(timezone.utc).date().isoformat()
         if last_storage_warning_date == today:
             return
-        warnings = storage_warning_lines()
+        warnings = await asyncio.to_thread(storage_warning_lines)
         if not warnings:
             return
         last_storage_warning_date = today
